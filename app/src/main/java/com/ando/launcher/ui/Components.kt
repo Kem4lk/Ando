@@ -179,7 +179,7 @@ fun Avatar(image: ImageBitmap?, name: String, accent: Color, size: Dp = 46.dp) {
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(accent.wash(0.7f), accent))),
+            .background(accent),
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
@@ -206,7 +206,7 @@ fun GradientTile(icon: ImageVector, accent: Color, size: Dp = 46.dp) {
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(size * 0.33f))
-            .background(Brush.linearGradient(listOf(accent.wash(0.65f), accent))),
+            .background(accent),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.52f))

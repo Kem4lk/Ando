@@ -98,11 +98,11 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
     }
     val dark = content is EntryContent.Track
     val background: Brush = when {
-        content is EntryContent.Track -> Brush.linearGradient(listOf(entry.accent.deep(0.5f), entry.accent.deep(0.85f)))
+        content is EntryContent.Track -> SolidColor(entry.accent.deep(0.72f))
         content is EntryContent.AiChat || content is EntryContent.AiUsage || content is EntryContent.AiConversation ->
-            Brush.verticalGradient(0f to entry.accent.wash(0.13f), 0.62f to AndoCard, 1f to AndoCard)
+            SolidColor(AndoCard)
         content is EntryContent.Call && content.kind == CallKind.MISSED ->
-            Brush.verticalGradient(0f to AndoRed.wash(0.11f), 0.6f to AndoCard, 1f to AndoCard)
+            SolidColor(AndoCard)
         else -> SolidColor(AndoCard)
     }
     FeedCard(background = background, onClick = entry.onClick) {
@@ -314,7 +314,7 @@ private fun PhotoCard(c: EntryContent.Photo, entry: TimelineEntry) {
                 Modifier
                     .fillMaxWidth()
                     .height(72.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))),
+                    .background(Color.Black.copy(alpha = 0.28f)),
             )
             SourceLine(
                 entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta,
@@ -350,7 +350,7 @@ private fun ScreenshotBody(c: EntryContent.Photo, entry: TimelineEntry) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFE9ECFF), Color(0xFFF6E9FF))))
+            .background(Color(0xFFEDEBFF))
             .padding(16.dp),
     ) {
         Box(
@@ -491,7 +491,7 @@ fun AlbumArt(art: androidx.compose.ui.graphics.ImageBitmap?, accent: Color, size
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(listOf(accent.wash(0.75f), accent.deep(0.25f)))),
+            .background(accent),
         contentAlignment = Alignment.Center,
     ) {
         if (art != null) {

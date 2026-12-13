@@ -189,7 +189,7 @@ fun PermissionBanner(missing: List<PermissionItem>, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFF2542D), Color(0xFFF59A23))))
+            .background(Color(0xFFF2542D))
             .clickable { onClick() }
             .padding(16.dp),
     ) {

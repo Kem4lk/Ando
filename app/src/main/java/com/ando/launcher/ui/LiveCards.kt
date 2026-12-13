@@ -118,8 +118,8 @@ fun LiveCard(ui: LiveUi) {
     val call = item.category == Notification.CATEGORY_CALL
     val open: () -> Unit = { item.contentIntent?.let { runCatching { it.send() } } }
     val background: Brush = when {
-        navigation -> Brush.linearGradient(listOf(Color(0xFF1F8F55), Color(0xFF0F4F3A)))
-        call -> Brush.verticalGradient(0f to AndoGreen.wash(0.13f), 0.6f to AndoCard, 1f to AndoCard)
+        navigation -> SolidColor(Color(0xFF15704A))
+        call -> SolidColor(AndoGreen.wash(0.08f))
         else -> SolidColor(AndoCard)
     }
     FeedCard(background = background, onClick = open) {
@@ -218,7 +218,7 @@ fun NowPlayingCard(ui: NowPlayingUi) {
     val playing = ui.playing
     val controls = playing.controller.transportControls
     FeedCard(
-        background = Brush.linearGradient(listOf(ui.accent.deep(0.5f), ui.accent.deep(0.86f))),
+        background = SolidColor(ui.accent.deep(0.72f)),
         onClick = ui.onOpen,
     ) {
         SourceLine(ui.appName, ui.icon, null, ui.accent, "duraklatıldı", live = playing.isPlaying, onDark = true)
