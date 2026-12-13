@@ -128,7 +128,6 @@ fun TopBar(
         ) {
             Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
-        Spacer(Modifier.weight(1f))
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         minimized.take(4).forEach { item ->
             Box(
@@ -149,6 +148,7 @@ fun TopBar(
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
         // Settings, then the time at the far right.
         Box(
             modifier = Modifier
