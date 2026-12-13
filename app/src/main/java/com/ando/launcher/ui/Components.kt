@@ -534,21 +534,30 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
 
     val currentSpec by androidx.compose.runtime.rememberUpdatedState(spec)
 
+    val sendScope = rememberCoroutineScope()
+
     fun send(message: String) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
         // Sent (or tried): the keyboard goes away.
         keyboard?.hide()
         focusManager.clearFocus()
-        if (currentSpec.send(trimmed)) {
-            SentLog.add(entryKey, trimmed)
-            text = ""
-            hint = "✓ Gönderildi"
-            sentAt++
-            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-        } else {
-            text = trimmed
-            hint = "Gönderilemedi"
+        // The tap answers at once (field cleared, a buzz, "Gönderiliyor…"); the sending itself,
+        // which can take a moment (opening the app underneath), runs right after that is on screen.
+        text = ""
+        hint = "Gönderiliyor…"
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        sendScope.launch {
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            if (currentSpec.send(trimmed)) {
+                SentLog.add(entryKey, trimmed)
+                hint = "✓ Gönderildi"
+                sentAt++
+            } else {
+                if (text.isBlank()) text = trimmed
+                hint = "Gönderilemedi"
+            }
         }
     }
 
