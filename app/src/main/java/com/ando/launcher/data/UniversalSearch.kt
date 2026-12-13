@@ -1,5 +1,6 @@
 package com.ando.launcher.data
 
+import com.ando.launcher.notifications.launch
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -356,7 +357,7 @@ class UniversalSearch(private val context: Context, private val repository: Real
                 accent = repository.accentFor(item.packageName) ?: Color(0xFF5D5D6A),
                 bitmap = appIcon,
                 onClick = {
-                    val opened = item.intent?.let { runCatching { it.send() }.isSuccess } ?: false
+                    val opened = item.intent?.let { it.launch() } ?: false
                     if (!opened) repository.launchApp(item.packageName)
                 },
             )

@@ -1,5 +1,6 @@
 package com.ando.launcher.ui
 
+import com.ando.launcher.notifications.launch
 import android.app.Notification
 import android.os.SystemClock
 import androidx.compose.foundation.Image
@@ -105,7 +106,7 @@ private fun ButtonsRow(buttons: List<NotificationButton>, onDark: Boolean) {
                     else -> AndoTextPrimary
                 },
                 modifier = Modifier.weight(1f, fill = false),
-            ) { runCatching { button.intent.send() } }
+            ) { button.intent.launch() }
         }
     }
 }
@@ -116,7 +117,7 @@ fun LiveCard(ui: LiveUi) {
     val item = ui.item
     val navigation = item.category == Notification.CATEGORY_NAVIGATION
     val call = item.category == Notification.CATEGORY_CALL
-    val open: () -> Unit = { item.contentIntent?.let { runCatching { it.send() } } }
+    val open: () -> Unit = { item.contentIntent?.launch() }
     val background: Brush = when {
         navigation -> SolidColor(Color(0xFF15704A))
         call -> SolidColor(AndoGreen.wash(0.08f))

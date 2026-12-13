@@ -3,6 +3,7 @@ package com.ando.launcher.data
 import android.content.ComponentName
 import android.provider.Settings
 import com.ando.launcher.notifications.AiChatStore
+import com.ando.launcher.notifications.launch
 import com.ando.launcher.notifications.ChatSentStore
 import com.ando.launcher.notifications.AndoScreenReaderService
 import android.Manifest
@@ -90,6 +91,7 @@ const val PERM_SMS = "perm_sms"
 
 private val AI_APP_IDS = setOf("chatgpt", "claude", "gemini")
 private val SELF_NAMES = setOf("siz", "sen", "ben", "you", "me")
+private val APP_SELF_TITLES = listOf("WhatsApp", "Telegram", "Signal")
 private val CHAT_APP_IDS = setOf("whatsapp", "telegram")
 private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
@@ -516,7 +518,7 @@ class RealContentRepository(private val context: Context) {
                 onClick = {
                     // The exact chat/screen: the notification's own target while it is known,
                     // else the app's conversation shortcut, else just the app.
-                    val opened = n.contentIntent?.let { runCatching { it.send() }.isSuccess } ?: false
+                    val opened = n.contentIntent?.let { it.launch() } ?: false
                     if (!opened && !openShortcut(installedPackage, n.shortcutId)) openApp()
                 },
                 reply = when {
@@ -527,11 +529,11 @@ class RealContentRepository(private val context: Context) {
                         sentLabel = "$name ile gönderildi",
                     ) { text -> sendNotificationReply(n.replyAction, text) }
                     entry.id in AI_APP_IDS -> ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") {
-                        askAiInChat(installedPackage, title, it) { if (n.contentIntent?.let { pi -> runCatching { pi.send() }.isSuccess } != true) openApp() }
+                        askAiInChat(installedPackage, title, it) { if (n.contentIntent?.let { pi -> pi.launch() } != true) openApp() }
                     }
                     else -> null
                 },
-                actions = n.actions.map { button -> EntryAction(button.label) { runCatching { button.intent.send() } } },
+                actions = n.actions.map { button -> EntryAction(button.label) { button.intent.launch() } },
             )
         }
     }
@@ -671,6 +673,12 @@ class RealContentRepository(private val context: Context) {
         val captured = chatApps.flatMap { pkg -> NotificationStore.byPackage.value[pkg].orEmpty().filterNot { it.isGroup }.map { Seen(pkg, it) } }
             // "Siz" / "You": WhatsApp's name for your own messages, not a contact.
             .filter { it.n.title.isNotBlank() && it.n.title.trim().lowercase(java.util.Locale("tr")) !in SELF_NAMES }
+            // The app speaking for itself ("WhatsApp": backups, "checking for messages") is not a person.
+            .filter { seen ->
+                val title = seen.n.title.trim()
+                val label = realAppIdentity(seen.pkg, "").first
+                !title.equals(label, ignoreCase = true) && APP_SELF_TITLES.none { title.startsWith(it, ignoreCase = true) }
+            }
         return captured.groupBy { it.n.title }
             .map { (contactName, seen) ->
                 val latest = seen.maxByOrNull { it.n.whenMillis }!!
@@ -679,7 +687,7 @@ class RealContentRepository(private val context: Context) {
                     avatar = seen.firstNotNullOfOrNull { it.n.avatar } ?: AvatarCache.get(context, contactName),
                     count = seen.size,
                     onClick = {
-                        val opened = latest.n.contentIntent?.let { runCatching { it.send() }.isSuccess } ?: false
+                        val opened = latest.n.contentIntent?.let { it.launch() } ?: false
                         if (!opened && !openShortcut(latest.pkg, latest.n.shortcutId)) launchPackage(latest.pkg)
                     },
                 )
