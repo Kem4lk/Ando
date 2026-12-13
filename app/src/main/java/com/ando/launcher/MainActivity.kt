@@ -1,5 +1,6 @@
 package com.ando.launcher
 
+import androidx.compose.runtime.mutableStateListOf
 import com.ando.launcher.data.DismissStore
 import com.ando.launcher.ui.SwipeAway
 import androidx.compose.runtime.State
@@ -217,6 +218,12 @@ class MainActivity : ComponentActivity() {
                 val mediaSnapshot by MediaHistoryStore.byPackage.collectAsState()
                 val liveSnapshot by LiveStore.items.collectAsState()
                 val nowPlaying by NowPlayingStore.current.collectAsState()
+                // Live cards swiped away stay hidden while that notification (or that track) lasts.
+                val hiddenLive = remember { mutableStateListOf<String>() }
+                LaunchedEffect(liveSnapshot) {
+                    val present = liveSnapshot.map { it.key }.toSet()
+                    hiddenLive.removeAll { !it.startsWith("np|") && it !in present }
+                }
 
                 val aiChatSnapshot by AiChatStore.byPackage.collectAsState()
                 val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot) { repository.buildTimeline() }
@@ -269,8 +276,9 @@ class MainActivity : ComponentActivity() {
                     LauncherScreen(
                         timeline = timeline,
                         loading = timelineAll == null,
-                        live = live,
-                        nowPlaying = nowPlayingUi,
+                        live = live.filterNot { it.item.key in hiddenLive },
+                        nowPlaying = nowPlayingUi?.takeIf { "np|" + it.playing.packageName + "|" + it.playing.title !in hiddenLive },
+                        onHideLive = { key -> hiddenLive.add(key) },
                         quickActions = quickActions,
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
@@ -515,6 +523,7 @@ fun LauncherScreen(
     loading: Boolean,
     live: List<LiveUi>,
     nowPlaying: NowPlayingUi?,
+    onHideLive: (String) -> Unit,
     quickActions: List<QuickAction>,
     whatsAppContacts: List<ContactAvatar>,
     missingPermissions: List<PermissionItem>,
@@ -573,9 +582,9 @@ fun LauncherScreen(
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onOpenPermissions) }
         }
         if (nowPlaying != null) {
-            item(key = "now-playing") { NowPlayingCard(nowPlaying) }
+            item(key = "now-playing") { SwipeAway(onDismissed = { onHideLive("np|" + nowPlaying.playing.packageName + "|" + nowPlaying.playing.title) }) { NowPlayingCard(nowPlaying) } }
         }
-        items(live, key = { "live-" + it.item.key }) { ui -> LiveCard(ui) }
+        items(live, key = { "live-" + it.item.key }) { ui -> SwipeAway(onDismissed = { onHideLive(ui.item.key) }) { LiveCard(ui) } }
         if (quickActions.isNotEmpty()) {
             item(key = "quick-actions") { QuickActionsGrid(actions = quickActions, onGrantPermission = onGrantPermission) }
         }
