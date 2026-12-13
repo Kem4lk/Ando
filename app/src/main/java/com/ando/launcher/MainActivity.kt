@@ -1,6 +1,31 @@
 package com.ando.launcher
 
 import android.Manifest
+import android.app.SearchManager
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.sp
+import com.ando.launcher.ui.theme.Manrope
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -164,6 +189,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var drawerOpen by remember { mutableStateOf(false) }
+                var drawerFromTop by remember { mutableStateOf(false) }
                 var settingsOpen by remember { mutableStateOf(false) }
                 var permissionsOpen by permissionCenterOpen
 
@@ -190,6 +216,10 @@ class MainActivity : ComponentActivity() {
                             if (shortcut == SettingsShortcut.PERMISSIONS) permissionsOpen = true else openSettings(shortcut)
                         },
                         onOpenPermissions = { permissionsOpen = true },
+                        onPullDown = {
+                            drawerFromTop = true
+                            drawerOpen = true
+                        },
                         onCheckUpdate = { Updater.check(applicationContext, force = true) },
                         onGrantPermission = { permission -> requestPermission(permission) },
                     )
@@ -216,7 +246,10 @@ class MainActivity : ComponentActivity() {
                                         onDragStart = { totalDrag = 0f },
                                         onHorizontalDrag = { change, dragAmount ->
                                             totalDrag += dragAmount
-                                            if (totalDrag > 80f) drawerOpen = true
+                                            if (totalDrag > 80f) {
+                                                drawerFromTop = false
+                                                drawerOpen = true
+                                            }
                                             change.consume()
                                         },
                                     )
@@ -226,11 +259,18 @@ class MainActivity : ComponentActivity() {
 
                     AnimatedVisibility(
                         visible = drawerOpen,
-                        enter = slideInHorizontally(initialOffsetX = { -it }),
-                        exit = slideOutHorizontally(targetOffsetX = { -it }),
+                        enter = if (drawerFromTop) slideInVertically(initialOffsetY = { -it }) else slideInHorizontally(initialOffsetX = { -it }),
+                        exit = if (drawerFromTop) slideOutVertically(targetOffsetY = { -it }) else slideOutHorizontally(targetOffsetX = { -it }),
                     ) {
                         AllAppsDrawer(
                             apps = allApps,
+                            focusSearch = drawerFromTop,
+                            onWebSearch = { query ->
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query))
+                                }
+                                drawerOpen = false
+                            },
                             onLaunch = { app ->
                                 allAppsRepository.launch(app)
                                 drawerOpen = false
@@ -380,12 +420,41 @@ fun LauncherScreen(
     onToggleSettings: () -> Unit,
     onSettingsShortcut: (SettingsShortcut) -> Unit,
     onOpenPermissions: () -> Unit,
+    onPullDown: () -> Unit,
     onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
     val bars = WindowInsets.systemBars.asPaddingValues()
+    // Pulling down while already at the top of the feed opens search + all apps.
+    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val currentOnPullDown by rememberUpdatedState(onPullDown)
+    val pullConnection = remember(threshold) {
+        object : NestedScrollConnection {
+            var pulled = 0f
+            var fired = false
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.Drag && available.y > 0f) {
+                    pulled += available.y
+                    if (pulled > threshold && !fired) {
+                        fired = true
+                        currentOnPullDown()
+                    }
+                } else if (consumed.y != 0f) {
+                    pulled = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                pulled = 0f
+                fired = false
+                return Velocity.Zero
+            }
+        }
+    }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().imePadding(),
+        modifier = Modifier.fillMaxSize().imePadding().nestedScroll(pullConnection),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -437,9 +506,25 @@ fun LauncherScreen(
     }
 }
 
-/** Full-screen drawer listing every launchable app on the device. Swipe left, or use back, to close it. */
+/** Search + every launchable app. Opened by pulling down on the home feed or swiping in from
+ *  the left edge; closed with back, "Kapat", or a swipe to the left. */
 @Composable
-private fun AllAppsDrawer(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit, onClose: () -> Unit) {
+private fun AllAppsDrawer(
+    apps: List<LauncherApp>,
+    focusSearch: Boolean,
+    onWebSearch: (String) -> Unit,
+    onLaunch: (LauncherApp) -> Unit,
+    onClose: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val results = remember(apps, query) {
+        val q = query.trim()
+        if (q.isEmpty()) apps else apps.filter { it.label.contains(q, ignoreCase = true) }
+    }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusSearch) {
+        if (focusSearch) runCatching { focusRequester.requestFocus() }
+    }
     Surface(
         modifier = Modifier
             .fillMaxSize()
@@ -456,32 +541,90 @@ private fun AllAppsDrawer(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Un
             },
         color = AndoBackground,
     ) {
-        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding().padding(horizontal = 16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
             ) {
-                Text(
-                    text = "Tüm uygulamalar",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AndoTextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
+                    Box(Modifier.padding(start = 10.dp).weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text("Uygulama ya da web'de ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextTertiary, maxLines = 1)
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = AndoTextPrimary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    val only = results.singleOrNull()
+                                    when {
+                                        only != null -> onLaunch(only)
+                                        query.isNotBlank() -> onWebSearch(query.trim())
+                                    }
+                                },
+                            ),
+                            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Temizle",
+                            tint = AndoTextTertiary,
+                            modifier = Modifier.size(22.dp).clip(CircleShape).clickable { query = "" },
+                        )
+                    }
+                }
                 Text(
                     text = "Kapat",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onClose() }.padding(8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AndoTextPrimary,
+                    modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(12.dp)).clickable { onClose() }.padding(10.dp),
                 )
+            }
+            if (query.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(bottom = 14.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White)
+                        .clickable { onWebSearch(query.trim()) }
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                ) {
+                    Icon(Icons.Filled.Public, contentDescription = null, tint = Color(0xFF2470F0), modifier = Modifier.size(21.dp))
+                    Text(
+                        "Web'de ara: ${query.trim()}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = AndoTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                }
+            }
+            if (results.isEmpty()) {
+                Text("Eşleşen uygulama yok", style = MaterialTheme.typography.bodyMedium, color = AndoTextSecondary, modifier = Modifier.padding(start = 6.dp))
             }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                gridItems(apps, key = { it.packageName }) { app -> AppDrawerItem(app, onLaunch) }
+                gridItems(results, key = { it.packageName }) { app -> AppDrawerItem(app, onLaunch) }
             }
         }
     }
