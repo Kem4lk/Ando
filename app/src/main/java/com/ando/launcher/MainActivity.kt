@@ -762,7 +762,6 @@ fun LauncherScreen(
     val pullModifier = Modifier.pointerInput(threshold) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val startedAtTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
             var fired = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -770,10 +769,7 @@ fun LauncherScreen(
                 if (!change.pressed) break
                 val dx = change.position.x - down.position.x
                 val dy = change.position.y - down.position.y
-                if (startedAtTop && !fired && dy > threshold && dy > 2 * kotlin.math.abs(dx)) {
-                    fired = true
-                    currentOnPullDown()
-                }
+                // Pulling down no longer opens search (the "Ara" button does).
                 // A swipe to the right anywhere on the feed brings in the widget page from the left
                 // (to the left, cards swipe away).
                 if (!fired && dx > threshold * 1.4f && dx > 2 * kotlin.math.abs(dy)) {
