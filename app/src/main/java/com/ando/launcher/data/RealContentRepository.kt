@@ -187,6 +187,18 @@ class RealContentRepository(private val context: Context) {
         return ReplySpec("SMS ile yanıtla…", chips, "SMS gönderildi") { sendSms(number, it) }
     }
 
+    /** AI apps accept no inline reply, so the dictated question is handed to the app itself. */
+    /**
+     * Sends [text] inside the conversation called [title] when the screen reader is on: the app
+     * is opened, the conversation found, the message typed and sent, then the phone returns home.
+     * Without it (or without a title) the app gets the text as a new chat, as before.
+     */
+    private fun askAiInChat(packageName: String, title: String?, text: String, opener: (() -> Unit)? = null): Boolean {
+        if (title.isNullOrBlank() || !AndoScreenReaderService.isRunning()) return askAi(packageName, text)
+        if (opener != null) opener() else launchPackage(packageName)
+        return AndoScreenReaderService.sendInConversation(packageName, title, text)
+    }
+
     /** Starts an app's shortcut (e.g. one WhatsApp chat); only the default home app may. */
     private fun openShortcut(packageName: String, shortcutId: String?): Boolean {
         if (shortcutId.isNullOrBlank()) return false
@@ -209,6 +221,26 @@ class RealContentRepository(private val context: Context) {
             )
         }.isSuccess
         if (!opened) launchPackage(packageName)
+    }
+
+    private fun askAi(packageName: String, text: String): Boolean {
+        val shared = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                    setPackage(packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        }.isSuccess
+        if (shared) return true
+        runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Ando", text))
+        }
+        launchPackage(packageName)
+        return true
     }
 
     private fun shareUri(uri: Uri, mime: String) {
@@ -363,13 +395,15 @@ class RealContentRepository(private val context: Context) {
                     if (!opened && !openShortcut(installedPackage, n.shortcutId)) openApp()
                 },
                 reply = when {
-                    // Only the notification's own reply box: it answers in place, without opening the
-                    // app. Cards with no such box get no text field rather than one that opens the app.
+                    // The notification's own reply box answers in place, without opening the app.
                     n.replyAction != null -> ReplySpec(
                         placeholder = "Yanıtla…",
                         chips = if (entry.id in CHAT_APP_IDS) listOf("Tamam 👍", "Birazdan dönerim") else emptyList(),
                         sentLabel = "$name ile gönderildi",
                     ) { text -> sendNotificationReply(n.replyAction, text) }
+                    entry.id in AI_APP_IDS -> ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") {
+                        askAiInChat(installedPackage, title, it) { if (n.contentIntent?.let { pi -> runCatching { pi.send() }.isSuccess } != true) openApp() }
+                    }
                     else -> null
                 },
                 actions = n.actions.map { button -> EntryAction(button.label) { runCatching { button.intent.send() } } },
@@ -429,8 +463,8 @@ class RealContentRepository(private val context: Context) {
                         launchPackage(pkg)
                         if (!chat.titleDerived) AndoScreenReaderService.openConversation(pkg, chat.title)
                     },
-                    // Only where the message goes without opening the app (a notification's reply box).
-                    reply = inPlaceReply(pkg, chat.title, name),
+                    reply = inPlaceReply(pkg, chat.title, name)
+                        ?: ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") { askAiInChat(pkg, chat.title, it) },
                 )
             }
         }
@@ -488,6 +522,7 @@ class RealContentRepository(private val context: Context) {
                     meta = relativeTime(end), timestampMillis = end,
                     content = EntryContent.AiUsage(start, end),
                     onClick = { launchPackage(pkg) },
+                    reply = ReplySpec("$name uygulamasına sor…", emptyList(), "$name açılıyor") { askAi(pkg, it) },
                 )
             }
         }
