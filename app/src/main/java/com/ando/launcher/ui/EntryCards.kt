@@ -283,18 +283,7 @@ private fun AiStatus(c: EntryContent.AiConversation) {
 
 @Composable
 private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEntry) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(c.title, maxLines = 2, modifier = Modifier.weight(1f))
-        if (c.hasArtifacts) {
-            // The conversation has artifacts; they live in the app, so the icon opens it.
-            Box(
-                modifier = Modifier.padding(start = 8.dp).size(36.dp).clip(CircleShape).background(AndoSoft).clickable { entry.onClick?.invoke() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Widgets, contentDescription = "Yapıtlar", tint = entry.accent, modifier = Modifier.size(19.dp))
-            }
-        }
-    }
+    CardTitle(c.title, maxLines = 2)
     // The summary is the last message of the chat; when that is what you just sent from this
     // card it already shows as your bubble below, so it is not written twice.
     val sent = entry.ownReplies + SentLog.byEntry[entry.key].orEmpty()
