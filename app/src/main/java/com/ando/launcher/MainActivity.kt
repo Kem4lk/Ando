@@ -329,7 +329,7 @@ class MainActivity : ComponentActivity() {
                 val timeline = remember(timelineAll, dismissed) { timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) } }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
                 val lastAi by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick, aiChatSnapshot) { repository.lastAiApp() }
-                val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
+                val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot, sentSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
                 val updateStatus by Updater.status.collectAsState()
                 // Home stays in the foreground for hours; keep looking while it is on screen.

@@ -697,34 +697,139 @@ class RealContentRepository(private val context: Context) {
     /** "En sık yazışılanlar" — people who show up most in WhatsApp / Telegram notifications,
      *  with their profile picture (from those notifications, or else the phone's contacts). */
     fun buildWhatsAppContacts(): List<ContactAvatar> {
-        if (!isNotificationAccessEnabled()) return emptyList()
-        val chatApps = AppCatalog.notificationApps.filter { it.id in CHAT_APP_IDS }
-            .mapNotNull { e -> e.packageCandidates.firstOrNull { isInstalled(it) } }
-        data class Seen(val pkg: String, val n: CapturedNotification)
-        val captured = chatApps.flatMap { pkg -> NotificationStore.byPackage.value[pkg].orEmpty().filterNot { it.isGroup }.map { Seen(pkg, it) } }
-            // "Siz" / "You": WhatsApp's name for your own messages, not a contact.
-            .filter { it.n.title.isNotBlank() && it.n.title.trim().lowercase(java.util.Locale("tr")) !in SELF_NAMES }
-            // The app speaking for itself ("WhatsApp": backups, "checking for messages") is not a person.
-            .filter { seen ->
-                val title = seen.n.title.trim()
-                val label = realAppIdentity(seen.pkg, "").first
-                !title.equals(label, ignoreCase = true) && APP_SELF_TITLES.none { title.startsWith(it, ignoreCase = true) }
+        // Who you talk to most, from everything the phone keeps: calls, texts, WhatsApp/Telegram
+        // messages (received, and sent from the app itself) and starred contacts. Recent contact
+        // weighs more than old, so the strip follows who matters now.
+        val tr = java.util.Locale("tr")
+        val now = System.currentTimeMillis()
+        val since = now - TimeUnit.DAYS.toMillis(60)
+        fun recent(at: Long): Double = 1.0 + ((at - since).coerceAtLeast(0L).toDouble() / (now - since))
+
+        class Person(val name: String) {
+            var score = 0.0
+            var avatar: ImageBitmap? = null
+            var open: (() -> Unit)? = null
+            var openAt = 0L
+            var number: String? = null
+        }
+        val people = LinkedHashMap<String, Person>()
+        val appLabels = AppCatalog.notificationApps.filter { it.id in CHAT_APP_IDS }
+            .flatMap { it.packageCandidates }.map { realAppIdentity(it, "").first.lowercase(tr) }.filter { it.isNotBlank() }.toSet()
+        fun person(raw: String?): Person? {
+            val name = raw?.trim().orEmpty()
+            val key = name.lowercase(tr)
+            if (name.isBlank() || key in SELF_NAMES || key in appLabels || APP_SELF_TITLES.any { name.startsWith(it, ignoreCase = true) }) return null
+            // A bare number is not a name worth a bubble.
+            if (name.none { it.isLetter() }) return null
+            return people.getOrPut(key) { Person(name) }
+        }
+
+        // WhatsApp / Telegram messages that came in.
+        if (isNotificationAccessEnabled()) {
+            val chatApps = AppCatalog.notificationApps.filter { it.id in CHAT_APP_IDS }
+                .mapNotNull { e -> e.packageCandidates.firstOrNull { isInstalled(it) } }
+            for (pkg in chatApps) {
+                for (n in NotificationStore.byPackage.value[pkg].orEmpty()) {
+                    if (n.isGroup || n.whenMillis < since) continue
+                    val p = person(n.title) ?: continue
+                    p.score += recent(n.whenMillis)
+                    if (p.avatar == null) p.avatar = n.avatar
+                    if (n.whenMillis > p.openAt) {
+                        p.openAt = n.whenMillis
+                        p.open = {
+                            val opened = n.contentIntent?.launch() ?: false
+                            if (!opened && !openShortcut(pkg, n.shortcutId)) launchPackage(pkg)
+                        }
+                    }
+                }
             }
-        return captured.groupBy { it.n.title }
-            .map { (contactName, seen) ->
-                val latest = seen.maxByOrNull { it.n.whenMillis }!!
+        }
+        // Messages you sent inside WhatsApp itself.
+        for ((pkg, chats) in ChatSentStore.byPackage.value) {
+            for (chat in chats) {
+                val sent = chat.sent.filter { it.atMillis >= since }
+                if (sent.isEmpty()) continue
+                val p = person(chat.title) ?: continue
+                sent.forEach { p.score += 2 * recent(it.atMillis) }
+                if (p.open == null) p.open = { launchPackage(pkg) }
+            }
+        }
+        // Calls: talking counts more than a missed ring.
+        if (hasPermission(Manifest.permission.READ_CALL_LOG)) runCatching {
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION),
+                "${CallLog.Calls.DATE} >= ?", arrayOf(since.toString()), "${CallLog.Calls.DATE} DESC",
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val p = person(c.getString(0)) ?: continue
+                    val talked = c.getLong(4) > 0
+                    p.score += (if (talked) 3.0 else 1.0) * recent(c.getLong(3))
+                    if (p.number == null) p.number = c.getString(1)
+                }
+            }
+        }
+        // Texts with people saved in the phone (codes and shops have no contact, so they drop out).
+        if (hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.READ_CONTACTS)) runCatching {
+            val names = HashMap<String, String?>()
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.DATE),
+                "${Telephony.Sms.DATE} >= ?", arrayOf(since.toString()), "${Telephony.Sms.DATE} DESC",
+            )?.use { c ->
+                var rows = 0
+                while (c.moveToNext() && rows++ < 400) {
+                    val address = c.getString(0) ?: continue
+                    val name = names.getOrPut(address) { contactNameFor(address) } ?: continue
+                    val p = person(name) ?: continue
+                    p.score += recent(c.getLong(1))
+                    if (p.number == null) p.number = address
+                }
+            }
+        }
+        // Favourites in the phone's contacts get a head start.
+        if (hasPermission(Manifest.permission.READ_CONTACTS)) runCatching {
+            context.contentResolver.query(
+                android.provider.ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
+                "${android.provider.ContactsContract.Contacts.STARRED} = 1", null, null,
+            )?.use { c -> while (c.moveToNext()) person(c.getString(0))?.let { it.score += 4.0 } }
+        }
+
+        return people.values
+            .filter { it.score >= 2.0 }
+            .sortedByDescending { it.score }
+            .take(10)
+            .map { p ->
                 ContactAvatar(
-                    name = contactName,
-                    avatar = seen.firstNotNullOfOrNull { it.n.avatar } ?: AvatarCache.get(context, contactName),
-                    count = seen.size,
-                    onClick = {
-                        val opened = latest.n.contentIntent?.let { it.launch() } ?: false
-                        if (!opened && !openShortcut(latest.pkg, latest.n.shortcutId)) launchPackage(latest.pkg)
-                    },
+                    name = p.name,
+                    avatar = p.avatar ?: AvatarCache.get(context, p.name),
+                    count = p.score.toInt(),
+                    onClick = p.open ?: { openContact(p.name, p.number) },
                 )
             }
-            .sortedByDescending { it.count }
-            .take(10)
+    }
+
+    /** The name saved in the phone's contacts for this number, if any. */
+    private fun contactNameFor(number: String): String? = runCatching {
+        val uri = Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        context.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
+    /** The person's page in the phone's contacts (call, message, WhatsApp from there); else the dialer. */
+    private fun openContact(name: String, number: String?) {
+        val id = runCatching {
+            context.contentResolver.query(
+                android.provider.ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Contacts._ID),
+                "${android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} = ?", arrayOf(name), null,
+            )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+        }.getOrNull()
+        when {
+            id != null -> safeStart(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(android.provider.ContactsContract.Contacts.CONTENT_URI, id)))
+            number != null -> safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
+        }
     }
 
     private fun isInstalled(packageName: String): Boolean = runCatching {
