@@ -285,6 +285,13 @@ object SentLog {
     fun add(key: String, text: String) {
         byEntry[key] = byEntry[key].orEmpty() + text
     }
+
+    /** Takes back the last copy of [text] (it turned out not to go). */
+    fun remove(key: String, text: String) {
+        val list = byEntry[key].orEmpty()
+        val i = list.lastIndexOf(text)
+        if (i >= 0) byEntry[key] = list.filterIndexed { index, _ -> index != i }
+    }
 }
 
 /** What you sent from this card, as your own chat bubbles on the right, inside the same card. */
@@ -542,19 +549,19 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
         // Sent (or tried): the keyboard goes away.
         keyboard?.hide()
         focusManager.clearFocus()
-        // The tap answers at once (field cleared, a buzz, "Gönderiliyor…"); the sending itself,
-        // which can take a moment (opening the app underneath), runs right after that is on screen.
+        // The message shows as sent at once (your bubble, "✓ Gönderildi", a buzz); the sending
+        // itself, which can take a moment (opening the app underneath), runs right after. Only if
+        // it fails is the bubble taken back and the text returned to the field.
         text = ""
-        hint = "Gönderiliyor…"
+        SentLog.add(entryKey, trimmed)
+        hint = "✓ Gönderildi"
+        sentAt++
         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         sendScope.launch {
             androidx.compose.runtime.withFrameNanos { }
             androidx.compose.runtime.withFrameNanos { }
-            if (currentSpec.send(trimmed)) {
-                SentLog.add(entryKey, trimmed)
-                hint = "✓ Gönderildi"
-                sentAt++
-            } else {
+            if (!currentSpec.send(trimmed)) {
+                SentLog.remove(entryKey, trimmed)
                 if (text.isBlank()) text = trimmed
                 hint = "Gönderilemedi"
             }
