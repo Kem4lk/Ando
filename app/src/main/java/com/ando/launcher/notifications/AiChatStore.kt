@@ -70,7 +70,12 @@ object AiChatStore {
         ) {
             return
         }
-        val updated = (listOf(merged) + list.filterNot { it === previous }).take(MAX_PER_PACKAGE)
+        // A titled chat absorbs the untitled snapshots taken just before it: those were this
+        // conversation while the app had its title hidden.
+        val rest = list.filterNot { it === previous }.filterNot { c ->
+            !merged.titleDerived && c.titleDerived && merged.updatedMillis - c.updatedMillis in 0 until 30 * 60_000
+        }
+        val updated = (listOf(merged) + rest).take(MAX_PER_PACKAGE)
         _byPackage.value = _byPackage.value + (packageName to updated)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(packageName, encode(updated)) }
     }

@@ -589,6 +589,15 @@ class RealContentRepository(private val context: Context) {
                 }
                 .distinctBy { normTitle(it.title) }
                 .distinctBy { it.lastPrompt.ifBlank { it.title } }
+                // A chat caught while the app hid its title (named after its question) is the
+                // titled chat seen soon after it: you were still in the same conversation.
+                .let { list ->
+                    list.filterNot { c ->
+                        c.titleDerived && list.any { t ->
+                            !t.titleDerived && t.updatedMillis >= c.updatedMillis && t.updatedMillis - c.updatedMillis < 30 * 60_000
+                        }
+                    }
+                }
                 .take(8).map { chat ->
                 val fresh = now - chat.updatedMillis < 90_000
                 val base = when {
