@@ -205,20 +205,15 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                             .clip(RoundedCornerShape(24.dp))
                             .background(AndoCard)
                             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
-                            .padding(top = 16.dp, bottom = 14.dp, start = 6.dp, end = 6.dp),
+                            .padding(vertical = 20.dp, horizontal = 6.dp),
                     ) {
-                        Icon(action.icon, contentDescription = null, tint = if (missing != null) AndoTextTertiary else action.accent, modifier = Modifier.size(30.dp))
-                        Text(
-                            action.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AndoTextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 8.dp),
+                        // Icon only: the label is kept for screen readers. A grey icon means a permission is missing.
+                        Icon(
+                            action.icon,
+                            contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
+                            tint = if (missing != null) AndoTextTertiary else action.accent,
+                            modifier = Modifier.size(32.dp),
                         )
-                        if (missing != null) {
-                            Text("İzin gerekli", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, maxLines = 1)
-                        }
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
