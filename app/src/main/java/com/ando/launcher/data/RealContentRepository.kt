@@ -245,8 +245,53 @@ class RealContentRepository(private val context: Context) {
         entries += buildFilesEntries()
         entries += buildCallLogEntries()
         entries += buildSmsEntries()
-        return entries.distinctBy { it.key }.sortedByDescending { it.timestampMillis }
+        return collapseThreads(entries.distinctBy { it.key }.sortedByDescending { it.timestampMillis })
     }
+
+    /** What an entry is "about": entries that share this are one conversation, caller, track or page. */
+    private fun threadKey(entry: TimelineEntry): String = when (val c = entry.content) {
+        is EntryContent.Chat -> "chat|${entry.appName}|${c.groupName ?: c.sender}"
+        is EntryContent.Sms -> if (c.otpCode != null) entry.key else "sms|${c.sender}"
+        is EntryContent.AiChat -> "ai|${entry.appName}|${c.title}"
+        is EntryContent.AiConversation -> "ai|${entry.appName}|${c.title}"
+        is EntryContent.AiUsage -> "aiusage|${entry.appName}"
+        is EntryContent.Email -> "mail|${c.sender}|${c.subject}"
+        is EntryContent.Call -> "call|${c.name}"
+        is EntryContent.Track -> "track|${c.title}|${c.artist}"
+        is EntryContent.Web -> "web|${entry.appName}|${c.title}"
+        is EntryContent.Place -> "place|${c.title}"
+        is EntryContent.Social -> "social|${entry.appName}|${c.author}|${c.text}"
+        is EntryContent.Generic -> "generic|${entry.appName}|${c.title}"
+        is EntryContent.Photo, is EntryContent.FileItem -> entry.key
+    }
+
+    /**
+     * One card per thread: the newest entry stands for the whole thread, sits where its latest
+     * activity was, and (for chats and SMS) carries the last few messages so nothing is lost by
+     * folding them together. [sorted] is newest first.
+     */
+    private fun collapseThreads(sorted: List<TimelineEntry>): List<TimelineEntry> =
+        sorted.groupBy { threadKey(it) }.map { (thread, group) ->
+            val newest = group.first()
+            val recent = group.take(4).reversed()
+            val content = when (val c = newest.content) {
+                is EntryContent.Chat -> if (group.size == 1) c else c.copy(
+                    text = recent.joinToString("\n") { e ->
+                        val m = e.content as EntryContent.Chat
+                        if (c.groupName != null) "${m.sender}: ${m.text}" else m.text
+                    },
+                )
+                is EntryContent.Sms -> if (group.size == 1) c else c.copy(
+                    text = recent.joinToString("\n") { (it.content as EntryContent.Sms).text },
+                )
+                else -> c
+            }
+            newest.copy(
+                key = thread,
+                content = content,
+                ownReplies = group.reversed().flatMap { it.ownReplies },
+            )
+        }.sortedByDescending { it.timestampMillis }
 
     private fun buildNotificationEntries(entry: CatalogEntry, notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
         val installedPackage = entry.packageCandidates.firstOrNull { isInstalled(it) } ?: return emptyList()

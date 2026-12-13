@@ -179,7 +179,7 @@ private fun ChatBody(c: EntryContent.Chat, entry: TimelineEntry) {
                     .background(entry.accent.wash(0.13f))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Text(c.text, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                Text(c.text, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, maxLines = 9, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -240,7 +240,7 @@ private fun SmsBody(c: EntryContent.Sms) {
                 .background(if (c.outgoing) AndoBlue else AndoSoft)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Text(c.text, style = MaterialTheme.typography.bodyMedium, color = if (c.outgoing) Color.White else AndoTextPrimary, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Text(c.text, style = MaterialTheme.typography.bodyMedium, color = if (c.outgoing) Color.White else AndoTextPrimary, maxLines = 9, overflow = TextOverflow.Ellipsis)
         }
     }
 }
