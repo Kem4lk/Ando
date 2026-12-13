@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,27 +49,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ando.launcher.data.ALL_RUNTIME_PERMISSIONS
 import com.ando.launcher.data.AllAppsRepository
 import com.ando.launcher.data.LauncherApp
 import com.ando.launcher.data.NOTIFICATION_ACCESS
 import com.ando.launcher.data.RealContentRepository
-import com.ando.launcher.model.AppEntry
-import com.ando.launcher.model.CardAction
 import com.ando.launcher.model.ContactAvatar
-import com.ando.launcher.model.RecentItem
+import com.ando.launcher.model.DeviceStat
+import com.ando.launcher.model.QuickAction
+import com.ando.launcher.model.TimelineEntry
 import com.ando.launcher.notifications.MediaHistoryStore
 import com.ando.launcher.notifications.NotificationStore
 import com.ando.launcher.ui.theme.AndoOnSurfaceMuted
-import com.ando.launcher.ui.theme.AndoSurface
 import com.ando.launcher.ui.theme.AndoSurfaceVariant
 import com.ando.launcher.ui.theme.AndoTheme
 
@@ -99,7 +95,10 @@ class MainActivity : ComponentActivity() {
                 val tick by refreshTick
                 val notificationSnapshot by NotificationStore.byPackage.collectAsState()
                 val mediaSnapshot by MediaHistoryStore.byPackage.collectAsState()
-                val apps = remember(tick, notificationSnapshot, mediaSnapshot) { repository.buildApps() }
+                val timeline = remember(tick, notificationSnapshot, mediaSnapshot) { repository.buildTimeline() }
+                val quickActions = remember(tick) { repository.buildQuickActions() }
+                val deviceStats = remember(tick) { repository.buildDeviceStats() }
+                val whatsAppContacts = remember(tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
                 val notificationAccessEnabled = remember(tick, notificationSnapshot) {
                     repository.isNotificationAccessEnabled()
                 }
@@ -110,7 +109,10 @@ class MainActivity : ComponentActivity() {
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     LauncherScreen(
-                        apps = apps,
+                        timeline = timeline,
+                        quickActions = quickActions,
+                        deviceStats = deviceStats,
+                        whatsAppContacts = whatsAppContacts,
                         showNotificationBanner = !notificationAccessEnabled,
                         onGrantPermission = { permission -> requestPermission(permission) },
                     )
@@ -172,7 +174,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun LauncherScreen(
-    apps: List<AppEntry>,
+    timeline: List<TimelineEntry>,
+    quickActions: List<QuickAction>,
+    deviceStats: List<DeviceStat>,
+    whatsAppContacts: List<ContactAvatar>,
     showNotificationBanner: Boolean,
     onGrantPermission: (String) -> Unit,
 ) {
@@ -180,12 +185,32 @@ fun LauncherScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (showNotificationBanner) {
                 item { NotificationAccessBanner(onEnable = { onGrantPermission(NOTIFICATION_ACCESS) }) }
             }
-            items(apps, key = { it.id }) { app -> AppCard(app, onGrantPermission) }
+            if (quickActions.isNotEmpty()) {
+                item { QuickActionsRow(actions = quickActions, onGrantPermission = onGrantPermission) }
+            }
+            if (deviceStats.isNotEmpty()) {
+                item { DeviceStatsRow(stats = deviceStats) }
+            }
+            if (whatsAppContacts.isNotEmpty()) {
+                item { WhatsAppContactsSection(contacts = whatsAppContacts) }
+            }
+            if (timeline.isEmpty()) {
+                item {
+                    Text(
+                        text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AndoOnSurfaceMuted,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            } else {
+                items(timeline, key = { it.key }) { entry -> TimelineRow(entry) }
+            }
             item { Box(Modifier.size(1.dp)) } // bottom breathing room
         }
     }
@@ -216,333 +241,196 @@ private fun NotificationAccessBanner(onEnable: () -> Unit) {
     }
 }
 
+/** Pinned chips for things you'd *do* (take a photo, add an event) — not history, so not in the feed. */
 @Composable
-private fun AppCard(app: AppEntry, onGrantPermission: (String) -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = AndoSurfaceVariant),
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            AppCardHeader(app)
-            when {
-                app.actionButtons.isNotEmpty() -> ActionButtonsRow(
-                    modifier = Modifier.padding(top = 12.dp),
-                    actions = app.actionButtons,
-                    accent = app.accent,
-                )
-                app.missingPermission != null -> GrantPermissionRow(
-                    modifier = Modifier.padding(top = 12.dp),
-                    onClick = { onGrantPermission(app.missingPermission) },
-                )
-                app.compactStats -> CompactStatsRow(
-                    modifier = Modifier.padding(top = 12.dp),
-                    items = app.recent,
-                )
-                app.recent.isEmpty() -> Text(
-                    text = app.recentLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AndoOnSurfaceMuted,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                app.isGallery -> LazyRow(
-                    modifier = Modifier.padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(app.recent, key = { it.title + it.meta }) { item -> GalleryItemCard(item) }
-                }
-                else -> Column(
-                    modifier = Modifier.padding(top = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    app.recent.forEach { item -> RecentItemCard(item) }
-                }
-            }
-            if (app.contactsStrip.isNotEmpty()) {
-                ContactsStripRow(modifier = Modifier.padding(top = 12.dp), contacts = app.contactsStrip)
-            }
-        }
-    }
-}
-
-@Composable
-private fun GrantPermissionRow(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AndoSurface)
-            .clickable { onClick() }
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "İzin ver",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-/** Camera's body: big Photo/Video buttons instead of a thumbnail list. */
-@Composable
-private fun ActionButtonsRow(modifier: Modifier = Modifier, actions: List<CardAction>, accent: Color) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        actions.forEach { action ->
-            Column(
+private fun QuickActionsRow(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(actions, key = { it.id }) { action ->
+            Row(
                 modifier = Modifier
-                    .weight(1f)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(AndoSurface)
-                    .clickable { action.onClick() }
-                    .padding(vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .background(AndoSurfaceVariant)
+                    .clickable {
+                        if (action.missingPermission != null) onGrantPermission(action.missingPermission) else action.onClick()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(imageVector = action.icon, contentDescription = action.label, tint = accent, modifier = Modifier.size(26.dp))
+                Icon(imageVector = action.icon, contentDescription = action.label, tint = action.accent, modifier = Modifier.size(18.dp))
                 Text(
                     text = action.label,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 6.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
     }
 }
 
-/** Device status's body: a single compact row of small stat chips instead of stacked cards. */
+/** Pinned live stats — battery, storage, network, app version. Not history either. */
 @Composable
-private fun CompactStatsRow(modifier: Modifier = Modifier, items: List<RecentItem>) {
+private fun DeviceStatsRow(stats: List<DeviceStat>) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(AndoSurface)
+            .background(AndoSurfaceVariant)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        items.forEach { item ->
+        stats.forEach { stat ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .then(if (item.onClick != null) Modifier.clickable { item.onClick.invoke() } else Modifier)
+                    .then(if (stat.onClick != null) Modifier.clickable { stat.onClick.invoke() } else Modifier)
                     .padding(horizontal = 10.dp, vertical = 2.dp),
             ) {
-                Text(text = item.meta, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AndoOnSurfaceMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-    }
-}
-
-/** WhatsApp's "en sık yazışılanlar" — a horizontally scrollable row of contact avatars. */
-@Composable
-private fun ContactsStripRow(modifier: Modifier = Modifier, contacts: List<ContactAvatar>) {
-    LazyRow(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(contacts, key = { it.name }) { contact ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(60.dp).clickable { contact.onClick() },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(AndoSurface),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (contact.avatar != null) {
-                        Image(
-                            bitmap = contact.avatar,
-                            contentDescription = contact.name,
-                            modifier = Modifier.size(48.dp).clip(CircleShape),
-                        )
-                    } else {
-                        Text(
-                            text = contact.name.take(1).uppercase(),
-                            color = AndoOnSurfaceMuted,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                if (stat.value.isNotBlank()) {
+                    Text(text = stat.value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                 }
                 Text(
-                    text = contact.name,
+                    text = stat.title,
                     style = MaterialTheme.typography.labelSmall,
                     color = AndoOnSurfaceMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = if (stat.value.isNotBlank()) 2.dp else 0.dp),
                 )
             }
         }
     }
 }
 
+/** WhatsApp's "en sık yazışılanlar" — pinned, since it's a frequency stat, not a timed event. */
 @Composable
-private fun AppCardHeader(app: AppEntry) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .then(if (app.onOpen != null) Modifier.clickable { app.onOpen.invoke() } else Modifier)
-            .padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(app.accent.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                app.iconBitmap != null -> Image(
-                    bitmap = app.iconBitmap,
-                    contentDescription = app.name,
-                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
-                )
-                app.icon != null -> Image(
-                    painter = painterResource(id = app.icon),
-                    contentDescription = app.name,
-                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
-                )
-            }
-        }
-        Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(
-                text = app.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = app.recentLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = AndoOnSurfaceMuted,
-            )
-        }
-        if (app.primaryAction != null) {
-            CardActionButton(app.primaryAction, app.accent)
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(app.accent),
-            )
-        }
-    }
-}
-
-/** The card's top-right quick action — the one thing you'd most often do in that app. */
-@Composable
-private fun CardActionButton(action: CardAction, accent: Color) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(accent.copy(alpha = 0.16f))
-            .clickable { action.onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = action.icon,
-            contentDescription = action.label,
-            tint = accent,
-            modifier = Modifier.size(15.dp),
-        )
+private fun WhatsAppContactsSection(contacts: List<ContactAvatar>) {
+    Column {
         Text(
-            text = action.label,
+            text = "En sık yazışılanlar",
             style = MaterialTheme.typography.labelSmall,
-            color = accent,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 5.dp),
+            color = AndoOnSurfaceMuted,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(contacts, key = { it.name }) { contact ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(60.dp).clickable { contact.onClick() },
+                ) {
+                    Box(
+                        modifier = Modifier.size(48.dp).clip(CircleShape).background(AndoSurfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (contact.avatar != null) {
+                            Image(
+                                bitmap = contact.avatar,
+                                contentDescription = contact.name,
+                                modifier = Modifier.size(48.dp).clip(CircleShape),
+                            )
+                        } else {
+                            Text(text = contact.name.take(1).uppercase(), color = AndoOnSurfaceMuted, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        text = contact.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AndoOnSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
-/** A single piece of recent content, rendered as its own small card. */
+/** One real, timestamped piece of activity — stands entirely on its own, no app grouping. */
 @Composable
-private fun RecentItemCard(item: RecentItem) {
+private fun TimelineRow(entry: TimelineEntry) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(AndoSurface)
-            .then(if (item.onClick != null) Modifier.clickable { item.onClick.invoke() } else Modifier)
+            .background(AndoSurfaceVariant)
+            .then(if (entry.onClick != null) Modifier.clickable { entry.onClick.invoke() } else Modifier)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (item.thumbTint != null) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(item.thumbTint),
+        val thumb: ImageBitmap? = entry.thumbBitmap
+        when {
+            thumb != null -> Image(
+                bitmap = thumb,
+                contentDescription = entry.title,
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
             )
-        } else {
-            Box(
+            else -> Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(AndoSurfaceVariant),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(entry.accent.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = item.title.take(1).uppercase(),
-                    color = AndoOnSurfaceMuted,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                when {
+                    entry.appIconBitmap != null -> Image(
+                        bitmap = entry.appIconBitmap,
+                        contentDescription = entry.appName,
+                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)),
+                    )
+                    entry.appIcon != null -> Image(
+                        painter = painterResource(id = entry.appIcon),
+                        contentDescription = entry.appName,
+                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)),
+                    )
+                    else -> Text(
+                        text = entry.appName.take(1).uppercase(),
+                        color = entry.accent,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         Column(
-            modifier = Modifier
-                .padding(start = 10.dp)
-                .weight(1f),
+            modifier = Modifier.padding(start = 10.dp).weight(1f),
         ) {
             Text(
-                text = item.title,
+                text = entry.title,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.Medium,
             )
+            if (entry.subtitle.isNotBlank()) {
+                Text(
+                    text = entry.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AndoOnSurfaceMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
             Text(
-                text = item.subtitle,
+                text = entry.appName,
                 style = MaterialTheme.typography.labelSmall,
                 color = AndoOnSurfaceMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
-            Text(text = item.meta, style = MaterialTheme.typography.labelSmall, color = AndoOnSurfaceMuted)
-            if (item.badge != null) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF3B30)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = item.badge, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+            Text(
+                text = entry.meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = entry.accent,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
@@ -619,52 +507,5 @@ private fun AppDrawerItem(app: LauncherApp, onLaunch: (LauncherApp) -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-    }
-}
-
-/** A gallery thumbnail card for image-forward apps (Photos, Camera) — sits in a horizontally scrolling row. */
-@Composable
-private fun GalleryItemCard(item: RecentItem) {
-    Column(
-        modifier = Modifier
-            .width(112.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(AndoSurface)
-            .then(if (item.onClick != null) Modifier.clickable { item.onClick.invoke() } else Modifier)
-            .padding(8.dp),
-    ) {
-        val bitmap: ImageBitmap? = item.thumbBitmap
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(item.thumbTint ?: AndoSurfaceVariant),
-        ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = item.title,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)),
-                )
-            }
-        }
-        Column(modifier = Modifier.padding(top = 8.dp)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = item.meta,
-                style = MaterialTheme.typography.labelSmall,
-                color = AndoOnSurfaceMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }

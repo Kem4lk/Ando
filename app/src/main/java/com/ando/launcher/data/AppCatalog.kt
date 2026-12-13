@@ -41,23 +41,12 @@ object AppCatalog {
 
     private val byId = notificationApps.associateBy { it.id }
 
+    val whatsapp: CatalogEntry get() = byId.getValue("whatsapp")
+
     val photos = CatalogEntry("photos", "Google Photos", R.drawable.icon_photos, Color(0xFF4285F4), SourceKind.MEDIA_PHOTOS)
     val camera = CatalogEntry("camera", "Camera", R.drawable.icon_camera, Color(0xFF202124), SourceKind.MEDIA_CAMERA, listOf("com.google.android.GoogleCamera"))
     val calendar = CatalogEntry("calendar", "Calendar", R.drawable.icon_calendar, Color(0xFFEA4335), SourceKind.CALENDAR, listOf("com.google.android.calendar"))
     val phone = CatalogEntry("phone", "Phone", R.drawable.icon_phone, Color(0xFF34A853), SourceKind.CALL_LOG)
     val messages = CatalogEntry("messages", "Messages", R.drawable.icon_messages, Color(0xFF1A73E8), SourceKind.SMS, listOf("com.google.android.apps.messaging"))
     val files = CatalogEntry("files", "Dosyalar", R.drawable.icon_orange, Color(0xFFFF7A1A), SourceKind.FILES)
-    val deviceStatus = CatalogEntry("device", "Device status", R.drawable.icon_settings, Color(0xFF5F6368), SourceKind.DEVICE_STATUS)
-
-    /** Full card order, top to bottom. */
-    val all: List<CatalogEntry> = listOf(
-        byId.getValue("telegram"), byId.getValue("whatsapp"),
-        photos, camera,
-        byId.getValue("chrome"), byId.getValue("spotify"), byId.getValue("mail"),
-        byId.getValue("maps"), byId.getValue("chatgpt"), byId.getValue("claude"), byId.getValue("gemini"),
-        files,
-        deviceStatus,
-        byId.getValue("reddit"), messages, phone, byId.getValue("x"),
-        calendar,
-    )
 }
