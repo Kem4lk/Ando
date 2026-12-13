@@ -713,6 +713,18 @@ class RealContentRepository(private val context: Context) {
         return identity
     }
 
+    /** Opens the default app of a kind (mail, music); false when the phone has none. */
+    private fun openAppCategory(category: String): Boolean = runCatching {
+        context.startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, category).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
+    /** Opens the first of these apps that is installed. */
+    private fun launchFirst(vararg packages: String): Boolean {
+        val intent = packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) } ?: return false
+        safeStart(intent)
+        return true
+    }
+
     private fun launchPackage(packageName: String) {
         packageManager.getLaunchIntentForPackage(packageName)?.let { safeStart(it) }
     }
@@ -1029,6 +1041,16 @@ class RealContentRepository(private val context: Context) {
         }
         actions += QuickAction("sms_new", "Mesaj", Icons.Rounded.Sms, Color(0xFF2470F0)) {
             safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")))
+        }
+        // The phone's own mail and music apps, whichever they are.
+        actions += QuickAction("mail", "Posta", Icons.Filled.Public, Color(0xFF4263EB)) {
+            if (!openAppCategory(Intent.CATEGORY_APP_EMAIL)) launchFirst("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
+        }
+        actions += QuickAction("youtube", "YouTube", Icons.Filled.Public, Color(0xFFFF0033)) {
+            if (!launchFirst("com.google.android.youtube")) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")))
+        }
+        actions += QuickAction("music", "Müzik", Icons.Filled.Public, Color(0xFFE64980)) {
+            if (!openAppCategory(Intent.CATEGORY_APP_MUSIC)) launchFirst("com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music")
         }
         val hasFiles = hasFilesAccess()
         actions += QuickAction(

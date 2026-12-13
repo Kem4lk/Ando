@@ -114,6 +114,22 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         listOf("M20 18h20a8 8 0 0 1 6 3l7 8h27a12 12 0 0 1 12 12v30a12 12 0 0 1-12 12h-60a12 12 0 0 1-12-12v-41a12 12 0 0 1 12-12z"),
         listOf("M8 44H92" to 5.5f),
     )
+    "mail" -> FilledGlyph(
+        listOf("M22 20h56a12 12 0 0 1 12 12v36a12 12 0 0 1-12 12h-56a12 12 0 0 1-12-12v-36a12 12 0 0 1 12-12z"),
+        listOf("M16 33l34 24l34-24" to 6f),
+    )
+    "youtube" -> FilledGlyph(
+        listOf("M26 22h48a16 16 0 0 1 16 16v24a16 16 0 0 1-16 16h-48a16 16 0 0 1-16-16v-24a16 16 0 0 1 16-16z"),
+        // Stroked wide enough to fill the small triangle completely.
+        listOf("M45 42v16l13-8z" to 10f),
+    )
+    "music" -> FilledGlyph(
+        listOf(
+            "M30 62a12 12 0 1 0 0.01 0z", "M70 54a12 12 0 1 0 0.01 0z",
+            "M38 22l44-9v14l-44 9z", "M38 28h4v46h-4z", "M78 20h4v46h-4z",
+        ),
+        emptyList(),
+    )
     else -> null
 }
 
@@ -167,6 +183,15 @@ private fun linePaths(id: String): List<String> = when (id) {
         "M20 20h20l9 10h31a9 9 0 0 1 9 9v34a9 9 0 0 1-9 9h-60a9 9 0 0 1-9-9v-44a9 9 0 0 1 9-9z",
         "M11 44H89",
     )
+    "mail" -> listOf(
+        "M21 22h58a9 9 0 0 1 9 9v38a9 9 0 0 1-9 9h-58a9 9 0 0 1-9-9v-38a9 9 0 0 1 9-9z",
+        "M14 31l36 26l36-26",
+    )
+    "youtube" -> listOf(
+        "M24 24h52a12 12 0 0 1 12 12v28a12 12 0 0 1-12 12h-52a12 12 0 0 1-12-12v-28a12 12 0 0 1 12-12z",
+        "M43 39v22l18-11z",
+    )
+    "music" -> listOf("M30 64a10 10 0 1 0 0.01 0z", "M70 56a10 10 0 1 0 0.01 0z", "M40 74V26l40-8v48")
     else -> emptyList()
 }
 
