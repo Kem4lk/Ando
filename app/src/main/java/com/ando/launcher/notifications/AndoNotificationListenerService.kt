@@ -102,7 +102,11 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 ),
             )
         }
-        if (packageName !in AppCatalog.trackedNotificationPackages) return
+        // Every app's notifications reach the feed; for apps Ando knows nothing special about,
+        // the system's own chatter and silent (minimum-importance) ones are left out.
+        if (packageName == applicationContext.packageName) return
+        val known = packageName in AppCatalog.trackedNotificationPackages
+        if (!known && (packageName in SYSTEM_NOISE_PACKAGES || isMinImportance(sbn))) return
 
         val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
             ?.takeIf { it.isNotBlank() }
@@ -118,7 +122,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
 
         val avatar = largeIconOf(notification, 96)
         // One-to-one chats carry the person's profile picture; keep it for the contacts strip.
-        if (avatar != null && !isGroup && title.isNotBlank()) {
+        if (known && avatar != null && !isGroup && title.isNotBlank()) {
             com.ando.launcher.data.AvatarCache.save(applicationContext, title, avatar)
         }
         NotificationStore.record(
@@ -324,3 +328,6 @@ class AndoNotificationListenerService : NotificationListenerService() {
         )
     }
 }
+
+/** System packages whose notifications are status chatter, not something to read later. */
+private val SYSTEM_NOISE_PACKAGES = setOf("android", "com.android.systemui", "com.android.providers.downloads")

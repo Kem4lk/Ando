@@ -341,6 +341,7 @@ class RealContentRepository(private val context: Context) {
         if (isNotificationAccessEnabled()) {
             val notifications = NotificationStore.byPackage.value
             AppCatalog.notificationApps.forEach { entries += buildNotificationEntries(it, notifications) }
+            entries += buildOtherNotificationEntries(notifications)
         }
         entries += buildSentChatEntries()
         val aiChats = buildAiChatEntries()
@@ -542,6 +543,32 @@ class RealContentRepository(private val context: Context) {
 
     private fun normTitle(text: String): String =
         text.trim().trimEnd('…', '.').trim().lowercase(java.util.Locale("tr")).replace(Regex("\\s+"), " ")
+
+    /** Notifications from every other app: one plain card each, with its reply box and buttons while they still work. */
+    private fun buildOtherNotificationEntries(notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
+        val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
+        return notifications.filterKeys { it !in AppCatalog.trackedNotificationPackages && it != context.packageName }
+            .flatMap { (pkg, list) ->
+                if (!isInstalled(pkg)) return@flatMap emptyList()
+                val (name, iconBitmap) = realAppIdentity(pkg, pkg)
+                list.filter { it.whenMillis >= since }.take(10).map { n ->
+                    TimelineEntry(
+                        key = "notif-$pkg-${n.whenMillis}-${n.title}-${n.text.hashCode()}",
+                        appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
+                        meta = relativeTime(n.whenMillis), timestampMillis = n.whenMillis,
+                        content = EntryContent.Generic(n.title.ifBlank { name }, n.text),
+                        onClick = {
+                            val opened = n.contentIntent?.let { it.launch() } ?: false
+                            if (!opened && !openShortcut(pkg, n.shortcutId)) launchPackage(pkg)
+                        },
+                        reply = n.replyAction?.let { action ->
+                            ReplySpec(placeholder = "Yanıtla…", chips = emptyList(), sentLabel = "$name ile gönderildi") { text -> sendNotificationReply(action, text) }
+                        },
+                        actions = n.actions.map { button -> EntryAction(button.label) { button.intent.launch() } },
+                    )
+                }
+            }
+    }
 
     private fun buildNotificationEntries(entry: CatalogEntry, notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
         val installedPackage = entry.packageCandidates.firstOrNull { isInstalled(it) } ?: return emptyList()
