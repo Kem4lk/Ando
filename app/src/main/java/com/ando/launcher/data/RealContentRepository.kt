@@ -198,6 +198,30 @@ class RealContentRepository(private val context: Context) {
         return AndoScreenReaderService.sendInConversation(packageName, title, text)
     }
 
+    /** Starts an app's shortcut (e.g. one WhatsApp chat); only the default home app may. */
+    private fun openShortcut(packageName: String, shortcutId: String?): Boolean {
+        if (shortcutId.isNullOrBlank()) return false
+        return runCatching {
+            val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java)
+            if (!launcherApps.hasShortcutHostPermission()) return false
+            launcherApps.startShortcut(packageName, shortcutId, null, null, Process.myUserHandle())
+            true
+        }.getOrDefault(false)
+    }
+
+    /** The track itself in Spotify (its search, which lists the song first), else the app. */
+    private fun openTrack(packageName: String, title: String, artist: String) {
+        val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+        val opened = packageName == "com.spotify.music" && runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(query)))
+                    .setPackage(packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+        if (!opened) launchPackage(packageName)
+    }
+
     private fun askAi(packageName: String, text: String): Boolean {
         val shared = runCatching {
             context.startActivity(
@@ -317,7 +341,7 @@ class RealContentRepository(private val context: Context) {
                     appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
                     meta = relativeTime(track.whenMillis), timestampMillis = track.whenMillis,
                     content = EntryContent.Track(track.title, track.artist, track.art),
-                    onClick = openApp,
+                    onClick = { openTrack(installedPackage, track.title, track.artist) },
                 )
             }
         }
@@ -344,8 +368,10 @@ class RealContentRepository(private val context: Context) {
                 meta = relativeTime(n.whenMillis), timestampMillis = n.whenMillis,
                 content = content,
                 onClick = {
+                    // The exact chat/screen: the notification's own target while it is known,
+                    // else the app's conversation shortcut, else just the app.
                     val opened = n.contentIntent?.let { runCatching { it.send() }.isSuccess } ?: false
-                    if (!opened) openApp()
+                    if (!opened && !openShortcut(installedPackage, n.shortcutId)) openApp()
                 },
                 reply = when {
                     entry.id in AI_APP_IDS -> ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") {
@@ -397,7 +423,10 @@ class RealContentRepository(private val context: Context) {
                         draft = fewWords(chat.draft, 10),
                         hasArtifacts = chat.hasArtifacts,
                     ),
-                    onClick = { launchPackage(pkg) },
+                    onClick = {
+                        launchPackage(pkg)
+                        if (!chat.titleDerived) AndoScreenReaderService.openConversation(pkg, chat.title)
+                    },
                     reply = ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") { askAiInChat(pkg, chat.title, it) },
                 )
             }

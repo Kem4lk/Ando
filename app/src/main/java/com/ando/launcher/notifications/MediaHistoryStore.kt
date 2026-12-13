@@ -30,14 +30,20 @@ object MediaHistoryStore {
     private val _byPackage = MutableStateFlow<Map<String, List<PlayedTrack>>>(emptyMap())
     val byPackage: StateFlow<Map<String, List<PlayedTrack>>> = _byPackage
 
+    @Volatile private var loaded = false
+
+    /** Once per process: a second load would replace live entries (with their tap targets) by bare copies from disk. */
+    @Synchronized
     fun loadFromDisk(context: Context) {
+        if (loaded) return
+        loaded = true
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val result = mutableMapOf<String, List<PlayedTrack>>()
         for ((key, value) in prefs.all) {
             if (value !is String) continue
             result[key] = decode(value)
         }
-        _byPackage.value = result
+        _byPackage.value = result + _byPackage.value
     }
 
     fun record(context: Context, packageName: String, title: String, artist: String, whenMillis: Long, art: ImageBitmap? = null) {

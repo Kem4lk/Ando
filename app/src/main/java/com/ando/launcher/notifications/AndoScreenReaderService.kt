@@ -112,7 +112,8 @@ class AndoScreenReaderService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private class SendRequest(val packageName: String, val title: String, val text: String) {
+    /** [text] null: only open the conversation. */
+    private class SendRequest(val packageName: String, val title: String, val text: String?) {
         val startedAt = System.currentTimeMillis()
         var lastAction = 0L
         var textSet = false
@@ -153,6 +154,7 @@ class AndoScreenReaderService : AccessibilityService() {
         val here = read(root)
 
         if (composer != null && here != null && sameTitle(here.title, req.title)) {
+            if (req.text == null) return true
             if (!req.textSet) {
                 composer.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, req.text) }
@@ -204,6 +206,7 @@ class AndoScreenReaderService : AccessibilityService() {
     }
 
     private fun fail(req: SendRequest) {
+        if (req.text == null) return // the app is open anyway; just not on that conversation
         runCatching {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Ando", req.text))
@@ -300,6 +303,13 @@ class AndoScreenReaderService : AccessibilityService() {
          * Opens [title] in [packageName] (already being launched by the caller), types [text] and
          * sends it there. Returns false when the service is not running.
          */
+        /** Brings the conversation [title] up in [packageName] (already being launched by the caller). */
+        fun openConversation(packageName: String, title: String): Boolean {
+            val service = instance ?: return false
+            service.handler.post { service.begin(SendRequest(packageName, title, null)) }
+            return true
+        }
+
         fun sendInConversation(packageName: String, title: String, text: String): Boolean {
             val service = instance ?: return false
             service.handler.post { service.begin(SendRequest(packageName, title, text)) }

@@ -130,6 +130,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 key = sbn.key,
                 replyAction = replyAction,
                 actions = allActions.toButtons(),
+                shortcutId = notification.shortcutId?.takeIf { it.isNotBlank() },
             ),
         )
     }

@@ -30,6 +30,8 @@ data class CapturedNotification(
     val replyAction: Notification.Action? = null,
     /** The notification's other buttons (Mark as read, Archive, ...). */
     val actions: List<NotificationButton> = emptyList(),
+    /** The app's conversation shortcut (a chat, a thread); unlike [contentIntent] it survives restarts. */
+    val shortcutId: String? = null,
 )
 
 data class NotificationButton(val label: String, val intent: PendingIntent)
@@ -48,14 +50,20 @@ object NotificationStore {
     private val _byPackage = MutableStateFlow<Map<String, List<CapturedNotification>>>(emptyMap())
     val byPackage: StateFlow<Map<String, List<CapturedNotification>>> = _byPackage
 
+    @Volatile private var loaded = false
+
+    /** Once per process: a second load would replace live entries (with their tap targets) by bare copies from disk. */
+    @Synchronized
     fun loadFromDisk(context: Context) {
+        if (loaded) return
+        loaded = true
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val result = mutableMapOf<String, List<CapturedNotification>>()
         for ((key, value) in prefs.all) {
             if (value !is String) continue
             result[key] = decode(value)
         }
-        _byPackage.value = result
+        _byPackage.value = result + _byPackage.value
     }
 
     fun record(context: Context, packageName: String, notification: CapturedNotification) {
@@ -93,6 +101,7 @@ object NotificationStore {
                     put("when", item.whenMillis)
                     item.conversationTitle?.let { put("conversation", it) }
                     put("group", item.isGroup)
+                    item.shortcutId?.let { put("shortcut", it) }
                 },
             )
         }
@@ -109,6 +118,7 @@ object NotificationStore {
                 whenMillis = obj.optLong("when"),
                 conversationTitle = if (obj.has("conversation")) obj.optString("conversation") else null,
                 isGroup = obj.optBoolean("group", false),
+                shortcutId = obj.optString("shortcut").takeIf { it.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())
