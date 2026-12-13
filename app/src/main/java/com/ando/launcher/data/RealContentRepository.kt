@@ -207,6 +207,8 @@ class RealContentRepository(private val context: Context) {
         "telegram", "whatsapp" -> CardAction("Sohbetler", Icons.Filled.ChatBubble, openApp)
         "spotify" -> CardAction("Çal", Icons.Filled.PlayArrow, openApp)
         "chatgpt" -> CardAction("Yeni sohbet", Icons.Filled.Add, openApp)
+        "claude" -> CardAction("Yeni sohbet", Icons.Filled.Add, openApp)
+        "gemini" -> CardAction("Yeni sohbet", Icons.Filled.Add, openApp)
         "reddit" -> CardAction("Gündem", Icons.Filled.TrendingUp, openApp)
         "x" -> CardAction("Gönderiler", Icons.Filled.Home, openApp)
         else -> CardAction("Aç", Icons.Filled.OpenInNew, openApp)

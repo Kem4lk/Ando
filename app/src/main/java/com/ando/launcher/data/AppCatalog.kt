@@ -26,6 +26,8 @@ object AppCatalog {
         CatalogEntry("mail", "Gmail", R.drawable.icon_mail, Color(0xFF1E88E5), SourceKind.NOTIFICATIONS, listOf("com.google.android.gm")),
         CatalogEntry("maps", "Maps", R.drawable.icon_maps, Color(0xFF34A853), SourceKind.NOTIFICATIONS, listOf("com.google.android.apps.maps")),
         CatalogEntry("chatgpt", "ChatGPT", R.drawable.icon_chatgpt, Color(0xFF10A37F), SourceKind.NOTIFICATIONS, listOf("com.openai.chatgpt")),
+        CatalogEntry("claude", "Claude", R.drawable.icon_claude, Color(0xFFDA7756), SourceKind.NOTIFICATIONS, listOf("com.anthropic.claude")),
+        CatalogEntry("gemini", "Gemini", R.drawable.icon_gemini, Color(0xFF1A73E8), SourceKind.NOTIFICATIONS, listOf("com.google.android.apps.bard")),
         CatalogEntry("reddit", "Reddit", R.drawable.icon_reddit, Color(0xFFFF4500), SourceKind.NOTIFICATIONS, listOf("com.reddit.frontpage")),
         CatalogEntry("x", "X", R.drawable.icon_x, Color(0xFF0F1419), SourceKind.NOTIFICATIONS, listOf("com.twitter.android", "com.x.android")),
     )
@@ -52,7 +54,7 @@ object AppCatalog {
         byId.getValue("telegram"), byId.getValue("whatsapp"),
         photos, camera,
         byId.getValue("chrome"), byId.getValue("spotify"), byId.getValue("mail"),
-        byId.getValue("maps"), byId.getValue("chatgpt"),
+        byId.getValue("maps"), byId.getValue("chatgpt"), byId.getValue("claude"), byId.getValue("gemini"),
         files,
         deviceStatus,
         byId.getValue("reddit"), messages, phone, byId.getValue("x"),
