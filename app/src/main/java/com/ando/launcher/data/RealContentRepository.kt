@@ -1450,6 +1450,11 @@ class RealContentRepository(private val context: Context) {
             }.isSuccess
             if (!opened) safeStart(Intent("android.intent.action.VIEW_DOWNLOADS"))
         }
+        // Phone sits at the start of the second row (bottom left of the 5×2 grid).
+        actions.indexOfFirst { it.id == "phone_dial" }.takeIf { it >= 0 && actions.size > 5 }?.let { i ->
+            val phone = actions.removeAt(i)
+            actions.add(5.coerceAtMost(actions.size), phone)
+        }
         // Each action opens one known app, and shows that same app's icon in the "Uygulama" set.
         return actions.map { action ->
             val pkg = runCatching { appBehind(action.id) }.getOrNull() ?: return@map action
