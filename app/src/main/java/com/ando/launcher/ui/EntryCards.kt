@@ -110,7 +110,9 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
     }
     FeedCard(background = background, onClick = entry.onClick) {
         SourceLine(entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta, onDark = dark)
-        Spacer(Modifier.height(14.dp))
+        // A card that is only its source line keeps the same space below it as above.
+        val bodyless = content is EntryContent.AppOpened && entry.reply == null && entry.ownReplies.isEmpty() && entry.actions.isEmpty()
+        if (!bodyless) Spacer(Modifier.height(14.dp))
         when (content) {
             is EntryContent.Chat -> ChatBody(content, entry)
             is EntryContent.Sms -> SmsBody(content)
