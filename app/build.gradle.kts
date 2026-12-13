@@ -19,24 +19,23 @@ android {
         versionName = if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0-dev"
     }
 
-    // CI decodes a stable keystore (kept as a repository secret) to this path. With the same
-    // key on every build, a new APK installs over the old one — which is what lets the app
-    // update itself. Without it, builds fall back to the throwaway debug key.
-    val stableKeystore = System.getenv("ANDO_KEYSTORE").orEmpty()
+    // One fixed signing key, kept in the repository, so every build carries the same
+    // signature and a new APK installs over the old one — which is what lets the app update
+    // itself. The key is public (this repository is), which is acceptable here because the
+    // app only ever fetches updates from this project's own releases.
+    val stableKeystore = file("ando-signing.jks")
     signingConfigs {
-        if (stableKeystore.isNotBlank()) {
-            create("stable") {
-                storeFile = file(stableKeystore)
-                storePassword = "ando-release"
-                keyAlias = "ando"
-                keyPassword = "ando-release"
-            }
+        create("stable") {
+            storeFile = stableKeystore
+            storePassword = "ando-release"
+            keyAlias = "ando"
+            keyPassword = "ando-release"
         }
     }
 
     buildTypes {
         debug {
-            if (stableKeystore.isNotBlank()) signingConfig = signingConfigs.getByName("stable")
+            signingConfig = signingConfigs.getByName("stable")
         }
         release {
             isMinifyEnabled = false

@@ -45,18 +45,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Prepare stable signing key
-        env:
-          ANDO_KEYSTORE_B64: ${{ secrets.ANDO_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$ANDO_KEYSTORE_B64" ]; then
-            echo "$ANDO_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ando.jks"
-            echo "ANDO_KEYSTORE=$RUNNER_TEMP/ando.jks" >> "$GITHUB_ENV"
-            echo "Signing with the stable key."
-          else
-            echo "No ANDO_KEYSTORE_B64 secret: signing with a throwaway debug key (updates cannot install over older builds)."
-          fi
-
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace "-PciBuildNumber=${{ github.run_number }}"
 
