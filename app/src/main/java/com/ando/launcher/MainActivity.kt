@@ -572,6 +572,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The bars can come back on their own (after a dialog, the keyboard, another app's window, a
+     * peek that did not go away): while Ando is showing, a look every two seconds hides them again.
+     */
+    private val barsWatch = object : Runnable {
+        override fun run() {
+            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+            if (insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == true ||
+                insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) == true
+            ) {
+                hideStatusBar()
+            }
+            window.decorView.postDelayed(this, 2000)
+        }
+    }
+
+    override fun onPause() {
+        window.decorView.removeCallbacks(barsWatch)
+        super.onPause()
+    }
+
     /** The home gesture while Ando is already showing: back to the plain home feed. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -619,6 +640,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hideStatusBar()
+        window.decorView.removeCallbacks(barsWatch)
+        window.decorView.postDelayed(barsWatch, 2000)
         // Catches permissions or special accesses toggled from Settings while we were away.
         refreshTick.value++
         Updater.check(applicationContext)
