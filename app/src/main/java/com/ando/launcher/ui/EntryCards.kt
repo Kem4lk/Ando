@@ -150,8 +150,8 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
 @Composable
 private fun ChatBody(c: EntryContent.Chat, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.Top) {
-        Avatar(c.avatar, c.groupName ?: c.sender, entry.accent)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        if (c.avatar != null) Avatar(c.avatar, c.groupName ?: c.sender, entry.accent)
+        Column(Modifier.padding(start = if (c.avatar != null) 12.dp else 0.dp).weight(1f)) {
             if (c.groupName != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -251,8 +251,7 @@ private fun SmsBody(c: EntryContent.Sms) {
 @Composable
 private fun AiChatBody(c: EntryContent.AiChat, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        GradientTile(Icons.Filled.AutoAwesome, entry.accent, size = 34.dp)
-        CardTitle(c.title, maxLines = 2, modifier = Modifier.padding(start = 10.dp))
+        CardTitle(c.title, maxLines = 2)
     }
     CardText(c.text, maxLines = 5, color = AndoTextPrimary, modifier = Modifier.padding(top = 10.dp))
 }
@@ -260,8 +259,7 @@ private fun AiChatBody(c: EntryContent.AiChat, entry: TimelineEntry) {
 @Composable
 private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        GradientTile(Icons.Filled.AutoAwesome, entry.accent, size = 34.dp)
-        CardTitle(c.title, maxLines = 2, modifier = Modifier.padding(start = 10.dp).weight(1f))
+        CardTitle(c.title, maxLines = 2, modifier = Modifier.weight(1f))
         if (c.hasArtifacts) {
             // The conversation has artifacts; they live in the app, so the icon opens it.
             Box(
@@ -288,8 +286,7 @@ private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 private fun AiUsageBody(c: EntryContent.AiUsage, entry: TimelineEntry) {
     val minutes = ((c.endMillis - c.startMillis) / 60_000).coerceAtLeast(1)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        GradientTile(Icons.Filled.Forum, entry.accent)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        Column(Modifier.weight(1f)) {
             CardTitle("Sohbet oturumu")
             CardText("${clockFormat.format(Date(c.startMillis))} – ${clockFormat.format(Date(c.endMillis))} · $minutes dk", maxLines = 1)
         }
@@ -301,8 +298,7 @@ private fun AiUsageBody(c: EntryContent.AiUsage, entry: TimelineEntry) {
 @Composable
 private fun EmailBody(c: EntryContent.Email, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.Top) {
-        Avatar(null, c.sender, entry.accent)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(c.sender, style = MaterialTheme.typography.labelLarge, color = AndoTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Box(Modifier.size(9.dp).clip(CircleShape).background(AndoBlue))
@@ -411,12 +407,7 @@ private fun CallBody(c: EntryContent.Call, entry: TimelineEntry) {
     val missed = c.kind == CallKind.MISSED
     val duration = formatDuration(c.durationSeconds)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (missed) {
-            IconTile(icon, Color.White, background = tint, round = true)
-        } else {
-            IconTile(icon, tint, round = true)
-        }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        Column(Modifier.weight(1f)) {
             CardTitle(c.name)
             Text(
                 if (duration.isNotEmpty()) "$label · $duration" else label,
@@ -449,32 +440,7 @@ private fun FileBody(c: EntryContent.FileItem, entry: TimelineEntry) {
         FileCategory.OTHER -> Triple(Icons.Filled.Attachment, Color(0xFF7A7A88), "Dosya")
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // A little sheet of paper in the file type's colour, with a folded corner.
-        Box(
-            modifier = Modifier
-                .size(width = 46.dp, height = 58.dp)
-                .clip(RoundedCornerShape(topStart = 9.dp, topEnd = 16.dp, bottomEnd = 9.dp, bottomStart = 9.dp))
-                .background(tint),
-        ) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .size(15.dp)
-                    .clip(RoundedCornerShape(bottomStart = 6.dp))
-                    .background(Color.White.copy(alpha = 0.45f)),
-            )
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 9.dp, top = 11.dp).size(20.dp))
-            if (c.extension.isNotBlank()) {
-                Text(
-                    c.extension.uppercase().take(4),
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
-                )
-            }
-        }
-        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+        Column(Modifier.weight(1f)) {
             CardTitle(c.name, maxLines = 2)
             CardText("$kind · ${c.sizeLabel}", maxLines = 1, color = AndoTextTertiary, modifier = Modifier.padding(top = 2.dp))
         }
@@ -520,8 +486,7 @@ fun AlbumArt(art: androidx.compose.ui.graphics.ImageBitmap?, accent: Color, size
 @Composable
 private fun WebBody(c: EntryContent.Web, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconTile(Icons.Filled.Public, entry.accent)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        Column(Modifier.weight(1f)) {
             CardTitle(c.title, maxLines = 2)
             CardText(c.text, maxLines = 2)
         }
@@ -577,8 +542,8 @@ private fun PlaceBody(c: EntryContent.Place, entry: TimelineEntry) {
 @Composable
 private fun SocialBody(c: EntryContent.Social, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.Top) {
-        Avatar(c.avatar, c.author.trimStart('@'), entry.accent, size = 40.dp)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        if (c.avatar != null) Avatar(c.avatar, c.author.trimStart('@'), entry.accent, size = 40.dp)
+        Column(Modifier.padding(start = if (c.avatar != null) 12.dp else 0.dp).weight(1f)) {
             CardTitle(c.author)
             CardText(c.text, maxLines = 6, color = AndoTextPrimary, modifier = Modifier.padding(top = 3.dp))
         }
