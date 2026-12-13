@@ -851,7 +851,19 @@ fun LauncherScreen(
                 .background(AndoBackground.copy(alpha = 0.96f)),
         )
     }
-    // The same everything-search as pulling down from the top, always within reach of the thumb.
+    // Holding the AI button: what is said fills the space left of it, in place of search.
+    val talk = remember { com.ando.launcher.ui.TalkState() }
+    if (lastAi != null && talk.active) {
+        com.ando.launcher.ui.TalkPanel(
+            talk,
+            label = lastAi.second,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp + 50.dp + 14.dp, bottom = bars.calculateBottomPadding() + 30.dp),
+        )
+    } else
+    // The same everything-search, always within reach of the thumb.
     Row(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -874,6 +886,7 @@ fun LauncherScreen(
     if (lastAi != null) {
         val (pkg, name, icon) = lastAi
         com.ando.launcher.ui.HoldToTalkButton(
+            state = talk,
             onTap = { onOpenApp(pkg) },
             onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
             onSpoken = { text -> onAskAi(pkg, text) },

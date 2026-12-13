@@ -756,13 +756,63 @@ fun SwipeAway(onDismissed: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
+/** What a [HoldToTalkButton] is doing, shared with the [TalkPanel] that shows it. */
+class TalkState {
+    var recording by mutableStateOf(false)
+    var sending by mutableStateOf(false)
+    var cancelArmed by mutableStateOf(false)
+    var live by mutableStateOf("")
+    var note by mutableStateOf("")
+
+    /** The panel has something to show (listening, sending, or a short note after). */
+    val active: Boolean get() = recording || note.isNotEmpty()
+}
+
+/** The words being said into a [HoldToTalkButton], across the space next to it. */
+@Composable
+fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .heightIn(min = 50.dp)
+            .shadow(10.dp, RoundedCornerShape(25.dp))
+            .clip(RoundedCornerShape(25.dp))
+            .background(if (state.recording && !state.sending) AndoRed.wash(0.12f) else AndoCard)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        if (state.recording && state.sending) {
+            androidx.compose.material3.CircularProgressIndicator(color = AndoRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        } else if (state.recording) {
+            Waveform(AndoRed)
+        }
+        Text(
+            text = when {
+                state.cancelArmed -> "Bırak: sil"
+                state.recording && state.sending -> "Gönderiliyor · $label: " + state.live.ifBlank { "…" }
+                state.recording -> state.live.ifBlank { "Dinliyor · bırakınca yeni $label sohbeti" }
+                else -> state.note
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (state.cancelArmed) AndoRed else AndoTextPrimary,
+            // Long dictation wraps; past four lines the newest words stay in view.
+            modifier = Modifier
+                .padding(start = if (state.recording) 10.dp else 0.dp)
+                .weight(1f)
+                .heightIn(max = 88.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState(), enabled = false, reverseScrolling = true),
+        )
+    }
+}
+
 /**
  * A round button that does two things: a tap is [onTap]; held, it listens, and letting go sends
- * what was said to [onSpoken] (slide up before letting go to throw it away). While listening,
- * the words appear in a bubble above it.
+ * what was said to [onSpoken] (slide up before letting go to throw it away). What it hears is in
+ * [state], for a [TalkPanel] to show.
  */
 @Composable
 fun HoldToTalkButton(
+    state: TalkState,
     onTap: () -> Unit,
     onRequestMic: () -> Unit,
     onSpoken: (String) -> Unit,
@@ -771,21 +821,16 @@ fun HoldToTalkButton(
 ) {
     val context = LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    var recording by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
-    var cancelArmed by remember { mutableStateOf(false) }
-    var live by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
     val currentOnSpoken by androidx.compose.runtime.rememberUpdatedState(onSpoken)
     val currentOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
     val dictation = remember {
         Dictation(
             context = context,
-            onPartial = { live = it },
+            onPartial = { state.live = it },
             onEnd = { result ->
-                recording = false
-                sending = false
-                if (!result.isNullOrBlank()) currentOnSpoken(result) else note = "Bir şey duyamadım"
+                state.recording = false
+                state.sending = false
+                if (!result.isNullOrBlank()) currentOnSpoken(result) else state.note = "Bir şey duyamadım"
             },
         )
     }
@@ -794,107 +839,83 @@ fun HoldToTalkButton(
     LaunchedEffect(releases) {
         if (releases > 0) {
             delay(4000)
-            recording = false
-            sending = false
+            state.recording = false
+            state.sending = false
         }
     }
-    LaunchedEffect(note) {
-        if (note.isNotEmpty()) {
+    LaunchedEffect(state.note) {
+        if (state.note.isNotEmpty()) {
             delay(2000)
-            note = ""
+            state.note = ""
         }
     }
-    Column(horizontalAlignment = Alignment.End, modifier = modifier) {
-        val bubble = when {
-            recording && cancelArmed -> "Bırak: sil"
-            recording && sending -> "Gönderiliyor: " + live.ifBlank { "…" }
-            recording -> live.ifBlank { "Dinliyor…" }
-            else -> note
-        }
-        if (bubble.isNotEmpty()) {
-            Text(
-                bubble,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (cancelArmed) AndoRed else AndoTextPrimary,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(bottom = 10.dp)
-                    .widthIn(max = 260.dp)
-                    .shadow(10.dp, RoundedCornerShape(18.dp))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(AndoCard)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .scale(if (recording && !sending) 1.2f else 1f)
-                .shadow(10.dp, CircleShape)
-                .clip(CircleShape)
-                .background(if (recording && !sending) AndoRed else AndoCard)
-                .pointerInput(Unit) {
-                    val cancelDistance = 70.dp.toPx()
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        down.consume()
-                        // Let go quickly: a plain tap.
-                        var released = false
-                        val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                            while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                if (change == null || !change.pressed) {
-                                    released = change != null
-                                    break
-                                }
-                            }
-                        } == null
-                        if (!held) {
-                            if (released) currentOnTap()
-                            return@awaitEachGesture
-                        }
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED
-                        if (!granted) {
-                            note = "Önce mikrofon iznini ver"
-                            onRequestMic()
-                            return@awaitEachGesture
-                        }
-                        live = ""
-                        cancelArmed = false
-                        if (!dictation.start()) {
-                            note = "Bu telefonda konuşma tanıma bulunamadı"
-                            return@awaitEachGesture
-                        }
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        recording = true
+    Box(
+        modifier = modifier
+            .size(50.dp)
+            .scale(if (state.recording && !state.sending) 1.2f else 1f)
+            .shadow(10.dp, CircleShape)
+            .clip(CircleShape)
+            .background(if (state.recording && !state.sending) AndoRed else AndoCard)
+            .pointerInput(Unit) {
+                val cancelDistance = 70.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    // Let go quickly: a plain tap.
+                    var released = false
+                    val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            cancelArmed = change.position.y - down.position.y < -cancelDistance
-                            change.consume()
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                released = change != null
+                                break
+                            }
                         }
-                        if (cancelArmed) {
-                            dictation.cancel()
-                            recording = false
-                            cancelArmed = false
-                            note = "Silindi"
-                        } else {
-                            sending = true
-                            dictation.stop()
-                            releases++
-                        }
+                    } == null
+                    if (!held) {
+                        if (released) currentOnTap()
+                        return@awaitEachGesture
                     }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (recording && !sending) {
-                Icon(if (cancelArmed) Icons.Filled.Close else Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-            } else {
-                content()
-            }
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        state.note = "Önce mikrofon iznini ver"
+                        onRequestMic()
+                        return@awaitEachGesture
+                    }
+                    state.live = ""
+                    state.note = ""
+                    state.cancelArmed = false
+                    if (!dictation.start()) {
+                        state.note = "Bu telefonda konuşma tanıma bulunamadı"
+                        return@awaitEachGesture
+                    }
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    state.recording = true
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        state.cancelArmed = change.position.y - down.position.y < -cancelDistance
+                        change.consume()
+                    }
+                    if (state.cancelArmed) {
+                        dictation.cancel()
+                        state.recording = false
+                        state.cancelArmed = false
+                        state.note = "Silindi"
+                    } else {
+                        state.sending = true
+                        dictation.stop()
+                        releases++
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (state.recording && !state.sending) {
+            Icon(if (state.cancelArmed) Icons.Filled.Close else Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        } else {
+            content()
         }
     }
 }
