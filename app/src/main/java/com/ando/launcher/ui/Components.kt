@@ -278,7 +278,7 @@ object SentLog {
     }
 }
 
-/** What you sent from this card, as plain lines inside the same card (no separate bubble or box). */
+/** What you sent from this card, as plain lines inside the same card (no separate bubble, box or "sent" label). */
 @Composable
 fun SentBubbles(entryKey: String, accent: Color, label: String, earlier: List<String> = emptyList()) {
     val sent = (earlier + SentLog.byEntry[entryKey].orEmpty()).distinct()
@@ -290,7 +290,6 @@ fun SentBubbles(entryKey: String, accent: Color, label: String, earlier: List<St
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, modifier = Modifier.padding(start = 6.dp))
             }
         }
-        Text("✓ $label", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
