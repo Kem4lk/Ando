@@ -1,5 +1,6 @@
 package com.ando.launcher
 
+import androidx.compose.runtime.State
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -157,6 +158,17 @@ private val SEARCH_PERMISSION_IDS = setOf(
     android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.READ_CALL_LOG,
 )
 
+/**
+ * Computes [compute] off the main thread whenever [keys] change, keeping the previous result
+ * on screen meanwhile. Reading SMS, the call log, photos and every app icon on the main thread
+ * held back the first frame when coming home, which showed as a long black screen.
+ */
+@Composable
+private fun <T> inBackground(initial: T, vararg keys: Any?, compute: () -> T): State<T> =
+    produceState(initial, *keys) {
+        value = withContext(Dispatchers.IO) { runCatching(compute).getOrDefault(value) }
+    }
+
 class MainActivity : ComponentActivity() {
 
     private lateinit var repository: RealContentRepository
@@ -204,10 +216,10 @@ class MainActivity : ComponentActivity() {
                 val nowPlaying by NowPlayingStore.current.collectAsState()
 
                 val aiChatSnapshot by AiChatStore.byPackage.collectAsState()
-                val timeline = remember(tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot) { repository.buildTimeline() }
-                val quickActions = remember(tick) { repository.buildQuickActions() }
-                val whatsAppContacts = remember(tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
-                val permissions = remember(tick, notificationSnapshot) { repository.buildPermissionItems() }
+                val timeline by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot) { repository.buildTimeline() }
+                val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
+                val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
+                val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
                 val updateStatus by Updater.status.collectAsState()
                 // Home stays in the foreground for hours; keep looking while it is on screen.
                 LaunchedEffect(Unit) {
@@ -219,7 +231,7 @@ class MainActivity : ComponentActivity() {
                 val versionLabel = remember(updateStatus) {
                     repository.appVersionLabel() + if (updateStatus.isNotEmpty()) " · $updateStatus" else ""
                 }
-                val allApps = remember(tick) { allAppsRepository.loadAll() }
+                val allApps by inBackground(emptyList(), tick) { allAppsRepository.loadAll() }
                 val live = remember(liveSnapshot) {
                     liveSnapshot.map { item ->
                         val (name, icon) = repository.appIdentity(item.packageName)
@@ -250,7 +262,8 @@ class MainActivity : ComponentActivity() {
 
                 Box(modifier = Modifier.fillMaxSize().background(AndoBackground)) {
                     LauncherScreen(
-                        timeline = timeline,
+                        timeline = timeline.orEmpty(),
+                        loading = timeline == null,
                         live = live,
                         nowPlaying = nowPlayingUi,
                         quickActions = quickActions,
@@ -488,6 +501,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun LauncherScreen(
     timeline: List<TimelineEntry>,
+    loading: Boolean,
     live: List<LiveUi>,
     nowPlaying: NowPlayingUi?,
     quickActions: List<QuickAction>,
@@ -555,7 +569,7 @@ fun LauncherScreen(
         if (whatsAppContacts.isNotEmpty()) {
             item(key = "contacts") { ContactsStrip(contacts = whatsAppContacts) }
         }
-        if (timeline.isEmpty()) {
+        if (timeline.isEmpty() && !loading) {
             item(key = "empty") {
                 Text(
                     text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
