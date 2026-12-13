@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,8 +100,41 @@ fun TopBar(
     onRestore: (String) -> Unit = {},
 ) {
     val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
-        Text("Bugün", style = MaterialTheme.typography.headlineSmall, color = AndoTextPrimary, modifier = Modifier.weight(1f))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        // The time, in place of a heading; a tap opens the clock app.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            while (true) {
+                now = System.currentTimeMillis()
+                kotlinx.coroutines.delay(60_000 - now % 60_000 + 50)
+            }
+        }
+        val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+        Box(Modifier.weight(1f)) {
+            Text(
+                java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
+                style = MaterialTheme.typography.headlineSmall,
+                color = AndoTextPrimary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        val opened = runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }.isSuccess
+                        // No app answers the standard request: try the usual clock apps by name.
+                        if (!opened) {
+                            listOf("com.google.android.deskclock", "com.sec.android.app.clockpackage", "com.android.deskclock")
+                                .firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
+                                ?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                        }
+                    }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         minimized.take(4).forEach { item ->
             Box(
