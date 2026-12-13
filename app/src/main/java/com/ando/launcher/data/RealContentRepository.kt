@@ -408,7 +408,7 @@ class RealContentRepository(private val context: Context) {
                     chat.generating && fresh -> "Çalışıyor"
                     chat.generating -> "Çalışırken çıkıldı"
                     chat.lastAnswer.isBlank() -> "Yanıt bekleniyor"
-                    else -> "Yanıt hazır"
+                    else -> "Hazır"
                 }
                 // Background tasks seen on screen; after a couple of hours they are surely done.
                 val tasks = chat.runningTasks.takeIf { it > 0 && now - chat.updatedMillis < 2 * 60 * 60_000L }
