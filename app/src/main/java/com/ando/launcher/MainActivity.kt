@@ -900,7 +900,7 @@ fun LauncherScreen(
                     icon,
                     contentDescription = name,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().scale(1.3f),
+                    modifier = Modifier.fillMaxSize().scale(1.12f),
                 )
             } else {
                 Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
