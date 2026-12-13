@@ -43,7 +43,7 @@ object MediaHistoryStore {
         val result = mutableMapOf<String, List<PlayedTrack>>()
         for ((key, value) in prefs.all) {
             if (value !is String) continue
-            result[key] = decode(value).map { it.copy(art = loadArt(context, key, it.title)) }
+            result[key] = merged(decode(value)).map { it.copy(art = loadArt(context, key, it.title)) }
         }
         _byPackage.value = result + _byPackage.value
     }
@@ -54,20 +54,32 @@ object MediaHistoryStore {
         val current = existing.firstOrNull()
         // MediaSession fires onMetadataChanged repeatedly for the same track (seek, buffering, art
         // arriving late, ...); only log it once per play, but pick up the art if it shows up later.
-        if (current?.title == title && current.artist == artist) {
-            if (art != null && current.art == null) {
-                saveArt(context, packageName, title, art)
-                _byPackage.update { it + (packageName to listOf(current.copy(art = art)) + existing.drop(1)) }
+        // The channel/artist and the picture often arrive a moment after the title: same title is the same play.
+        if (current?.title == title && (current.artist == artist || current.artist.isBlank() || artist.isBlank())) {
+            val better = current.copy(artist = current.artist.ifBlank { artist }, art = current.art ?: art)
+            if (better != current) {
+                if (art != null && current.art == null) saveArt(context, packageName, title, art)
+                val list = listOf(better) + existing.drop(1)
+                _byPackage.update { it + (packageName to list) }
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(packageName, encode(list)) }
             }
             return
         }
         if (art != null) saveArt(context, packageName, title, art)
-        val updated = (listOf(PlayedTrack(title, artist, whenMillis, art)) + existing).take(MAX_PER_PACKAGE)
+        // Played again: it moves to the top instead of showing twice, keeping what was known of it.
+        val earlier = existing.firstOrNull { it.title == title }
+        val track = PlayedTrack(title, artist.ifBlank { earlier?.artist.orEmpty() }, whenMillis, art ?: earlier?.art)
+        val updated = (listOf(track) + existing.filterNot { it.title == title }).take(MAX_PER_PACKAGE)
         _byPackage.update { it + (packageName to updated) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(packageName, encode(updated))
         }
     }
+
+    /** One entry per title (the newest), with the artist from any copy that had it. */
+    private fun merged(items: List<PlayedTrack>): List<PlayedTrack> = items.groupBy { it.title }.values.map { copies ->
+        copies.first().copy(artist = copies.firstOrNull { it.artist.isNotBlank() }?.artist.orEmpty())
+    }.sortedByDescending { it.whenMillis }
 
     private fun artFile(context: Context, packageName: String, title: String): java.io.File {
         val hash = java.security.MessageDigest.getInstance("SHA-1").digest("$packageName|$title".toByteArray())

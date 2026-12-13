@@ -477,7 +477,8 @@ class RealContentRepository(private val context: Context) {
         is EntryContent.AppOpened -> "opened|${entry.appName}"
         is EntryContent.Email -> "mail|${c.sender}|${c.subject}"
         is EntryContent.Call -> "call|${c.name}"
-        is EntryContent.Track -> "track|${c.title}|${c.artist}"
+        // The same song/video is one card, whether or not its artist/channel was known each time.
+        is EntryContent.Track -> "track|${entry.appName}|${normTitle(c.title)}"
         is EntryContent.Web -> "web|${entry.appName}|${c.title}"
         is EntryContent.Place -> "place|${c.title}"
         is EntryContent.Social -> "social|${entry.appName}|${c.author}|${c.text}"
@@ -527,6 +528,14 @@ class RealContentRepository(private val context: Context) {
                 is EntryContent.Sms -> if (group.size == 1) c else c.copy(
                     text = recent.joinToString("\n") { (it.content as EntryContent.Sms).text },
                 )
+                // One card per song/video, with the picture and artist from whichever copy had them.
+                is EntryContent.Track -> {
+                    val copies = group.mapNotNull { it.content as? EntryContent.Track }
+                    c.copy(
+                        art = c.art ?: copies.firstNotNullOfOrNull { it.art },
+                        artist = c.artist.ifBlank { copies.firstOrNull { it.artist.isNotBlank() }?.artist.orEmpty() },
+                    )
+                }
                 else -> c
             }
             shown.copy(
