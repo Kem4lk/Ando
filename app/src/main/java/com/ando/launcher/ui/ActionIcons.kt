@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,13 +51,14 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** The five looks the quick-action icons can take (Ayarlar → Aksiyon ikonları). */
+/** The looks the quick-action icons can take (Ayarlar → Aksiyon ikonları). */
 enum class ActionIconStyle(val label: String) {
     COLOR("Renkli"),
     LINE("Çizgi"),
     SOLID("Dolgulu"),
     PASTEL("Pastel"),
     REAL("Gerçekçi"),
+    TOY("Oyuncak"),
 }
 
 object ActionIconStyleStore {
@@ -107,6 +109,7 @@ fun ActionIcon(
                 Icon(icon, contentDescription = null, tint = accent.deep(0.1f), modifier = Modifier.size(size * 0.5f))
             }
             ActionIconStyle.REAL -> SkeuoIcon(id, accent, Modifier.size(size))
+            ActionIconStyle.TOY -> ToyIcon(id, Modifier.size(size))
         }
     }
 }
@@ -162,6 +165,164 @@ private fun LineIcon(id: String, color: Color, modifier: Modifier) {
             scale(unit, unit, pivot = Offset.Zero) {
                 paths.forEach { drawPath(it, color, style = stroke) }
             }
+        }
+    }
+}
+
+// ---- "Oyuncak": chubby, shiny plastic toys ----
+
+private val ToyPurple = Color(0xFF7B5CFA)
+private val ToyRed = Color(0xFFFF4D5E)
+private val ToyBlue = Color(0xFF2E9BFF)
+private val ToyGreen = Color(0xFF22C55E)
+private val ToyYellow = Color(0xFFFFC62E)
+
+private fun toyPath(d: String): Path = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath()
+private fun toyRect(x: Float, y: Float, w: Float, h: Float, r: Float): Path =
+    Path().apply { addRoundRect(RoundRect(Rect(x, y, x + w, y + h), CornerRadius(r))) }
+private fun toyCircle(cx: Float, cy: Float, r: Float): Path = Path().apply { addOval(Rect(Offset(cx, cy), r)) }
+private fun toyUnion(vararg parts: Path): Path = parts.reduce { a, b -> Path.combine(PathOperation.Union, a, b) }
+
+/**
+ * One moulded plastic part on the 100-unit grid: a soft shadow under it, a body that is lighter
+ * on top, a bright bevel along its upper edge and a dark one along its lower edge.
+ */
+private fun DrawScope.puff(path: Path, color: Color) {
+    val bounds = path.getBounds()
+    val body = Brush.verticalGradient(
+        listOf(androidx.compose.ui.graphics.lerp(color, Color.White, 0.22f), color, androidx.compose.ui.graphics.lerp(color, Color.Black, 0.12f)),
+        startY = bounds.top, endY = bounds.bottom,
+    )
+    translate(0f, 2.5f) { drawPath(path, Color.Black.copy(alpha = 0.28f)) }
+    clipPath(path) {
+        drawPath(path, androidx.compose.ui.graphics.lerp(color, Color.Black, 0.32f))
+        translate(0f, -3.5f) {
+            clipPath(path) {
+                translate(0f, 3.5f) {
+                    drawPath(path, androidx.compose.ui.graphics.lerp(color, Color.White, 0.55f))
+                    translate(0f, 2.2f) { drawPath(path, body) }
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.toyGloss(cx: Float, cy: Float, rx: Float, ry: Float, degrees: Float, alpha: Float) {
+    rotate(degrees, Offset(cx, cy)) {
+        drawOval(Color.White.copy(alpha = alpha), topLeft = Offset(cx - rx, cy - ry), size = Size(rx * 2, ry * 2))
+    }
+}
+
+private fun DrawScope.toyGround(y: Float, rx: Float) {
+    drawOval(
+        Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent), center = Offset(50f, y), radius = rx),
+        topLeft = Offset(50f - rx, y - 5f), size = Size(rx * 2, 10f),
+    )
+}
+
+private fun toyStar(cx: Float, cy: Float, outer: Float, inner: Float): Path = Path().apply {
+    for (i in 0 until 10) {
+        val a = -Math.PI / 2 + i * Math.PI / 5
+        val r = if (i % 2 == 0) outer else inner
+        val x = cx + r * kotlin.math.cos(a).toFloat()
+        val y = cy + r * kotlin.math.sin(a).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+@Composable
+private fun ToyIcon(id: String, modifier: Modifier) {
+    val text = rememberTextMeasurer()
+    val day = remember { Calendar.getInstance().get(Calendar.DAY_OF_MONTH).toString() }
+    Canvas(modifier) {
+        val u = size.width / 100f
+        scale(u, u, pivot = Offset.Zero) {
+            when (id) {
+                "camera" -> {
+                    toyGround(92f, 40f)
+                    puff(toyRect(28f, 15f, 28f, 18f, 7f), Color(0xFF5A3FD6))
+                    puff(toyRect(7f, 26f, 86f, 60f, 19f), ToyPurple)
+                    puff(toyCircle(78f, 25f, 8.5f), ToyRed)
+                    puff(toyRect(15f, 35f, 17f, 10f, 5f), Color(0xFFFFD23F))
+                    puff(toyCircle(52f, 58f, 24f), Color.White)
+                    puff(toyCircle(52f, 58f, 17.5f), Color(0xFF2ED3E6))
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color(0xFF5B7CFF), Color(0xFF1B2A6B), Color(0xFF0A0F2E)), center = Offset(48f, 54f), radius = 16f),
+                        radius = 12f, center = Offset(52f, 58f),
+                    )
+                    toyGloss(47f, 53f, 4.6f, 3f, -30f, 0.9f)
+                    drawCircle(Color.White.copy(alpha = 0.6f), radius = 1.8f, center = Offset(57f, 63f))
+                    toyGloss(20f, 33f, 6f, 2.2f, -20f, 0.45f)
+                }
+                "web" -> {
+                    toyGround(95f, 26f)
+                    puff(toyRect(44f, 76f, 12f, 12f, 3f), Color(0xFFE23B4C))
+                    puff(toyRect(27f, 84f, 46f, 11f, 5.5f), ToyRed)
+                    val ball = toyCircle(50f, 45f, 35f)
+                    puff(ball, ToyBlue)
+                    clipPath(ball) {
+                        val land = Color(0xFF45D16A)
+                        puff(toyPath("M18 30q8-14 22-12q6 6-2 12q8 4 4 12q-8 2-10 12q-10-2-12-12q-6-4-2-12z"), land)
+                        puff(toyPath("M58 22q12-4 20 6q4 10-4 14q2 10-8 14q-8-2-6-12q-8-6-2-22z"), land)
+                        puff(toyPath("M40 66q8-4 14 2q2 8-6 12q-8-2-8-14z"), land)
+                    }
+                    toyGloss(34f, 26f, 11f, 6f, -35f, 0.8f)
+                    drawCircle(Color.White.copy(alpha = 0.6f), radius = 2.5f, center = Offset(24f, 40f))
+                }
+                "calendar_add" -> {
+                    toyGround(94f, 36f)
+                    puff(toyRect(11f, 20f, 78f, 70f, 17f), Color.White)
+                    puff(toyPath("M11 42v-5a17 17 0 0 1 17-17h44a17 17 0 0 1 17 17v5z"), ToyRed)
+                    puff(toyRect(27f, 9f, 11f, 22f, 5.5f), ToyBlue)
+                    puff(toyRect(62f, 9f, 11f, 22f, 5.5f), ToyBlue)
+                    toyGloss(22f, 27f, 5f, 2f, -20f, 0.5f)
+                }
+                "phone_dial" -> {
+                    toyGround(93f, 36f)
+                    rotate(-38f, Offset(50f, 50f)) {
+                        puff(
+                            toyUnion(
+                                toyPath("M12 46Q50 10 88 46L78 54Q50 34 22 54Z"),
+                                toyRect(6f, 38f, 28f, 36f, 13f),
+                                toyRect(66f, 38f, 28f, 36f, 13f),
+                            ),
+                            ToyGreen,
+                        )
+                        val hole = Color(0xFF0D7A36).copy(alpha = 0.7f)
+                        listOf(15f to 63f, 22f to 63f, 18.5f to 57f, 76f to 63f, 83f to 63f, 79.5f to 57f).forEach { (x, y) ->
+                            drawCircle(hole, radius = 2f, center = Offset(x, y))
+                        }
+                        drawPath(
+                            toyPath("M30 35Q50 25 70 35"), Color.White.copy(alpha = 0.6f),
+                            style = Stroke(3.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                        )
+                    }
+                }
+                "sms_new" -> {
+                    toyGround(94f, 32f)
+                    puff(toyUnion(toyRect(7f, 12f, 86f, 58f, 27f), toyPath("M22 58L13 92L54 66Z")), ToyBlue)
+                    listOf(31f, 50f, 69f).forEach { puff(toyCircle(it, 41f, 7.5f), Color.White) }
+                    toyGloss(28f, 22f, 10f, 3.5f, -18f, 0.6f)
+                }
+                "files_browse" -> {
+                    toyGround(94f, 40f)
+                    puff(toyPath("M7 30a10 10 0 0 1 10-10h20l10 10h36a10 10 0 0 1 10 10v36a10 10 0 0 1-10 10h-66a10 10 0 0 1-10-10z"), Color(0xFFE08A00))
+                    rotate(-5f, Offset(50f, 46f)) {
+                        puff(toyRect(20f, 26f, 58f, 40f, 6f), Color.White)
+                        val line = Stroke(3f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawPath(toyPath("M29 36h36M29 44h26"), Color(0xFFB9C2D0), style = line)
+                    }
+                    puff(toyRect(5f, 46f, 90f, 44f, 13f), ToyYellow)
+                    puff(toyStar(50f, 68f, 12f, 5.5f), ToyRed)
+                    toyGloss(18f, 53f, 7f, 2.2f, -10f, 0.55f)
+                }
+                else -> puff(toyCircle(50f, 50f, 36f), ToyBlue)
+            }
+        }
+        if (id == "calendar_add") {
+            val layout = text.measure(day, TextStyle(color = Color(0xFF3B3B4A), fontWeight = FontWeight.Black, fontSize = (size.width * 0.36f).toSp()))
+            drawText(layout, topLeft = Offset((size.width - layout.size.width) / 2f, size.height * 0.655f - layout.size.height / 2f))
         }
     }
 }

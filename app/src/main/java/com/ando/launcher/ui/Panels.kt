@@ -192,7 +192,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
     }
 }
 
-/** "Aksiyon ikonları": the five icon sets, each shown with its camera; tap one to use it. */
+/** "Aksiyon ikonları": the icon sets, each shown with its camera; tap one to use it. */
 @Composable
 private fun ActionIconStylePicker() {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -203,7 +203,7 @@ private fun ActionIconStylePicker() {
         color = AndoTextSecondary,
         modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
         ActionIconStyle.values().forEach { style ->
             val isSelected = style == selected
             Column(
@@ -215,7 +215,7 @@ private fun ActionIconStylePicker() {
                     .clickable { ActionIconStyleStore.set(context, style) }
                     .padding(vertical = 8.dp),
             ) {
-                ActionIcon("camera", Icons.Filled.CameraAlt, Color(0xFF7B5CFA), style, enabled = true, contentDescription = null, size = 40.dp)
+                ActionIcon("camera", Icons.Filled.CameraAlt, Color(0xFF7B5CFA), style, enabled = true, contentDescription = null, size = 36.dp)
                 Text(
                     style.label,
                     style = MaterialTheme.typography.labelSmall,
