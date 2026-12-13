@@ -876,12 +876,12 @@ private fun AllAppsDrawer(
                         )
                     }
                 }
-                Text(
-                    text = "Kapat",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AndoTextPrimary,
-                    modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(12.dp)).clickable { onClose() }.padding(10.dp),
-                )
+                Box(
+                    modifier = Modifier.padding(start = 10.dp).size(40.dp).clip(CircleShape).background(AndoCard).clickable { onClose() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Kapat", tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
+                }
             }
             val searching = query.isNotBlank()
             LazyVerticalGrid(
