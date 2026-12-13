@@ -348,10 +348,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // The search screen rises 20dp while fading in, rather than dropping in from the top.
+                    val riseOffset = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
                     AnimatedVisibility(
                         visible = drawerOpen,
-                        enter = if (drawerFromTop) slideInVertically(initialOffsetY = { -it }) else slideInHorizontally(initialOffsetX = { -it }),
-                        exit = if (drawerFromTop) slideOutVertically(targetOffsetY = { -it }) else slideOutHorizontally(targetOffsetX = { -it }),
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                            slideInVertically(androidx.compose.animation.core.tween(220)) { riseOffset },
+                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                            slideOutVertically(androidx.compose.animation.core.tween(160)) { riseOffset },
                     ) {
                         AllAppsDrawer(
                             apps = allApps,
