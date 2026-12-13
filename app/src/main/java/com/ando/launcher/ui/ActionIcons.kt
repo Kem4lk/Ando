@@ -9,12 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +30,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -81,16 +76,6 @@ object ActionIconStyleStore {
     }
 }
 
-private fun outlinedFor(id: String, fallback: ImageVector): ImageVector = when (id) {
-    "camera" -> Icons.Outlined.CameraAlt
-    "web" -> Icons.Outlined.Public
-    "calendar_add" -> Icons.Outlined.Event
-    "phone_dial" -> Icons.Outlined.Call
-    "sms_new" -> Icons.Outlined.Sms
-    "files_browse" -> Icons.Outlined.FolderOpen
-    else -> fallback
-}
-
 /** One quick-action icon in [style]; a faded icon means the action still needs a permission. */
 @Composable
 fun ActionIcon(
@@ -111,7 +96,7 @@ fun ActionIcon(
     ) {
         when (style) {
             ActionIconStyle.COLOR -> Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(size * 0.62f))
-            ActionIconStyle.LINE -> Icon(outlinedFor(id, icon), contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(size * 0.58f))
+            ActionIconStyle.LINE -> LineIcon(id, AndoTextPrimary, Modifier.size(size))
             ActionIconStyle.SOLID -> Box(Modifier.size(size).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.5f))
             }
@@ -122,6 +107,61 @@ fun ActionIcon(
                 Icon(icon, contentDescription = null, tint = accent.deep(0.1f), modifier = Modifier.size(size * 0.5f))
             }
             ActionIconStyle.REAL -> SkeuoIcon(id, accent, Modifier.size(size))
+        }
+    }
+}
+
+// ---- "Çizgi": thick strokes with round ends and corners, filling the whole icon box ----
+
+private const val PHONE_PATH =
+    "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"
+
+/** Outlines on a 100×100 grid. */
+private fun linePaths(id: String): List<String> = when (id) {
+    "camera" -> listOf(
+        "M19 30h62a9 9 0 0 1 9 9v34a9 9 0 0 1-9 9h-62a9 9 0 0 1-9-9v-34a9 9 0 0 1 9-9z",
+        "M36 30v-6a5 5 0 0 1 5-5h18a5 5 0 0 1 5 5v6",
+        "M50 41a15 15 0 1 0 0.01 0z",
+    )
+    "web" -> listOf("M50 12a38 38 0 1 0 0.01 0z", "M50 12c-20 20-20 56 0 76c20-20 20-56 0-76z", "M12 50H88")
+    "calendar_add" -> listOf(
+        "M22 22h56a10 10 0 0 1 10 10v46a10 10 0 0 1-10 10h-56a10 10 0 0 1-10-10v-46a10 10 0 0 1 10-10z",
+        "M12 42H88", "M32 12v18", "M68 12v18", "M32 60h12", "M56 60h12",
+    )
+    "sms_new" -> listOf(
+        "M28 14h44a16 16 0 0 1 16 16v22a16 16 0 0 1-16 16h-24l-24 20l4-21a16 16 0 0 1-16-15v-22a16 16 0 0 1 16-16z",
+        "M34 41h.1", "M50 41h.1", "M66 41h.1",
+    )
+    "files_browse" -> listOf(
+        "M20 20h20l9 10h31a9 9 0 0 1 9 9v34a9 9 0 0 1-9 9h-60a9 9 0 0 1-9-9v-44a9 9 0 0 1 9-9z",
+        "M11 44H89",
+    )
+    else -> emptyList()
+}
+
+@Composable
+private fun LineIcon(id: String, color: Color, modifier: Modifier) {
+    val paths = remember(id) {
+        if (id == "phone_dial") {
+            listOf(androidx.compose.ui.graphics.vector.PathParser().parsePathString(PHONE_PATH).toPath())
+        } else {
+            linePaths(id).map { androidx.compose.ui.graphics.vector.PathParser().parsePathString(it).toPath() }
+        }
+    }
+    Canvas(modifier) {
+        // The handset comes on a 24 grid (drawn a little inset); everything else on a 100 grid.
+        val phone = id == "phone_dial"
+        val unit = if (phone) size.width / 24f * 0.92f else size.width / 100f
+        val inset = if (phone) size.width * 0.04f else 0f
+        val stroke = Stroke(
+            width = (if (phone) 1.9f else 7f),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+        translate(inset, inset) {
+            scale(unit, unit, pivot = Offset.Zero) {
+                paths.forEach { drawPath(it, color, style = stroke) }
+            }
         }
     }
 }
