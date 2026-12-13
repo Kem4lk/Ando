@@ -88,6 +88,7 @@ const val PERM_PHOTOS = "perm_photos"
 const val PERM_SMS = "perm_sms"
 
 private val AI_APP_IDS = setOf("chatgpt", "claude", "gemini")
+private val SELF_NAMES = setOf("siz", "sen", "ben", "you", "me")
 private val CHAT_APP_IDS = setOf("whatsapp", "telegram")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
 
@@ -272,9 +273,11 @@ class RealContentRepository(private val context: Context) {
         entries += aiChats
         if (hasUsageAccess()) {
             // A usage session says only "the app was open"; drop it when the conversation itself is known.
+            // A conversation seen during or after a session already tells what that session was
+            // (its card keeps the newest time), so the bare "Sohbet oturumu" card would be a duplicate.
             entries += buildAiUsageEntries().filterNot { session ->
                 val usage = session.content as EntryContent.AiUsage
-                aiChats.any { it.appName == session.appName && it.timestampMillis in (usage.startMillis - 60_000)..(usage.endMillis + 60_000) }
+                aiChats.any { it.appName == session.appName && it.timestampMillis >= usage.startMillis - 60_000 }
             }
         }
         entries += buildPhotosEntries()
@@ -541,7 +544,8 @@ class RealContentRepository(private val context: Context) {
             .mapNotNull { e -> e.packageCandidates.firstOrNull { isInstalled(it) } }
         data class Seen(val pkg: String, val n: CapturedNotification)
         val captured = chatApps.flatMap { pkg -> NotificationStore.byPackage.value[pkg].orEmpty().filterNot { it.isGroup }.map { Seen(pkg, it) } }
-            .filter { it.n.title.isNotBlank() }
+            // "Siz" / "You": WhatsApp's name for your own messages, not a contact.
+            .filter { it.n.title.isNotBlank() && it.n.title.trim().lowercase(java.util.Locale("tr")) !in SELF_NAMES }
         return captured.groupBy { it.n.title }
             .map { (contactName, seen) ->
                 val latest = seen.maxByOrNull { it.n.whenMillis }!!
