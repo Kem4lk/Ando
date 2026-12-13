@@ -469,6 +469,9 @@ class MainActivity : ComponentActivity() {
         // Catches permissions or special accesses toggled from Settings while we were away.
         refreshTick.value++
         Updater.check(applicationContext)
+        // The wallpaper behind the home gesture matches the home screen (and follows its theme).
+        val themed = this
+        Thread { com.ando.launcher.data.WallpaperSync.apply(themed) }.start()
         if (awaitingSettings) {
             awaitingSettings = false
             advanceGrantQueue()
