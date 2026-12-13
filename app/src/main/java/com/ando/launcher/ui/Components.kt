@@ -271,23 +271,19 @@ object SentLog {
     }
 }
 
+/** What you sent from this card, as plain lines inside the same card (no separate bubble or box). */
 @Composable
-fun SentBubbles(entryKey: String, accent: Color, label: String) {
-    val sent = SentLog.byEntry[entryKey] ?: return
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.End) {
+fun SentBubbles(entryKey: String, accent: Color, label: String, earlier: List<String> = emptyList()) {
+    val sent = (earlier + SentLog.byEntry[entryKey].orEmpty()).distinct()
+    if (sent.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         sent.forEach { text ->
-            Box(
-                modifier = Modifier
-                    .padding(top = 6.dp)
-                    .widthIn(max = 280.dp)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 20.dp, bottomStart = 20.dp))
-                    .background(accent)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Text(text, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Row(modifier = Modifier.padding(top = 2.dp)) {
+                Text("Sen:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = accent)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, modifier = Modifier.padding(start = 6.dp))
             }
         }
-        Text("✓ $label", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(top = 4.dp))
+        Text("✓ $label", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(top = 3.dp))
     }
 }
 

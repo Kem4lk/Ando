@@ -317,7 +317,8 @@ class RealContentRepository(private val context: Context) {
             val entry = AppCatalog.notificationApps.firstOrNull { pkg in it.packageCandidates } ?: return@flatMap emptyList<TimelineEntry>()
             if (!isInstalled(pkg)) return@flatMap emptyList<TimelineEntry>()
             val (name, iconBitmap) = realAppIdentity(pkg, entry.fallbackName)
-            chats.take(8).map { chat ->
+            // Cards saved by an earlier version could carry a button's name as their title.
+            chats.filterNot { AndoScreenReaderService.isUiLabel(it.title) }.take(8).map { chat ->
                 val fresh = now - chat.updatedMillis < 90_000
                 val status = when {
                     chat.generating && fresh -> "Yanıt yazılıyor"
@@ -335,6 +336,7 @@ class RealContentRepository(private val context: Context) {
                         live = chat.generating && fresh,
                         summary = fewWords(chat.lastPrompt.ifBlank { chat.lastAnswer }, 14),
                         draft = fewWords(chat.draft, 10),
+                        hasArtifacts = chat.hasArtifacts,
                     ),
                     onClick = { launchPackage(pkg) },
                     reply = ReplySpec("$name uygulamasına sor…", emptyList(), "$name açılıyor") { askAi(pkg, it) },
@@ -619,6 +621,7 @@ class RealContentRepository(private val context: Context) {
         if (!hasPermission(Manifest.permission.READ_SMS)) return emptyList()
         val entry = AppCatalog.messages
         val items = mutableListOf<TimelineEntry>()
+        val pendingOwn = HashMap<String, MutableList<String>>()
         runCatching {
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
@@ -629,11 +632,18 @@ class RealContentRepository(private val context: Context) {
                 val bodyCol = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
                 val dateCol = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
                 val typeCol = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
-                while (cursor.moveToNext() && items.size < 12) {
+                var rows = 0
+                while (cursor.moveToNext() && items.size < 12 && rows++ < 300) {
                     val address = cursor.getString(addressCol)
                     val body = cursor.getString(bodyCol) ?: ""
                     val dateMillis = cursor.getLong(dateCol)
                     val outgoing = cursor.getInt(typeCol) == Telephony.Sms.MESSAGE_TYPE_SENT
+                    // Newest first: what you sent waits here until the message it answers comes up.
+                    if (outgoing && address != null) {
+                        pendingOwn.getOrPut(address) { mutableListOf() }.add(0, body)
+                        continue
+                    }
+                    val answered = address?.let { pendingOwn.remove(it) }.orEmpty()
                     val otp = if (!outgoing && OTP_HINT.containsMatchIn(body)) OTP_DIGITS.find(body)?.groupValues?.get(1) else null
                     items += TimelineEntry(
                         key = "sms-$dateMillis-$address",
@@ -646,6 +656,7 @@ class RealContentRepository(private val context: Context) {
                             }
                         },
                         reply = if (otp == null) smsReply(address) else null,
+                        ownReplies = answered,
                     )
                 }
             }

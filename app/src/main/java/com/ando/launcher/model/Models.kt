@@ -23,6 +23,8 @@ data class TimelineEntry(
     /** The source notification's own buttons (Mark as read, Archive, ...). */
     val actions: List<EntryAction> = emptyList(),
     val onShare: (() -> Unit)? = null,
+    /** Your own answers to this item (e.g. SMS you sent after it), shown inside its card. */
+    val ownReplies: List<String> = emptyList(),
 )
 
 data class ReplySpec(
@@ -68,6 +70,7 @@ sealed interface EntryContent {
         val live: Boolean,
         val summary: String,
         val draft: String,
+        val hasArtifacts: Boolean = false,
     ) : EntryContent
 
     /** A real usage session of an AI app, from UsageStatsManager. */

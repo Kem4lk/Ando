@@ -30,6 +30,7 @@ class AndoScreenReaderService : AccessibilityService() {
         var hasComposer = false
         var draft = ""
         var generating = false
+        var artifacts = false
         var visited = 0
     }
 
@@ -67,7 +68,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
         val titlePiece = scan.pieces
             .filter { it.bounds.centerY() < topBarEnd && it.text.length in 2..90 }
-            .filterNot { it.text.equals(appName, ignoreCase = true) || MODEL_NAME.containsMatchIn(it.text) }
+            .filterNot { it.text.equals(appName, ignoreCase = true) || MODEL_NAME.containsMatchIn(it.text) || isUiLabel(it.text) }
             .maxWithOrNull(compareBy<Piece> { it.heading }.thenBy { it.text.length })
 
         val body = scan.pieces
@@ -90,6 +91,7 @@ class AndoScreenReaderService : AccessibilityService() {
                 generating = scan.generating,
                 draft = scan.draft.take(200),
                 updatedMillis = System.currentTimeMillis(),
+                hasArtifacts = scan.artifacts,
             ),
         )
     }
@@ -108,6 +110,7 @@ class AndoScreenReaderService : AccessibilityService() {
             if (text.isNotBlank() && !hint) scan.draft = text
         } else {
             val label = text.ifBlank { description }
+            if (ARTIFACTS_LABEL.matches(label)) scan.artifacts = true
             if (node.isClickable && label.length in 3..40 && STOP_BUTTON.containsMatchIn(label)) scan.generating = true
             // Long descriptions are how some Compose screens expose a message; short ones are button names.
             val content = if (text.isNotBlank()) text else description.takeIf { it.length >= 20 && !node.isClickable }.orEmpty()
@@ -127,7 +130,17 @@ class AndoScreenReaderService : AccessibilityService() {
         return words.take(count).joinToString(" ") + if (words.size > count) "…" else ""
     }
 
-    private companion object {
+    companion object {
+        /** Buttons that sit in the top bar next to (or instead of) the conversation title. */
+        val ARTIFACTS_LABEL = Regex("(?i)(yapıtlar|yapıt|artifacts|artifact|artefaktlar)")
+        val UI_LABELS = setOf(
+            "yapıtlar", "yapıt", "artifacts", "artifact", "paylaş", "share", "yeni sohbet", "new chat", "sohbetler", "chats",
+            "menü", "menu", "geri", "back", "ara", "search", "ayarlar", "settings", "projeler", "projects", "daha fazla", "more",
+            "geçici sohbet", "temporary chat", "yükselt", "upgrade", "oturum aç", "sign in",
+        )
+
+        fun isUiLabel(text: String): Boolean = text.trim().lowercase(java.util.Locale("tr")) in UI_LABELS
+
         val APP_NAMES = mapOf(
             "com.anthropic.claude" to "Claude",
             "com.openai.chatgpt" to "ChatGPT",

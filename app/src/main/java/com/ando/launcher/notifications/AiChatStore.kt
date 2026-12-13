@@ -17,6 +17,7 @@ data class AiChatSnapshot(
     val generating: Boolean,
     val draft: String,
     val updatedMillis: Long,
+    val hasArtifacts: Boolean = false,
 )
 
 /**
@@ -58,6 +59,7 @@ object AiChatStore {
                 title = if (seen.titleDerived && previous.titleDerived) previous.title else seen.title,
                 lastPrompt = seen.lastPrompt.ifBlank { previous.lastPrompt },
                 lastAnswer = seen.lastAnswer.ifBlank { previous.lastAnswer },
+                hasArtifacts = seen.hasArtifacts || previous.hasArtifacts,
             )
         }
         if (previous != null && merged.copy(updatedMillis = 0) == previous.copy(updatedMillis = 0) &&
@@ -82,6 +84,7 @@ object AiChatStore {
                     put("g", item.generating)
                     put("f", item.draft)
                     put("w", item.updatedMillis)
+                    put("r", item.hasArtifacts)
                 },
             )
         }
@@ -100,6 +103,7 @@ object AiChatStore {
                 generating = obj.optBoolean("g"),
                 draft = obj.optString("f"),
                 updatedMillis = obj.optLong("w"),
+                hasArtifacts = obj.optBoolean("r"),
             )
         }
     }.getOrDefault(emptyList())

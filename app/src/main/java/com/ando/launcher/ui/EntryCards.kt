@@ -1,5 +1,7 @@
 package com.ando.launcher.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -126,11 +128,11 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         }
         val reply = entry.reply
         if (reply != null) {
-            SentBubbles(entry.key, entry.accent, reply.sentLabel)
+            SentBubbles(entry.key, entry.accent, reply.sentLabel, entry.ownReplies)
             ReplyBar(entry.key, reply, entry.accent, onRequestMic)
         } else {
             // A reply sent a moment ago stays visible even after its notification is gone.
-            SentBubbles(entry.key, entry.accent, "Gönderildi")
+            SentBubbles(entry.key, entry.accent, "Gönderildi", entry.ownReplies)
         }
         if (entry.actions.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
@@ -258,7 +260,16 @@ private fun AiChatBody(c: EntryContent.AiChat, entry: TimelineEntry) {
 private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         GradientTile(Icons.Filled.AutoAwesome, entry.accent, size = 34.dp)
-        CardTitle(c.title, maxLines = 2, modifier = Modifier.padding(start = 10.dp))
+        CardTitle(c.title, maxLines = 2, modifier = Modifier.padding(start = 10.dp).weight(1f))
+        if (c.hasArtifacts) {
+            // The conversation has artifacts; they live in the app, so the icon opens it.
+            Box(
+                modifier = Modifier.padding(start = 8.dp).size(36.dp).clip(CircleShape).background(AndoSoft).clickable { entry.onClick?.invoke() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.Widgets, contentDescription = "Yapıtlar", tint = entry.accent, modifier = Modifier.size(19.dp))
+            }
+        }
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
         val tint = if (c.live) entry.accent else AndoGreen
