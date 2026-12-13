@@ -662,7 +662,7 @@ fun LauncherScreen(
 }
 
 /** Universal search + every launchable app. Opened by pulling down on the home feed or swiping
- *  in from the left edge; closed with back, "Kapat", or a swipe to the left. */
+ *  in from the left edge; closed with back, "Kapat", a swipe to the left, or a swipe down from the top. */
 @Composable
 private fun AllAppsDrawer(
     apps: List<LauncherApp>,
@@ -707,6 +707,29 @@ private fun AllAppsDrawer(
     val groups = remember(hits) { hits.groupBy { it.doc.kind }.toList() }
     var expanded by remember(query) { mutableStateOf(emptySet<SearchKind>()) }
 
+    // A downward swipe closes the screen when the list is already at its top (or the swipe starts
+    // above it, on the search bar); further down it just scrolls the results back up.
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val closeThreshold = with(LocalDensity.current) { 64.dp.toPx() }
+    val currentOnClose by rememberUpdatedState(onClose)
+    val swipeDownToClose = Modifier.pointerInput(closeThreshold) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val startedAtTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val dx = change.position.x - down.position.x
+                val dy = change.position.y - down.position.y
+                if (startedAtTop && dy > closeThreshold && dy > 2 * kotlin.math.abs(dx)) {
+                    currentOnClose()
+                    break
+                }
+            }
+        }
+    }
+
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(focusSearch) {
         if (focusSearch) runCatching { focusRequester.requestFocus() }
@@ -724,7 +747,8 @@ private fun AllAppsDrawer(
                         change.consume()
                     },
                 )
-            },
+            }
+            .then(swipeDownToClose),
         color = AndoBackground,
     ) {
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp)) {
@@ -791,6 +815,7 @@ private fun AllAppsDrawer(
                 columns = GridCells.Fixed(4),
                 verticalArrangement = Arrangement.spacedBy(if (searching) 8.dp else 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 gridItems(if (searching) appResults.take(8) else appResults, key = { "app-" + it.packageName }) { app ->
