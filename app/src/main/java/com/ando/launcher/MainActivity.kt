@@ -705,6 +705,23 @@ fun LauncherScreen(
                 }
             }
         }
+        // The same everything-search as pulling down from the top, reachable from the end of the feed.
+        item(key = "bottom-search") {
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(AndoCard)
+                        .clickable { currentOnPullDown() }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(18.dp))
+                    Text("Ara", style = MaterialTheme.typography.bodyMedium, color = AndoTextSecondary)
+                }
+            }
+        }
         item(key = "version") {
             Text(
                 text = versionLabel,
