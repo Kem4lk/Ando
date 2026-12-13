@@ -109,7 +109,12 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         else -> SolidColor(AndoCard)
     }
     FeedCard(background = background, onClick = entry.onClick) {
-        SourceLine(entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta, onDark = dark)
+        // An AI conversation shows its status (Çalışıyor, Hazır, ...) where the time would be.
+        val aiStatus = content as? EntryContent.AiConversation
+        SourceLine(
+            entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta, onDark = dark,
+            metaContent = aiStatus?.let { c -> @Composable { AiStatus(c) } },
+        )
         // A card that is only its source line keeps the same space below it as above.
         val bodyless = content is EntryContent.AppOpened && entry.reply == null && entry.ownReplies.isEmpty() && entry.actions.isEmpty()
         if (!bodyless) Spacer(Modifier.height(14.dp))
@@ -260,6 +265,17 @@ private fun AiChatBody(c: EntryContent.AiChat, entry: TimelineEntry) {
     CardText(c.text, maxLines = 5, color = AndoTextPrimary, modifier = Modifier.padding(top = 10.dp))
 }
 
+/** "● Çalışıyor" in the card's top right corner. */
+@Composable
+private fun AiStatus(c: EntryContent.AiConversation) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
+        // Working: dark yellow (darker on the light theme so it stays readable).
+        val tint = if (c.live) (if (AndoPalette.dark) Color(0xFFE0B020) else Color(0xFFB8860B)) else AndoGreen
+        Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+        Text(c.status, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = tint, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
 @Composable
 private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -274,18 +290,12 @@ private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEn
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-        // Working: dark yellow (darker on the light theme so it stays readable).
-        val tint = if (c.live) (if (AndoPalette.dark) Color(0xFFE0B020) else Color(0xFFB8860B)) else AndoGreen
-        Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
-        Text(c.status, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = tint, modifier = Modifier.padding(start = 6.dp))
-    }
     // The summary is the last message of the chat; when that is what you just sent from this
     // card it already shows as your bubble below, so it is not written twice.
     val sent = entry.ownReplies + SentLog.byEntry[entry.key].orEmpty()
     val summaryCore = c.summary.trimEnd('…').trim()
     val repeatsSent = summaryCore.isNotEmpty() && sent.any { it.trim().startsWith(summaryCore) }
-    if (!repeatsSent) CardText(c.summary, maxLines = 2, color = AndoTextPrimary, modifier = Modifier.padding(top = 6.dp))
+    if (!repeatsSent) CardText(c.summary, maxLines = 2, color = AndoTextPrimary, modifier = Modifier.padding(top = 8.dp))
     if (c.draft.isNotBlank()) CardText("Taslak: ${c.draft}", maxLines = 1, modifier = Modifier.padding(top = 4.dp))
 }
 

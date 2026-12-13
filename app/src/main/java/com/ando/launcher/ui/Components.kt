@@ -146,6 +146,8 @@ fun SourceLine(
     live: Boolean = false,
     onDark: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Shown in place of [meta] (an AI conversation's status, ...). */
+    metaContent: (@Composable () -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
         AppGlyph(name, bitmap, res, accent)
@@ -159,6 +161,8 @@ fun SourceLine(
         )
         if (live) {
             LiveBadge(if (onDark) Color.White else AndoRed)
+        } else if (metaContent != null) {
+            metaContent()
         } else {
             Text(
                 text = meta,
