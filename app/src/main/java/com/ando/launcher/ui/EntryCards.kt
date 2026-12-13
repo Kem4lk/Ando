@@ -276,7 +276,12 @@ private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEn
         Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
         Text(c.status, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = tint, modifier = Modifier.padding(start = 6.dp))
     }
-    CardText(c.summary, maxLines = 2, color = AndoTextPrimary, modifier = Modifier.padding(top = 6.dp))
+    // The summary is the last message of the chat; when that is what you just sent from this
+    // card it already shows as your bubble below, so it is not written twice.
+    val sent = entry.ownReplies + SentLog.byEntry[entry.key].orEmpty()
+    val summaryCore = c.summary.trimEnd('…').trim()
+    val repeatsSent = summaryCore.isNotEmpty() && sent.any { it.trim().startsWith(summaryCore) }
+    if (!repeatsSent) CardText(c.summary, maxLines = 2, color = AndoTextPrimary, modifier = Modifier.padding(top = 6.dp))
     if (c.draft.isNotBlank()) CardText("Taslak: ${c.draft}", maxLines = 1, modifier = Modifier.padding(top = 4.dp))
 }
 
