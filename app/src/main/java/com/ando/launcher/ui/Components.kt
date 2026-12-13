@@ -278,17 +278,26 @@ object SentLog {
     }
 }
 
-/** What you sent from this card, as plain lines inside the same card (no separate bubble, box or "sent" label). */
+/** What you sent from this card, as your own chat bubbles on the right, inside the same card. */
 @Composable
 fun SentBubbles(entryKey: String, accent: Color, label: String, earlier: List<String> = emptyList()) {
     val sent = (earlier + SentLog.byEntry[entryKey].orEmpty()).distinct()
     if (sent.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 48.dp),
+    ) {
         sent.forEach { text ->
-            Row(modifier = Modifier.padding(top = 2.dp)) {
-                Text("Sen:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = accent)
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, modifier = Modifier.padding(start = 6.dp))
-            }
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = AndoTextPrimary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp))
+                    .background(accent.wash(0.16f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
         }
     }
 }
