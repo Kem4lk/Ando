@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.telephony.SmsManager
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
 import com.ando.launcher.update.Updater
@@ -780,11 +781,21 @@ class RealContentRepository(private val context: Context) {
 
     fun buildQuickActions(): List<QuickAction> {
         val actions = mutableListOf<QuickAction>()
-        actions += QuickAction("camera_photo", "Fotoğraf", Icons.Filled.CameraAlt, Color(0xFF7B5CFA)) {
-            openCameraCapture(video = false)
+        // The camera app itself, where photo and video are one switch apart.
+        actions += QuickAction("camera", "Kamera", Icons.Filled.CameraAlt, Color(0xFF7B5CFA)) {
+            val opened = runCatching {
+                context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (!opened) openCameraCapture(video = false)
         }
-        actions += QuickAction("camera_video", "Video", Icons.Filled.Videocam, Color(0xFFE0382B)) {
-            openCameraCapture(video = true)
+        // Whatever browser the phone has set as its default.
+        actions += QuickAction("web", "Web", Icons.Filled.Public, Color(0xFFE0382B)) {
+            val opened = runCatching {
+                context.startActivity(
+                    Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
+            if (!opened) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
         }
         actions += QuickAction("calendar_add", "Etkinlik", Icons.Filled.Event, Color(0xFF0E9AA7)) {
             safeStart(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
