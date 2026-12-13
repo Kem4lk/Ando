@@ -420,7 +420,7 @@ class MainActivity : ComponentActivity() {
                         settingsOpen = settingsOpen,
                         onToggleSettings = { settingsOpen = !settingsOpen },
                         onSettingsShortcut = { shortcut ->
-                            if (shortcut == SettingsShortcut.PERMISSIONS) permissionsOpen = true else openSettings(shortcut)
+                            openSettings(shortcut)
                         },
                         onOpenPermissions = { permissionsOpen = true },
                         onDismiss = { entry ->
@@ -722,7 +722,7 @@ class MainActivity : ComponentActivity() {
             SettingsShortcut.BATTERY -> listOf(Intent.ACTION_POWER_USAGE_SUMMARY, Settings.ACTION_BATTERY_SAVER_SETTINGS)
             SettingsShortcut.NOTIFICATIONS -> listOf("android.settings.NOTIFICATION_SETTINGS", "android.settings.ALL_APPS_NOTIFICATION_SETTINGS")
             SettingsShortcut.STORAGE -> listOf(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
-            SettingsShortcut.PERMISSIONS -> emptyList()
+            SettingsShortcut.ROTATION_LOCK -> emptyList()
             SettingsShortcut.ALL -> emptyList()
         } + Settings.ACTION_SETTINGS
         candidates.any { action -> runCatching { startActivity(Intent(action)) }.isSuccess }

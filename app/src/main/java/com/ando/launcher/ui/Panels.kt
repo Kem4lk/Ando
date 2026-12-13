@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
@@ -84,7 +85,7 @@ enum class SettingsShortcut(val label: String, val icon: ImageVector) {
     BATTERY("Pil", Icons.Filled.BatteryStd),
     NOTIFICATIONS("Bildirimler", Icons.Filled.Notifications),
     STORAGE("Depolama", Icons.Filled.Storage),
-    PERMISSIONS("Ando izinleri", Icons.Filled.VerifiedUser),
+    ROTATION_LOCK("Döndürme", Icons.Filled.ScreenLockRotation),
     ALL("Tüm telefon ayarları", Icons.Filled.Settings),
 }
 
@@ -185,16 +186,26 @@ fun TopBar(
 @Composable
 fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
     val shortcuts = SettingsShortcut.values().filter { it != SettingsShortcut.ALL }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Rotation lock is a switch right here: lit while the screen is locked from turning.
+    var rotationLocked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(RotationLock.isLocked(context)) }
     FeedCard {
         shortcuts.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 row.forEach { shortcut ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpen(shortcut) }.padding(vertical = 4.dp),
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable {
+                            if (shortcut == SettingsShortcut.ROTATION_LOCK) {
+                                RotationLock.toggle(context)?.let { rotationLocked = it }
+                            } else {
+                                onOpen(shortcut)
+                            }
+                        }.padding(vertical = 4.dp),
                     ) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(AndoSoft), contentAlignment = Alignment.Center) {
-                            Icon(shortcut.icon, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(23.dp))
+                        val lit = shortcut == SettingsShortcut.ROTATION_LOCK && rotationLocked
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(if (lit) AndoTextPrimary else AndoSoft), contentAlignment = Alignment.Center) {
+                            Icon(shortcut.icon, contentDescription = null, tint = if (lit) AndoBackground else AndoTextPrimary, modifier = Modifier.size(23.dp))
                         }
                         Text(
                             shortcut.label,
@@ -450,5 +461,30 @@ fun ContactsStrip(contacts: List<ContactAvatar>) {
                 }
             }
         }
+    }
+}
+
+/** The phone's auto-rotate switch. Changing it needs Android's "modify system settings" access. */
+object RotationLock {
+    fun isLocked(context: android.content.Context): Boolean = runCatching {
+        android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION) == 0
+    }.getOrDefault(false)
+
+    /** Flips the lock and returns the new state, or asks for the access first (and returns null). */
+    fun toggle(context: android.content.Context): Boolean? {
+        if (!android.provider.Settings.System.canWrite(context)) {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            return null
+        }
+        val lock = !isLocked(context)
+        return runCatching {
+            android.provider.Settings.System.putInt(context.contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, if (lock) 0 else 1)
+            lock
+        }.getOrNull()
     }
 }
