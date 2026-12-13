@@ -116,7 +116,7 @@ fun TopBar(
             }
         }
         val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-        // The widget page (it also slides in from the right edge).
+        // The widget page (it also slides in from the left edge).
         Box(
             modifier = Modifier
                 .padding(end = 8.dp)

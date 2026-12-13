@@ -445,32 +445,8 @@ class MainActivity : ComponentActivity() {
                     )
 
 
-                    // Edge-swipe zone: drag right from the left edge to reveal the all-apps drawer.
+                    // Edge-swipe zone: drag left from the right edge to reveal the all-apps drawer.
                     if (!drawerOpen && !permissionsOpen) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .fillMaxHeight()
-                                .width(24.dp)
-                                .pointerInput(Unit) {
-                                    var totalDrag = 0f
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { totalDrag = 0f },
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            totalDrag += dragAmount
-                                            if (totalDrag > 80f) {
-                                                drawerFromTop = false
-                                                drawerOpen = true
-                                            }
-                                            change.consume()
-                                        },
-                                    )
-                                },
-                        )
-                    }
-
-                    // And from the right edge, dragged left: the widget page.
-                    if (!drawerOpen && !permissionsOpen && !widgetsOpen) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
@@ -482,7 +458,31 @@ class MainActivity : ComponentActivity() {
                                         onDragStart = { totalDrag = 0f },
                                         onHorizontalDrag = { change, dragAmount ->
                                             totalDrag += dragAmount
-                                            if (totalDrag < -80f) widgetsOpen = true
+                                            if (totalDrag < -80f) {
+                                                drawerFromTop = false
+                                                drawerOpen = true
+                                            }
+                                            change.consume()
+                                        },
+                                    )
+                                },
+                        )
+                    }
+
+                    // And from the left edge, dragged right: the widget page.
+                    if (!drawerOpen && !permissionsOpen && !widgetsOpen) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .fillMaxHeight()
+                                .width(24.dp)
+                                .pointerInput(Unit) {
+                                    var totalDrag = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDrag = 0f },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            totalDrag += dragAmount
+                                            if (totalDrag > 80f) widgetsOpen = true
                                             change.consume()
                                         },
                                     )
@@ -526,14 +526,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // The widget page comes in from the right.
+                    // The widget page comes in from the left.
                     AnimatedVisibility(
                         visible = widgetsOpen,
-                        enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { it },
+                        enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { -it },
                         exit = if (closeInstantly.value) {
                             androidx.compose.animation.ExitTransition.None
                         } else {
-                            androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { it }
+                            androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { -it }
                         },
                     ) {
                         WidgetsPage(host = widgetHost, onAdd = { info -> addWidget(info) }, onClose = { widgetsOpen = false })
