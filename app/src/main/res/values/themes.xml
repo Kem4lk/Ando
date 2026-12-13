@@ -1,9 +1,20 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.Ando" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ando_background</item>
+        <item name="android:windowAnimationStyle">@style/Animation.Ando.Home</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
+    </style>
+
+    <!-- Coming back home: the home screen does not zoom or fade in, it is just there. -->
+    <style name="Animation.Ando.Home" parent="@android:style/Animation.Activity">
+        <item name="android:activityCloseEnterAnimation">@anim/ando_none</item>
+        <item name="android:taskCloseEnterAnimation">@anim/ando_none</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/ando_none</item>
+        <item name="android:taskToBackEnterAnimation">@anim/ando_none</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/ando_none</item>
+        <item name="android:wallpaperIntraCloseEnterAnimation">@anim/ando_none</item>
     </style>
 </resources>

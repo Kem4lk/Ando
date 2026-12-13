@@ -182,6 +182,8 @@ class MainActivity : ComponentActivity() {
     private val refreshTick = mutableStateOf(0)
     private val permissionCenterOpen = mutableStateOf(false)
     private val drawerOpenState = mutableStateOf(false)
+    /** Set by the home gesture so the search screen closes without its exit animation. */
+    private val closeInstantly = mutableStateOf(false)
     private val settingsOpenState = mutableStateOf(false)
 
     /** Permission ids still to walk through in "grant all in order" mode. */
@@ -205,6 +207,11 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         hideStatusBar()
+        // Returning home shows the home screen in place: no zoom or fade of its own.
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        }
         repository = RealContentRepository(applicationContext)
         allAppsRepository = AllAppsRepository(applicationContext)
         universalSearch = UniversalSearch(applicationContext, repository)
@@ -266,6 +273,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var drawerOpen by drawerOpenState
+                LaunchedEffect(drawerOpen) { if (drawerOpen) closeInstantly.value = false }
                 var drawerFromTop by remember { mutableStateOf(false) }
                 var settingsOpen by settingsOpenState
                 var permissionsOpen by permissionCenterOpen
@@ -354,8 +362,12 @@ class MainActivity : ComponentActivity() {
                         visible = drawerOpen,
                         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
                             slideInVertically(androidx.compose.animation.core.tween(220)) { riseOffset },
-                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
-                            slideOutVertically(androidx.compose.animation.core.tween(160)) { riseOffset },
+                        exit = if (closeInstantly.value) {
+                            androidx.compose.animation.ExitTransition.None
+                        } else {
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                                slideOutVertically(androidx.compose.animation.core.tween(160)) { riseOffset }
+                        },
                     ) {
                         AllAppsDrawer(
                             apps = allApps,
@@ -413,6 +425,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            // Panels left open vanish at once instead of animating out over the home screen.
+            closeInstantly.value = true
             drawerOpenState.value = false
             settingsOpenState.value = false
             permissionCenterOpen.value = false
