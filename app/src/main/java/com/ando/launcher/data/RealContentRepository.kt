@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.telephony.SmsManager
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.SystemUpdate
+import com.ando.launcher.update.Updater
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoLibrary
 import com.ando.launcher.model.EntryAction
@@ -70,6 +72,9 @@ const val MANAGE_STORAGE_ACCESS = "manage_storage_access"
 const val USAGE_ACCESS = "usage_access"
 
 /** Sentinel rows of the permission centre that map to more than one runtime permission. */
+/** Sentinel for "install unknown apps", which the self-updater needs. */
+const val INSTALL_ACCESS = "install_access"
+
 const val PERM_PHOTOS = "perm_photos"
 const val PERM_SMS = "perm_sms"
 
@@ -116,7 +121,7 @@ class RealContentRepository(private val context: Context) {
     fun runtimePermissionsFor(id: String): List<String> = when (id) {
         PERM_PHOTOS -> listOf(mediaPermission)
         PERM_SMS -> listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
-        NOTIFICATION_ACCESS, USAGE_ACCESS, MANAGE_STORAGE_ACCESS -> emptyList()
+        NOTIFICATION_ACCESS, USAGE_ACCESS, MANAGE_STORAGE_ACCESS, INSTALL_ACCESS -> emptyList()
         else -> listOf(id)
     }
 
@@ -128,6 +133,7 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
         PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Filled.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
         PermissionItem(MANAGE_STORAGE_ACCESS, "Dosyalar", "İndirilenler ve belgeler", Icons.Filled.FolderOpen, Color(0xFFE89A0C), hasFilesAccess()),
+        PermissionItem(INSTALL_ACCESS, "Otomatik güncelleme", "Yeni sürümleri kendiliğinden kurar", Icons.Filled.SystemUpdate, Color(0xFF7B5CFA), Updater.canInstall(context)),
     )
 
     /** Real name + icon of any installed app (used for live notification cards). */

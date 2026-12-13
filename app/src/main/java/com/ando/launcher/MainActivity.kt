@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ando.launcher.data.AllAppsRepository
 import com.ando.launcher.data.LauncherApp
+import com.ando.launcher.data.INSTALL_ACCESS
 import com.ando.launcher.data.MANAGE_STORAGE_ACCESS
 import com.ando.launcher.data.NOTIFICATION_ACCESS
 import com.ando.launcher.data.RealContentRepository
@@ -96,6 +97,7 @@ import com.ando.launcher.ui.theme.AndoTextPrimary
 import com.ando.launcher.ui.theme.AndoTextSecondary
 import com.ando.launcher.ui.theme.AndoTextTertiary
 import com.ando.launcher.ui.theme.AndoTheme
+import com.ando.launcher.update.Updater
 
 class MainActivity : ComponentActivity() {
 
@@ -141,7 +143,10 @@ class MainActivity : ComponentActivity() {
                 val quickActions = remember(tick) { repository.buildQuickActions() }
                 val whatsAppContacts = remember(tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions = remember(tick, notificationSnapshot) { repository.buildPermissionItems() }
-                val versionLabel = remember { repository.appVersionLabel() }
+                val updateStatus by Updater.status.collectAsState()
+                val versionLabel = remember(updateStatus) {
+                    repository.appVersionLabel() + if (updateStatus.isNotEmpty()) " · $updateStatus" else ""
+                }
                 val allApps = remember(tick) { allAppsRepository.loadAll() }
                 val live = remember(liveSnapshot) {
                     liveSnapshot.map { item ->
@@ -185,6 +190,7 @@ class MainActivity : ComponentActivity() {
                             if (shortcut == SettingsShortcut.PERMISSIONS) permissionsOpen = true else openSettings(shortcut)
                         },
                         onOpenPermissions = { permissionsOpen = true },
+                        onCheckUpdate = { Updater.check(applicationContext, force = true) },
                         onGrantPermission = { permission -> requestPermission(permission) },
                     )
 
@@ -256,6 +262,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Catches permissions or special accesses toggled from Settings while we were away.
         refreshTick.value++
+        Updater.check(applicationContext)
         if (awaitingSettings) {
             awaitingSettings = false
             advanceGrantQueue()
@@ -286,6 +293,7 @@ class MainActivity : ComponentActivity() {
                 },
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
             )
+            INSTALL_ACCESS -> listOf(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
             USAGE_ACCESS -> listOf(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkg), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             MANAGE_STORAGE_ACCESS -> if (Build.VERSION.SDK_INT >= 30) {
                 listOf(
@@ -372,6 +380,7 @@ fun LauncherScreen(
     onToggleSettings: () -> Unit,
     onSettingsShortcut: (SettingsShortcut) -> Unit,
     onOpenPermissions: () -> Unit,
+    onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
     val bars = WindowInsets.systemBars.asPaddingValues()
@@ -422,7 +431,7 @@ fun LauncherScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = AndoTextTertiary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onCheckUpdate() }.padding(vertical = 10.dp),
             )
         }
     }
