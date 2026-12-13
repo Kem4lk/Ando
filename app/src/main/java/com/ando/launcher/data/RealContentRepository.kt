@@ -805,19 +805,51 @@ class RealContentRepository(private val context: Context) {
             )?.use { c -> while (c.moveToNext()) person(c.getString(0))?.let { it.score += 4.0 } }
         }
 
+        // WhatsApp / Telegram publish a shortcut per conversation, with the person's profile
+        // picture; as the phone's home screen Ando may read them.
+        val shortcuts = chatShortcuts()
         return people.values
             .filter { it.score >= 2.0 }
             .sortedByDescending { it.score }
             .take(10)
             .map { p ->
+                val shortcut = shortcuts[p.name.lowercase(tr)]
+                if (p.open == null && shortcut != null) p.open = { openShortcut(shortcut.first, shortcut.second.id) }
+                val picture = p.avatar
+                    ?: shortcut?.let { shortcutIcon(it.second) }?.also { AvatarCache.save(context, p.name, it) }
+                    ?: AvatarCache.get(context, p.name)
+                    ?: p.number?.let { AvatarCache.forNumber(context, it) }
                 ContactAvatar(
                     name = p.name,
-                    avatar = p.avatar ?: AvatarCache.get(context, p.name),
+                    avatar = picture,
                     count = p.score.toInt(),
                     onClick = p.open ?: { openContact(p.name, p.number) },
                 )
             }
     }
+
+    /** Conversation shortcuts of the chat apps, by lowercased person name. */
+    private fun chatShortcuts(): Map<String, Pair<String, android.content.pm.ShortcutInfo>> = runCatching {
+        val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java)
+        if (!launcherApps.hasShortcutHostPermission()) return emptyMap()
+        val tr = java.util.Locale("tr")
+        var flags = android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+            android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+        if (Build.VERSION.SDK_INT >= 30) flags = flags or android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_CACHED
+        AppCatalog.notificationApps.filter { it.id in CHAT_APP_IDS }.flatMap { it.packageCandidates }.filter { isInstalled(it) }
+            .flatMap { pkg ->
+                val query = android.content.pm.LauncherApps.ShortcutQuery().setPackage(pkg).setQueryFlags(flags)
+                launcherApps.getShortcuts(query, Process.myUserHandle()).orEmpty().mapNotNull { info ->
+                    val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    label.lowercase(tr) to (pkg to info)
+                }
+            }.toMap()
+    }.getOrDefault(emptyMap())
+
+    private fun shortcutIcon(info: android.content.pm.ShortcutInfo): ImageBitmap? = runCatching {
+        val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java)
+        launcherApps.getShortcutIconDrawable(info, context.resources.displayMetrics.densityDpi)?.toImageBitmap(192)
+    }.getOrNull()
 
     /** The name saved in the phone's contacts for this number, if any. */
     private fun contactNameFor(number: String): String? = runCatching {

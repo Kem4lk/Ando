@@ -22,7 +22,9 @@ import java.security.MessageDigest
  */
 object AvatarCache {
     private val memory = LruCache<String, ImageBitmap>(80)
-    private val missing = HashSet<String>()
+    /** Names with no picture found, and when: looked up again after a while (a photo may be added). */
+    private val missing = HashMap<String, Long>()
+    private const val RETRY_MILLIS = 10 * 60_000L
 
     private fun dir(context: Context) = File(context.filesDir, "avatars").apply { mkdirs() }
 
@@ -44,12 +46,13 @@ object AvatarCache {
     fun get(context: Context, name: String): ImageBitmap? {
         if (name.isBlank()) return null
         memory.get(name)?.let { return it }
-        if (synchronized(missing) { name in missing }) return null
+        val missedAt = synchronized(missing) { missing[name] }
+        if (missedAt != null && System.currentTimeMillis() - missedAt < RETRY_MILLIS) return null
         val found = runCatching {
             val file = fileFor(context, name)
             if (file.exists()) BitmapFactory.decodeFile(file.path)?.asImageBitmap() else null
         }.getOrNull() ?: contactPhoto(context, name)
-        if (found != null) memory.put(name, found) else synchronized(missing) { missing.add(name) }
+        if (found != null) memory.put(name, found) else synchronized(missing) { missing[name] = System.currentTimeMillis() }
         return found
     }
 
@@ -57,17 +60,29 @@ object AvatarCache {
     private fun contactPhoto(context: Context, name: String): ImageBitmap? {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
         return runCatching {
-            val id = context.contentResolver.query(
+            // Names can differ in case or spacing between apps and the contacts list.
+            val photo = context.contentResolver.query(
                 ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(ContactsContract.Contacts._ID),
-                "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} = ? AND ${ContactsContract.Contacts.PHOTO_ID} IS NOT NULL",
-                arrayOf(name.trim()),
+                arrayOf(ContactsContract.Contacts.PHOTO_URI, ContactsContract.Contacts.PHOTO_THUMBNAIL_URI),
+                "(${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} = ? COLLATE NOCASE OR ${ContactsContract.Contacts.DISPLAY_NAME_ALTERNATIVE} = ? COLLATE NOCASE)" +
+                    " AND ${ContactsContract.Contacts.PHOTO_THUMBNAIL_URI} IS NOT NULL",
+                arrayOf(name.trim(), name.trim()),
                 null,
-            )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: return null
-            val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id)
-            ContactsContract.Contacts.openContactPhotoInputStream(context.contentResolver, uri, true)?.use {
+            )?.use { c -> if (c.moveToFirst()) c.getString(0) ?: c.getString(1) else null } ?: return null
+            context.contentResolver.openInputStream(android.net.Uri.parse(photo))?.use {
                 BitmapFactory.decodeStream(it)?.asImageBitmap()
             }
+        }.getOrNull()
+    }
+
+    /** The photo of whoever this phone number belongs to in the contacts. */
+    fun forNumber(context: Context, number: String): ImageBitmap? {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+        return runCatching {
+            val uri = android.net.Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number))
+            val photo = context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.PHOTO_URI, ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) ?: c.getString(1) else null } ?: return null
+            context.contentResolver.openInputStream(android.net.Uri.parse(photo))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
         }.getOrNull()
     }
 }
