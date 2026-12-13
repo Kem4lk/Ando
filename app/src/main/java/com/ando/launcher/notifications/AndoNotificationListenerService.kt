@@ -67,6 +67,8 @@ class AndoNotificationListenerService : NotificationListenerService() {
     }
 
     private fun handle(sbn: StatusBarNotification) {
+        // The listener is alive even when the home screen is not; any notification is a chance to look for an update.
+        com.ando.launcher.update.Updater.check(applicationContext)
         val notification = sbn.notification
         val flags = notification.flags
         // "3 new messages from 2 chats" summaries duplicate the per-chat notifications.

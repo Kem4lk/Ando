@@ -207,6 +207,13 @@ class MainActivity : ComponentActivity() {
                 val whatsAppContacts = remember(tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions = remember(tick, notificationSnapshot) { repository.buildPermissionItems() }
                 val updateStatus by Updater.status.collectAsState()
+                // Home stays in the foreground for hours; keep looking while it is on screen.
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        Updater.check(applicationContext)
+                        delay(5 * 60_000L)
+                    }
+                }
                 val versionLabel = remember(updateStatus) {
                     repository.appVersionLabel() + if (updateStatus.isNotEmpty()) " · $updateStatus" else ""
                 }

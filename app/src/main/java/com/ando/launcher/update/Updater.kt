@@ -21,9 +21,11 @@ import kotlin.concurrent.thread
  * without a confirmation tap; on older versions the system shows its usual install prompt.
  */
 object Updater {
+    /** The API answers with the file as it is now; the raw CDN can serve a copy up to five minutes old. */
+    private const val MANIFEST_API_URL = "https://api.github.com/repos/kem4lk/ando/contents/manifest.json?ref=apk-latest"
     private const val MANIFEST_URL = "https://raw.githubusercontent.com/kem4lk/ando/apk-latest/manifest.json"
     private const val PREFS = "ando_update"
-    private const val CHECK_INTERVAL_MS = 60 * 60 * 1000L
+    private const val CHECK_INTERVAL_MS = 5 * 60 * 1000L
 
     /** One short line for the footer ("" when there is nothing to say). */
     val status = MutableStateFlow("")
@@ -38,7 +40,7 @@ object Updater {
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
     }.getOrDefault(Long.MAX_VALUE)
 
-    /** Cheap to call often: does nothing if a check ran within the last hour (unless [force]). */
+    /** Cheap to call often: does nothing if a check ran within the last five minutes (unless [force]). */
     fun check(context: Context, force: Boolean = false) {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
@@ -49,7 +51,8 @@ object Updater {
             try {
                 run(app, force)
             } catch (e: Exception) {
-                if (force) status.value = "Güncelleme denetlenemedi"
+                // Always say why: a silent failure looks exactly like "no update".
+                status.value = "Güncelleme başarısız · " + (e.message ?: e.javaClass.simpleName).take(60)
             } finally {
                 running = false
             }
@@ -58,7 +61,9 @@ object Updater {
 
     private fun run(context: Context, force: Boolean) {
         if (force) status.value = "Güncelleme denetleniyor…"
-        val manifest = JSONObject(String(fetch(MANIFEST_URL)))
+        val manifest = JSONObject(
+            String(runCatching { fetch(MANIFEST_API_URL, "application/vnd.github.raw") }.getOrElse { fetch(MANIFEST_URL) }),
+        )
         val build = manifest.optLong("run_number")
         val version = manifest.optString("version")
         val url = manifest.optString("url")
@@ -89,12 +94,14 @@ object Updater {
         install(context, apk)
     }
 
-    private fun open(url: String): HttpURLConnection {
+    private fun open(url: String, accept: String? = null): HttpURLConnection {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "Ando-Updater")
+        connection.useCaches = false
+        if (accept != null) connection.setRequestProperty("Accept", accept)
         if (connection.responseCode !in 200..299) {
             connection.disconnect()
             error("HTTP ${connection.responseCode}")
@@ -102,8 +109,8 @@ object Updater {
         return connection
     }
 
-    private fun fetch(url: String): ByteArray {
-        val connection = open(url)
+    private fun fetch(url: String, accept: String? = null): ByteArray {
+        val connection = open(url, accept)
         try {
             return connection.inputStream.use { it.readBytes() }
         } finally {
