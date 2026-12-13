@@ -735,7 +735,7 @@ fun SwipeAway(onDismissed: () -> Unit, content: @Composable () -> Unit) {
                     scope.launch { offset.snapTo((offset.value + delta).coerceAtMost(0f)) }
                 },
                 onDragStopped = { velocity ->
-                    if (offset.value < -width / 3f || velocity < -1800f) {
+                    if (offset.value < -width / 5f || velocity < -1000f) {
                         offset.animateTo(-width.toFloat() * 1.1f, androidx.compose.animation.core.tween(180))
                         currentOnDismissed()
                     } else {
