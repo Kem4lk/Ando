@@ -23,6 +23,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -575,10 +577,11 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
-                    .clip(CircleShape)
+                    // One line normally; grows to show long dictation or a long draft in full.
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(if (recording && !sending) AndoRed.wash(0.1f) else AndoSoft)
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (recording) {
@@ -602,13 +605,13 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = if (cancelArmed) AndoRed else AndoTextPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            // Pinned to its end: the word just spoken is always the one in view.
+                            // Wraps onto more lines; past three, pinned to its end so the word
+                            // just spoken is always the one in view.
                             modifier = Modifier
                                 .padding(start = 10.dp)
                                 .weight(1f)
-                                .horizontalScroll(androidx.compose.foundation.rememberScrollState(), enabled = false, reverseScrolling = true),
+                                .heightIn(max = 66.dp)
+                                .verticalScroll(androidx.compose.foundation.rememberScrollState(), enabled = false, reverseScrolling = true),
                         )
                     }
                 } else {
@@ -618,7 +621,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it },
-                        singleLine = true,
+                        maxLines = 3,
                         textStyle = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = AndoTextPrimary),
                         cursorBrush = SolidColor(accent),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),

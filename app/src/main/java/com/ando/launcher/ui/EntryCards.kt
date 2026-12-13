@@ -271,7 +271,12 @@ private fun AiStatus(c: EntryContent.AiConversation) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
         // Working: dark yellow (darker on the light theme so it stays readable).
         val tint = if (c.live) (if (AndoPalette.dark) Color(0xFFE0B020) else Color(0xFFB8860B)) else AndoGreen
-        Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+        // A task running: a spinning ring; done: a still dot.
+        if (c.live) {
+            androidx.compose.material3.CircularProgressIndicator(color = tint, strokeWidth = 2.dp, modifier = Modifier.size(11.dp))
+        } else {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+        }
         Text(c.status, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = tint, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }

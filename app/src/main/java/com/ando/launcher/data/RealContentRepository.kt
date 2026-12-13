@@ -101,6 +101,7 @@ private val KNOWN_BANKS = setOf(
 )
 private val APP_SELF_TITLES = listOf("WhatsApp", "Telegram", "Signal")
 private val CHAT_APP_IDS = setOf("whatsapp", "telegram")
+private const val CHROME = "com.android.chrome"
 private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
 
@@ -376,21 +377,22 @@ class RealContentRepository(private val context: Context) {
         val (name, iconBitmap) = realAppIdentity(pkg, entry.fallbackName)
         val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
         return com.ando.launcher.notifications.WebVisitStore.visits.value.filter { it.atMillis >= since }.take(30).map { visit ->
-            val address = visit.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
             TimelineEntry(
                 key = "webvisit-${visit.url}",
                 appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
                 meta = relativeTime(visit.atMillis), timestampMillis = visit.atMillis,
-                content = EntryContent.Web(visit.title.ifBlank { address.substringBefore('/') }, ""),
-                onClick = {
-                    val opened = runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(visit.url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.isSuccess
-                    if (!opened) launchPackage(pkg)
-                },
+                content = EntryContent.Web(visit.title.ifBlank { webDomain(visit.url) }, ""),
+                onClick = { if (!openWebPage(visit.url)) launchPackage(pkg) },
             )
         }
     }
+
+    private fun webDomain(url: String): String =
+        url.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/')
+
+    private fun openWebPage(url: String): Boolean = runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(CHROME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
 
     /** Apps opened in the last two days (from usage access): the last visit to each. */
     private fun buildAppUsageEntries(): List<TimelineEntry> {
@@ -422,14 +424,18 @@ class RealContentRepository(private val context: Context) {
             .take(40)
             .map { (pkg, span) ->
                 val (name, iconBitmap) = realAppIdentity(pkg, pkg)
+                // Chrome: the card names the tab that was open (the last page seen up to then), never a blank card.
+                val tab = if (pkg == CHROME) com.ando.launcher.notifications.WebVisitStore.visits.value.firstOrNull { it.atMillis <= span[1] + 60_000 } else null
                 TimelineEntry(
                     key = "opened-$pkg",
                     appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
                     meta = relativeTime(span[1]), timestampMillis = span[1],
-                    content = EntryContent.AppOpened(span[0], span[1]),
-                    onClick = { launchPackage(pkg) },
+                    content = if (tab != null) EntryContent.Web(tab.title.ifBlank { webDomain(tab.url) }, "") else EntryContent.AppOpened(span[0], span[1]),
+                    onClick = { if (tab == null || !openWebPage(tab.url)) launchPackage(pkg) },
                 )
             }
+            // A Chrome visit whose tab is not known yet says nothing: left out.
+            .filterNot { it.key == "opened-$CHROME" && it.content is EntryContent.AppOpened }
     }
 
     /** What an entry is "about": entries that share this are one conversation, caller, track or page. */
