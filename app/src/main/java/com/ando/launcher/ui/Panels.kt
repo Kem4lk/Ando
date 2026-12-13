@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.BatteryStd
@@ -173,6 +174,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
                 }
             }
         }
+        ActionIconStylePicker()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -190,7 +192,44 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
     }
 }
 
-/** Things you'd *do* (take a photo, add an event…) as a 3-column grid of pastel tiles. */
+/** "Aksiyon ikonları": the five icon sets, each shown with its camera; tap one to use it. */
+@Composable
+private fun ActionIconStylePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val selected = ActionIconStyleStore.current.value
+    Text(
+        "Aksiyon ikonları",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        ActionIconStyle.values().forEach { style ->
+            val isSelected = style == selected
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .clickable { ActionIconStyleStore.set(context, style) }
+                    .padding(vertical = 8.dp),
+            ) {
+                ActionIcon("camera", Icons.Filled.CameraAlt, Color(0xFF7B5CFA), style, enabled = true, contentDescription = null, size = 40.dp)
+                Text(
+                    style.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isSelected) AndoTextPrimary else AndoTextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Things you'd *do* (take a photo, add an event…) as a 3-column grid of tiles. */
 @Composable
 fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -205,14 +244,16 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                             .clip(RoundedCornerShape(24.dp))
                             .background(AndoCard)
                             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
-                            .padding(vertical = 20.dp, horizontal = 6.dp),
+                            .padding(vertical = 14.dp, horizontal = 6.dp),
                     ) {
-                        // Icon only: the label is kept for screen readers. A grey icon means a permission is missing.
-                        Icon(
-                            action.icon,
+                        // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
+                        ActionIcon(
+                            id = action.id,
+                            icon = action.icon,
+                            accent = action.accent,
+                            style = ActionIconStyleStore.current.value,
+                            enabled = missing == null,
                             contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
-                            tint = if (missing != null) AndoTextTertiary else action.accent,
-                            modifier = Modifier.size(32.dp),
                         )
                     }
                 }

@@ -9,6 +9,12 @@ on:
 permissions:
   contents: write
 
+# One build at a time: every run publishes to the apk-latest branch, and two at once race
+# (the loser's push is rejected). Queued runs wait; only the newest queued one is kept.
+concurrency:
+  group: apk-build
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest

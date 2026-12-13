@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
         MediaHistoryStore.loadFromDisk(applicationContext)
         DismissStore.load(applicationContext)
         AiChatStore.load(applicationContext)
+        com.ando.launcher.ui.ActionIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.ChatSentStore.load(applicationContext)
 
         setContent {
