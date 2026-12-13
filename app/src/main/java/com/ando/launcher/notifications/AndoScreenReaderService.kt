@@ -32,6 +32,8 @@ class AndoScreenReaderService : AccessibilityService() {
         var hasComposer = false
         var draft = ""
         var generating = false
+        /** "1 tanesi hâlâ çalışıyor" / "2 still running": background tasks of this chat. */
+        var runningTasks = 0
         var artifacts = false
         var visited = 0
     }
@@ -94,6 +96,7 @@ class AndoScreenReaderService : AccessibilityService() {
                 lastPrompt = lastPrompt.take(400),
                 lastAnswer = lastAnswer.take(600),
                 generating = scan.generating,
+                runningTasks = scan.runningTasks,
                 draft = scan.draft.take(200),
                 updatedMillis = System.currentTimeMillis(),
                 hasArtifacts = scan.artifacts,
@@ -272,7 +275,10 @@ class AndoScreenReaderService : AccessibilityService() {
             if (node.isClickable && label.length in 3..40 && STOP_BUTTON.containsMatchIn(label)) scan.generating = true
             // Long descriptions are how some Compose screens expose a message; short ones are button names.
             val content = if (text.isNotBlank()) text else description.takeIf { it.length >= 20 && !node.isClickable }.orEmpty()
-            if (content.isNotBlank()) {
+            val running = RUNNING_TASKS.find(content)
+            if (running != null && content.length < 80) {
+                scan.runningTasks = maxOf(scan.runningTasks, running.groupValues[1].toIntOrNull() ?: 1)
+            } else if (content.isNotBlank()) {
                 val heading = Build.VERSION.SDK_INT >= 28 && node.isHeading
                 scan.pieces += Piece(content, bounds, heading)
             }
@@ -290,6 +296,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
     companion object {
         private const val SEND_TIMEOUT_MS = 20_000L
+        private val RUNNING_TASKS = Regex("(?i)(\\d+)\\s*(tanesi\\s+)?(hâlâ|hala|halen)?\\s*(çalışıyor|çalışan görev|still running|running|task(s)? running)")
         private val SEND_BUTTON = Regex("(?i)(gönder|send|submit)")
         private val MENU_BUTTON = Regex("(?i)^(menü|menu|open menu|menüyü aç|sohbetler|chats|recents|geçmiş|history|sidebar|kenar çubuğu|open sidebar|navigation drawer|gezinme)")
 

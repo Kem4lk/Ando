@@ -406,12 +406,15 @@ class RealContentRepository(private val context: Context) {
             // Cards saved by an earlier version could carry a button's name as their title.
             chats.filterNot { AndoScreenReaderService.isUiLabel(it.title) }.take(8).map { chat ->
                 val fresh = now - chat.updatedMillis < 90_000
-                val status = when {
+                val base = when {
                     chat.generating && fresh -> "Çalışıyor"
                     chat.generating -> "Çalışırken çıkıldı"
                     chat.lastAnswer.isBlank() -> "Yanıt bekleniyor"
                     else -> "Yanıt hazır"
                 }
+                // Background tasks seen on screen; after a couple of hours they are surely done.
+                val tasks = chat.runningTasks.takeIf { it > 0 && now - chat.updatedMillis < 2 * 60 * 60_000L }
+                val status = listOfNotNull(base, tasks?.let { "$it çalışan görev" }).joinToString(" · ")
                 TimelineEntry(
                     key = "aichat-$pkg-${chat.title}",
                     appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
@@ -419,7 +422,7 @@ class RealContentRepository(private val context: Context) {
                     content = EntryContent.AiConversation(
                         title = chat.title,
                         status = status,
-                        live = chat.generating && fresh,
+                        live = (chat.generating && fresh) || tasks != null,
                         summary = fewWords(chat.lastPrompt.ifBlank { chat.lastAnswer }, 14),
                         draft = fewWords(chat.draft, 10),
                         hasArtifacts = chat.hasArtifacts,

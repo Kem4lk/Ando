@@ -15,6 +15,7 @@ data class AiChatSnapshot(
     val lastPrompt: String,
     val lastAnswer: String,
     val generating: Boolean,
+    val runningTasks: Int = 0,
     val draft: String,
     val updatedMillis: Long,
     val hasArtifacts: Boolean = false,
@@ -82,6 +83,7 @@ object AiChatStore {
                     put("p", item.lastPrompt)
                     put("a", item.lastAnswer)
                     put("g", item.generating)
+                    put("k", item.runningTasks)
                     put("f", item.draft)
                     put("w", item.updatedMillis)
                     put("r", item.hasArtifacts)
@@ -101,6 +103,7 @@ object AiChatStore {
                 lastPrompt = obj.optString("p"),
                 lastAnswer = obj.optString("a"),
                 generating = obj.optBoolean("g"),
+                runningTasks = obj.optInt("k"),
                 draft = obj.optString("f"),
                 updatedMillis = obj.optLong("w"),
                 hasArtifacts = obj.optBoolean("r"),
