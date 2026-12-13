@@ -447,6 +447,11 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
     var cancelArmed by remember { mutableStateOf(false) }
     var live by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
+    /** Released, waiting for the last words before sending. */
+    var sending by remember { mutableStateOf(false) }
+    /** Bumped on every successful send; shows "Gönderildi" for a moment. */
+    var sentAt by remember { mutableStateOf(0) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     val currentSpec by androidx.compose.runtime.rememberUpdatedState(spec)
 
@@ -456,7 +461,9 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
         if (currentSpec.send(trimmed)) {
             SentLog.add(entryKey, trimmed)
             text = ""
-            hint = ""
+            hint = "✓ Gönderildi"
+            sentAt++
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         } else {
             text = trimmed
             hint = "Gönderilemedi"
@@ -469,6 +476,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
             onPartial = { live = it },
             onEnd = { result ->
                 recording = false
+                sending = false
                 if (result != null) {
                     // Letting go of the mic sends what was said (after anything already typed).
                     send(if (text.isBlank()) result else "$text $result")
@@ -485,6 +493,13 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
         if (releases > 0) {
             delay(4000)
             recording = false
+            sending = false
+        }
+    }
+    LaunchedEffect(sentAt) {
+        if (sentAt > 0) {
+            delay(2500)
+            if (hint == "✓ Gönderildi") hint = ""
         }
     }
 
@@ -502,16 +517,25 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                     .weight(1f)
                     .height(48.dp)
                     .clip(CircleShape)
-                    .background(if (recording) AndoRed.wash(0.1f) else AndoSoft)
+                    .background(if (recording && !sending) AndoRed.wash(0.1f) else AndoSoft)
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (recording) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Waveform(AndoRed)
+                        if (sending) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                color = accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Waveform(AndoRed)
+                        }
                         Text(
                             text = when {
                                 cancelArmed -> "Bırak: sil"
+                                sending -> "Gönderiliyor: " + live.ifBlank { "…" }
                                 live.isBlank() -> "Dinliyor…"
                                 else -> live
                             },
@@ -548,9 +572,9 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .scale(if (recording) 1.25f else 1f)
+                    .scale(if (recording && !sending) 1.25f else 1f)
                     .clip(CircleShape)
-                    .background(if (recording) AndoRed else accent)
+                    .background(if (recording && !sending) AndoRed else accent)
                     .pointerInput(hasText) {
                         if (hasText) {
                             detectTapGestures(onTap = { send(text) })
@@ -587,7 +611,9 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                                     cancelArmed = false
                                     hint = "Silindi"
                                 } else {
-                                    // The transcript arrives in onEnd a moment after release and is sent there.
+                                    // The transcript arrives in onEnd a moment after release and is sent there;
+                                    // until then the field says so, so it never looks like it is still recording.
+                                    sending = true
                                     dictation.stop()
                                     releases++
                                 }
@@ -613,7 +639,14 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
             }
         }
         if (hint.isNotEmpty()) {
-            Text(hint, style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+            val done = hint.startsWith("✓")
+            Text(
+                hint,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (done) FontWeight.Bold else null,
+                color = if (done) accent else AndoTextTertiary,
+                modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+            )
         }
     }
 }
