@@ -91,8 +91,13 @@ object DismissStore {
     }
 
     /** Forgets minimised live notifications that are gone (now-playing entries are kept). */
+    /** Prefix of a working AI conversation folded into a round icon (see [aiLiveKey]). */
+    const val AI_LIVE = "ailive|"
+
+    fun aiLiveKey(entry: TimelineEntry): String = AI_LIVE + entry.key
+
     fun pruneLive(context: Context, present: Set<String>) {
-        val kept = _state.value.live.filter { it.startsWith("np|") || it in present }.toSet()
+        val kept = _state.value.live.filter { it.startsWith("np|") || it.startsWith(AI_LIVE) || it in present }.toSet()
         if (kept.size == _state.value.live.size) return
         _state.value = _state.value.copy(live = kept)
         save(context)

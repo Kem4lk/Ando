@@ -291,9 +291,20 @@ class MainActivity : ComponentActivity() {
 
                 val shownNowPlaying = nowPlayingUi?.takeIf { "np|" + it.playing.packageName + "|" + it.playing.title !in hiddenLive }
                 // The track on the live card is not repeated as a history card below it.
-                val shownTimeline = remember(timeline, shownNowPlaying) {
-                    val playing = shownNowPlaying?.playing ?: return@remember timeline
-                    timeline.filterNot { e ->
+                // A working AI conversation swiped away becomes a round icon up top, like the track,
+                // until it is done; then its card comes back (showing "Hazır").
+                fun workingAi(e: TimelineEntry) = (e.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true
+                val minimizedAi = remember(timeline, hiddenLive) { timeline.filter { workingAi(it) && DismissStore.aiLiveKey(it) in hiddenLive } }
+                LaunchedEffect(timelineAll, hiddenLive) {
+                    val all = timelineAll ?: return@LaunchedEffect
+                    hiddenLive.filter { it.startsWith(DismissStore.AI_LIVE) }
+                        .filterNot { key -> all.any { workingAi(it) && DismissStore.aiLiveKey(it) == key } }
+                        .forEach { DismissStore.restoreLive(applicationContext, it) }
+                }
+                val shownTimeline = remember(timeline, shownNowPlaying, minimizedAi) {
+                    val base = timeline - minimizedAi.toSet()
+                    val playing = shownNowPlaying?.playing ?: return@remember base
+                    base.filterNot { e ->
                         val c = e.content as? com.ando.launcher.model.EntryContent.Track ?: return@filterNot false
                         c.title.equals(playing.title, ignoreCase = true) && (c.artist.isBlank() || playing.artist.isBlank() || c.artist.equals(playing.artist, ignoreCase = true))
                     }
@@ -312,7 +323,11 @@ class MainActivity : ComponentActivity() {
                                     val key = "np|" + np.playing.packageName + "|" + np.playing.title
                                     if (key in hiddenLive) MinimizedLive(key, np.playing.art ?: np.icon, np.accent, np.playing.title) else null
                                 },
-                            ),
+                            ) +
+                            minimizedAi.map { e ->
+                                val title = (e.content as com.ando.launcher.model.EntryContent.AiConversation).title
+                                MinimizedLive(DismissStore.aiLiveKey(e), e.appIconBitmap, e.accent, title)
+                            },
                         onRestoreLive = { key -> DismissStore.restoreLive(applicationContext, key) },
                         quickActions = quickActions,
                         whatsAppContacts = whatsAppContacts,
@@ -324,7 +339,13 @@ class MainActivity : ComponentActivity() {
                             if (shortcut == SettingsShortcut.PERMISSIONS) permissionsOpen = true else openSettings(shortcut)
                         },
                         onOpenPermissions = { permissionsOpen = true },
-                        onDismiss = { entry -> DismissStore.dismiss(applicationContext, entry) },
+                        onDismiss = { entry ->
+                            if (workingAi(entry)) {
+                                DismissStore.hideLive(applicationContext, DismissStore.aiLiveKey(entry))
+                            } else {
+                                DismissStore.dismiss(applicationContext, entry)
+                            }
+                        },
                         onClearAll = {
                             DismissStore.clearAll(applicationContext, timeline)
                         },
