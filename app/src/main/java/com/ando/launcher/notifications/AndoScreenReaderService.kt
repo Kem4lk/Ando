@@ -136,7 +136,9 @@ class AndoScreenReaderService : AccessibilityService() {
     }
 
     /** [text] null: only open the conversation. */
-    private class SendRequest(val packageName: String, val title: String, val text: String?) {
+    private class SendRequest(val packageName: String, val title: String, val text: String?, val newChat: Boolean = false) {
+        /** New chat: the app was opened on an empty new chat (by sharing the text to it). */
+        var newChatReady = false
         val startedAt = System.currentTimeMillis()
         var lastAction = 0L
         var textSet = false
@@ -173,6 +175,7 @@ class AndoScreenReaderService : AccessibilityService() {
         if (now - req.lastAction < 900) return false
         val nodes = flatten(root)
         val composer = nodes.firstOrNull { it.isEditable && it.isVisibleToUser }
+        if (req.newChat) return stepNewChat(req, nodes, composer, now)
         val here = read(root)
 
         if (composer != null && here != null && sameTitle(here.title, req.title)) {
@@ -237,6 +240,45 @@ class AndoScreenReaderService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    /** A message to a new chat: get onto a new chat, put the text in, tap send, and stay there to watch the answer. */
+    private fun stepNewChat(req: SendRequest, nodes: List<AccessibilityNodeInfo>, composer: AccessibilityNodeInfo?, now: Long): Boolean {
+        val text = req.text ?: return true
+        if (!req.newChatReady) {
+            val button = nodes.firstOrNull { it.isVisibleToUser && NEW_CHAT_BUTTON.containsMatchIn(labelOf(it)) }?.let { clickable(it) }
+            if (button != null) {
+                button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                req.lastAction = now
+                req.newChatReady = true
+                return false
+            }
+            // No such button in sight: most apps open on a new chat anyway.
+            if (now - req.startedAt > 3500) req.newChatReady = true
+            return false
+        }
+        composer ?: return false
+        if (!req.textSet) {
+            val current = composer.text?.toString().orEmpty()
+            if (current.contains(text.take(24))) {
+                req.textSet = true
+            } else {
+                composer.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+                req.textSet = composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            }
+            req.lastAction = now
+            return false
+        }
+        val composerBounds = Rect().also { composer.getBoundsInScreen(it) }
+        val send = nodes
+            .filter { it.isVisibleToUser && it.isEnabled && !it.isEditable && SEND_BUTTON.containsMatchIn(labelOf(it)) }
+            .filter { Rect().also { r -> it.getBoundsInScreen(r) }.centerY() >= composerBounds.top - 250 }
+            .maxByOrNull { Rect().also { r -> it.getBoundsInScreen(r) }.right }
+            ?.let { clickable(it) }
+            ?: return false
+        send.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        return true
     }
 
     private fun fail(req: SendRequest) {
@@ -470,6 +512,7 @@ class AndoScreenReaderService : AccessibilityService() {
         private val SEND_BUTTON = Regex("(?i)(gönder|send|submit)")
         private val MENU_BUTTON = Regex("(?i)(^menü$|^menu$|open menu|menüyü aç|^sohbetler$|^chats$|recents|geçmiş|history|sidebar|kenar çubu|navigation|gezinme|drawer|çekmece)")
         private val BACK_BUTTON = Regex("(?i)(geri|back|yukarı git|navigate up)")
+        private val NEW_CHAT_BUTTON = Regex("(?i)(yeni sohbet|new chat|yeni konuşma|new conversation)")
 
         @Volatile
         private var instance: AndoScreenReaderService? = null
@@ -498,6 +541,16 @@ class AndoScreenReaderService : AccessibilityService() {
             service.showCover(snapshot)
             launch()
             service.begin(SendRequest(packageName, title, text))
+            return true
+        }
+
+        /**
+         * Sends [text] as a new chat in [packageName], which the caller has just opened ([shared]:
+         * opened by sharing the text to it, which already starts a new chat). The app stays open.
+         */
+        fun sendNewChat(packageName: String, text: String, shared: Boolean): Boolean {
+            val service = instance ?: return false
+            service.handler.post { service.begin(SendRequest(packageName, "", text, newChat = true).also { it.newChatReady = shared }) }
             return true
         }
 

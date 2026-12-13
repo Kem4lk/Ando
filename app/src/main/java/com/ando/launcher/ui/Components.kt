@@ -755,3 +755,146 @@ fun SwipeAway(onDismissed: () -> Unit, content: @Composable () -> Unit) {
         content()
     }
 }
+
+/**
+ * A round button that does two things: a tap is [onTap]; held, it listens, and letting go sends
+ * what was said to [onSpoken] (slide up before letting go to throw it away). While listening,
+ * the words appear in a bubble above it.
+ */
+@Composable
+fun HoldToTalkButton(
+    onTap: () -> Unit,
+    onRequestMic: () -> Unit,
+    onSpoken: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var recording by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var cancelArmed by remember { mutableStateOf(false) }
+    var live by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val currentOnSpoken by androidx.compose.runtime.rememberUpdatedState(onSpoken)
+    val currentOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val dictation = remember {
+        Dictation(
+            context = context,
+            onPartial = { live = it },
+            onEnd = { result ->
+                recording = false
+                sending = false
+                if (!result.isNullOrBlank()) currentOnSpoken(result) else note = "Bir şey duyamadım"
+            },
+        )
+    }
+    DisposableEffect(Unit) { onDispose { dictation.destroy() } }
+    var releases by remember { mutableStateOf(0) }
+    LaunchedEffect(releases) {
+        if (releases > 0) {
+            delay(4000)
+            recording = false
+            sending = false
+        }
+    }
+    LaunchedEffect(note) {
+        if (note.isNotEmpty()) {
+            delay(2000)
+            note = ""
+        }
+    }
+    Column(horizontalAlignment = Alignment.End, modifier = modifier) {
+        val bubble = when {
+            recording && cancelArmed -> "Bırak: sil"
+            recording && sending -> "Gönderiliyor: " + live.ifBlank { "…" }
+            recording -> live.ifBlank { "Dinliyor…" }
+            else -> note
+        }
+        if (bubble.isNotEmpty()) {
+            Text(
+                bubble,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (cancelArmed) AndoRed else AndoTextPrimary,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(bottom = 10.dp)
+                    .widthIn(max = 260.dp)
+                    .shadow(10.dp, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(AndoCard)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .scale(if (recording && !sending) 1.2f else 1f)
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(if (recording && !sending) AndoRed else AndoCard)
+                .pointerInput(Unit) {
+                    val cancelDistance = 70.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        // Let go quickly: a plain tap.
+                        var released = false
+                        val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    released = change != null
+                                    break
+                                }
+                            }
+                        } == null
+                        if (!held) {
+                            if (released) currentOnTap()
+                            return@awaitEachGesture
+                        }
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            note = "Önce mikrofon iznini ver"
+                            onRequestMic()
+                            return@awaitEachGesture
+                        }
+                        live = ""
+                        cancelArmed = false
+                        if (!dictation.start()) {
+                            note = "Bu telefonda konuşma tanıma bulunamadı"
+                            return@awaitEachGesture
+                        }
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        recording = true
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            cancelArmed = change.position.y - down.position.y < -cancelDistance
+                            change.consume()
+                        }
+                        if (cancelArmed) {
+                            dictation.cancel()
+                            recording = false
+                            cancelArmed = false
+                            note = "Silindi"
+                        } else {
+                            sending = true
+                            dictation.stop()
+                            releases++
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (recording && !sending) {
+                Icon(if (cancelArmed) Icons.Filled.Close else Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            } else {
+                content()
+            }
+        }
+    }
+}

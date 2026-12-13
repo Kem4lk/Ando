@@ -419,6 +419,7 @@ class MainActivity : ComponentActivity() {
                         quickActions = quickActions,
                         lastAi = lastAi,
                         onOpenApp = { pkg -> repository.launchApp(pkg) },
+                        onAskAi = { pkg, text -> repository.askAiNewChat(pkg, text) },
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
                         versionLabel = versionLabel,
@@ -738,6 +739,7 @@ fun LauncherScreen(
     quickActions: List<QuickAction>,
     lastAi: Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?,
     onOpenApp: (String) -> Unit,
+    onAskAi: (String, String) -> Unit,
     whatsAppContacts: List<ContactAvatar>,
     missingPermissions: List<PermissionItem>,
     versionLabel: String,
@@ -866,20 +868,17 @@ fun LauncherScreen(
         Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextSecondary, modifier = Modifier.size(20.dp))
         Text("Ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextPrimary)
     }
-    // The AI app used last, bottom left, on the same line as search.
+    // The AI app used last, bottom right, on the same line as search: a tap opens it; held, it
+    // listens, and letting go sends what was said there as a new chat.
     if (lastAi != null) {
         val (pkg, name, icon) = lastAi
-        Box(
+        com.ando.launcher.ui.HoldToTalkButton(
+            onTap = { onOpenApp(pkg) },
+            onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
+            onSpoken = { text -> onAskAi(pkg, text) },
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp)
-                .size(50.dp)
-                .shadow(10.dp, CircleShape)
-                .clip(CircleShape)
-                .background(AndoCard)
-                .border(1.dp, AndoTextTertiary.copy(alpha = 0.3f), CircleShape)
-                .clickable { onOpenApp(pkg) },
-            contentAlignment = Alignment.Center,
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp),
         ) {
             if (icon != null) {
                 androidx.compose.foundation.Image(icon, contentDescription = name, modifier = Modifier.size(30.dp).clip(CircleShape))

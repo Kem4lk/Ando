@@ -296,6 +296,26 @@ class RealContentRepository(private val context: Context) {
         if (!searched) launchPackage(YOUTUBE)
     }
 
+    /** [text] (said into the AI button) as a new chat in that app, sent there when the screen reader is on. */
+    fun askAiNewChat(packageName: String, text: String) {
+        if (!AndoScreenReaderService.isRunning()) {
+            askAi(packageName, text)
+            return
+        }
+        val shared = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                    setPackage(packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        }.isSuccess
+        if (!shared) launchPackage(packageName)
+        AndoScreenReaderService.sendNewChat(packageName, text, shared)
+    }
+
     private fun askAi(packageName: String, text: String): Boolean {
         val shared = runCatching {
             context.startActivity(
