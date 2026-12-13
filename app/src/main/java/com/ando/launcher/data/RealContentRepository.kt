@@ -608,7 +608,12 @@ class RealContentRepository(private val context: Context) {
                 }
                 // Background tasks seen on screen; after a couple of hours they are surely done.
                 val tasks = chat.runningTasks.takeIf { it > 0 && now - chat.updatedMillis < 2 * 60 * 60_000L }
-                val status = listOfNotNull(base, tasks?.let { "$it çalışan görev" }).joinToString(" · ")
+                // While tasks still run the conversation is not done, so it never says "Hazır" then.
+                val status = when {
+                    tasks == null -> base
+                    chat.generating && fresh -> "Çalışıyor · $tasks görev"
+                    else -> "$tasks görev çalışıyor"
+                }
                 TimelineEntry(
                     key = "aichat-$pkg-${chat.title}",
                     appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
