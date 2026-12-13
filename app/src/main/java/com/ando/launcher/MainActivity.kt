@@ -1,5 +1,9 @@
 package com.ando.launcher
 
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -480,36 +484,33 @@ fun LauncherScreen(
     onGrantPermission: (String) -> Unit,
 ) {
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
-    // Pulling down while already at the top of the feed opens search + all apps.
-    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+    // Pulling down while already at the top of the feed opens search + all apps. The finger is
+    // watched directly (before the list sees it), so this does not depend on how the list
+    // reports overscroll.
+    val threshold = with(LocalDensity.current) { 64.dp.toPx() }
     val currentOnPullDown by rememberUpdatedState(onPullDown)
-    val pullConnection = remember(threshold) {
-        object : NestedScrollConnection {
-            var pulled = 0f
+    val listState = rememberLazyListState()
+    val pullModifier = Modifier.pointerInput(threshold) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val startedAtTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
             var fired = false
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.Drag && available.y > 0f) {
-                    pulled += available.y
-                    if (pulled > threshold && !fired) {
-                        fired = true
-                        currentOnPullDown()
-                    }
-                } else if (consumed.y != 0f) {
-                    pulled = 0f
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val dx = change.position.x - down.position.x
+                val dy = change.position.y - down.position.y
+                if (startedAtTop && !fired && dy > threshold && dy > 2 * kotlin.math.abs(dx)) {
+                    fired = true
+                    currentOnPullDown()
                 }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                pulled = 0f
-                fired = false
-                return Velocity.Zero
             }
         }
     }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().imePadding().nestedScroll(pullConnection),
+        state = listState,
+        modifier = Modifier.fillMaxSize().imePadding().then(pullModifier),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
