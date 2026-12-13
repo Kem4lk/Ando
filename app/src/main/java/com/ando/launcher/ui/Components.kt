@@ -514,12 +514,17 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
     /** Bumped on every successful send; shows "Gönderildi" for a moment. */
     var sentAt by remember { mutableStateOf(0) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     val currentSpec by androidx.compose.runtime.rememberUpdatedState(spec)
 
     fun send(message: String) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
+        // Sent (or tried): the keyboard goes away.
+        keyboard?.hide()
+        focusManager.clearFocus()
         if (currentSpec.send(trimmed)) {
             SentLog.add(entryKey, trimmed)
             text = ""
