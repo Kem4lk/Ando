@@ -328,6 +328,7 @@ class MainActivity : ComponentActivity() {
                 val dismissed by DismissStore.state.collectAsState()
                 val timeline = remember(timelineAll, dismissed) { timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) } }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
+                val lastAi by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick, aiChatSnapshot) { repository.lastAiApp() }
                 val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
                 val updateStatus by Updater.status.collectAsState()
@@ -414,6 +415,8 @@ class MainActivity : ComponentActivity() {
                             },
                         onRestoreLive = { key -> DismissStore.restoreLive(applicationContext, key) },
                         quickActions = quickActions,
+                        lastAi = lastAi,
+                        onOpenApp = { pkg -> repository.launchApp(pkg) },
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
                         versionLabel = versionLabel,
@@ -739,6 +742,8 @@ fun LauncherScreen(
     minimized: List<MinimizedLive>,
     onRestoreLive: (String) -> Unit,
     quickActions: List<QuickAction>,
+    lastAi: Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?,
+    onOpenApp: (String) -> Unit,
     whatsAppContacts: List<ContactAvatar>,
     missingPermissions: List<PermissionItem>,
     versionLabel: String,
@@ -842,12 +847,35 @@ fun LauncherScreen(
             .background(AndoCard)
             .border(1.dp, AndoTextTertiary.copy(alpha = 0.3f), RoundedCornerShape(50))
             .clickable { currentOnPullDown() }
-            .padding(horizontal = 22.dp, vertical = 13.dp),
+            .height(50.dp)
+            .padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextSecondary, modifier = Modifier.size(20.dp))
         Text("Ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextPrimary)
+    }
+    // The AI app used last, bottom left, on the same line as search.
+    if (lastAi != null) {
+        val (pkg, name, icon) = lastAi
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = bars.calculateBottomPadding() + 14.dp)
+                .size(50.dp)
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(AndoCard)
+                .border(1.dp, AndoTextTertiary.copy(alpha = 0.3f), CircleShape)
+                .clickable { onOpenApp(pkg) },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (icon != null) {
+                androidx.compose.foundation.Image(icon, contentDescription = name, modifier = Modifier.size(30.dp).clip(CircleShape))
+            } else {
+                Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
+            }
+        }
     }
     }
 }

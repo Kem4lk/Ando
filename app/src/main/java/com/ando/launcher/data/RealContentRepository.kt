@@ -167,6 +167,26 @@ class RealContentRepository(private val context: Context) {
 
     fun launchApp(packageName: String) = launchPackage(packageName)
 
+    /** The AI app used most recently (Claude, ChatGPT, Gemini): its package, name and icon. */
+    fun lastAiApp(): Triple<String, String, ImageBitmap?>? {
+        val installed = AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }
+            .mapNotNull { e -> e.packageCandidates.firstOrNull { isInstalled(it) && packageManager.getLaunchIntentForPackage(it) != null } }
+        if (installed.isEmpty()) return null
+        val used = runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val now = System.currentTimeMillis()
+            usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(14), now)
+        }.getOrNull().orEmpty()
+        val chats = AiChatStore.byPackage.value
+        fun lastUse(pkg: String): Long = maxOf(
+            used[pkg]?.lastTimeUsed ?: 0L,
+            chats[pkg].orEmpty().maxOfOrNull { it.updatedMillis } ?: 0L,
+        )
+        val pkg = installed.maxByOrNull { lastUse(it) } ?: return null
+        val (name, icon) = realAppIdentity(pkg, pkg)
+        return Triple(pkg, name, icon)
+    }
+
     // ---- acting without opening the app ----
 
     private fun sendNotificationReply(action: Notification.Action, text: String): Boolean = runCatching {
