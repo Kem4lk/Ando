@@ -1,5 +1,10 @@
 package com.ando.launcher
 
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.layout.ContentScale
@@ -176,6 +181,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
+        hideStatusBar()
         repository = RealContentRepository(applicationContext)
         allAppsRepository = AllAppsRepository(applicationContext)
         universalSearch = UniversalSearch(applicationContext, repository)
@@ -257,7 +263,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .windowInsetsTopHeight(WindowInsets.displayCutout)
                             .background(AndoBackground.copy(alpha = 0.96f)),
                     )
 
@@ -332,8 +338,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Ando's own screens never show the Android status bar; the camera cutout keeps its gap. */
+    private fun hideStatusBar() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.statusBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideStatusBar()
+    }
+
     override fun onResume() {
         super.onResume()
+        hideStatusBar()
         // Catches permissions or special accesses toggled from Settings while we were away.
         refreshTick.value++
         Updater.check(applicationContext)
@@ -459,7 +479,7 @@ fun LauncherScreen(
     onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
-    val bars = WindowInsets.systemBars.asPaddingValues()
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     // Pulling down while already at the top of the feed opens search + all apps.
     val threshold = with(LocalDensity.current) { 72.dp.toPx() }
     val currentOnPullDown by rememberUpdatedState(onPullDown)
@@ -607,7 +627,7 @@ private fun AllAppsDrawer(
             },
         color = AndoBackground,
     ) {
-        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding().padding(horizontal = 16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
