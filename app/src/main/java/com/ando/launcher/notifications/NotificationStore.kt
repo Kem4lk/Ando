@@ -14,6 +14,9 @@ data class CapturedNotification(
     val title: String,
     val text: String,
     val whenMillis: Long,
+    /** Group-chat name (WhatsApp/Telegram groups), when the notification carried one. */
+    val conversationTitle: String? = null,
+    val isGroup: Boolean = false,
     /** Tapping through to the exact chat/screen the notification pointed at, and the sender's
      *  avatar if the notification carried one — only ever set for notifications captured live
      *  in this process, never restored from disk. */
@@ -24,7 +27,7 @@ data class CapturedNotification(
 /**
  * On-disk log of the last notifications per tracked package, written by
  * [AndoNotificationListenerService] and read by the launcher UI. Nothing here ever
- * leaves the device. Kept generous enough (well beyond what a card displays) that
+ * leaves the device. Kept generous enough (well beyond what the feed shows at once) that
  * "most talked to" frequency stats (see WhatsApp's contact strip) mean something.
  */
 object NotificationStore {
@@ -45,20 +48,14 @@ object NotificationStore {
         _byPackage.value = result
     }
 
-    fun record(
-        context: Context,
-        packageName: String,
-        title: String,
-        text: String,
-        whenMillis: Long,
-        contentIntent: PendingIntent? = null,
-        avatar: ImageBitmap? = null,
-    ) {
-        if (title.isBlank() && text.isBlank()) return
-        val updated = (
-            _byPackage.value[packageName].orEmpty() +
-                CapturedNotification(title, text, whenMillis, contentIntent, avatar)
-            )
+    fun record(context: Context, packageName: String, notification: CapturedNotification) {
+        if (notification.title.isBlank() && notification.text.isBlank()) return
+        // Apps re-post the same notification when it updates; keep one copy, the newest.
+        val others = _byPackage.value[packageName].orEmpty().filterNot {
+            it.title == notification.title && it.text == notification.text &&
+                it.conversationTitle == notification.conversationTitle
+        }
+        val updated = (others + notification)
             .sortedByDescending { it.whenMillis }
             .take(MAX_PER_PACKAGE)
         _byPackage.update { it + (packageName to updated) }
@@ -75,6 +72,8 @@ object NotificationStore {
                     put("title", item.title)
                     put("text", item.text)
                     put("when", item.whenMillis)
+                    item.conversationTitle?.let { put("conversation", it) }
+                    put("group", item.isGroup)
                 },
             )
         }
@@ -89,6 +88,8 @@ object NotificationStore {
                 title = obj.optString("title"),
                 text = obj.optString("text"),
                 whenMillis = obj.optLong("when"),
+                conversationTitle = if (obj.has("conversation")) obj.optString("conversation") else null,
+                isGroup = obj.optBoolean("group", false),
             )
         }
     }.getOrDefault(emptyList())

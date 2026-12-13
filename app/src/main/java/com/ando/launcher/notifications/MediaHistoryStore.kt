@@ -1,6 +1,7 @@
 package com.ando.launcher.notifications
 
 import android.content.Context
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,6 +13,8 @@ data class PlayedTrack(
     val title: String,
     val artist: String,
     val whenMillis: Long,
+    /** Album art, when the media session exposed it — in-memory only, never persisted. */
+    val art: ImageBitmap? = null,
 )
 
 /**
@@ -37,13 +40,19 @@ object MediaHistoryStore {
         _byPackage.value = result
     }
 
-    fun record(context: Context, packageName: String, title: String, artist: String, whenMillis: Long) {
+    fun record(context: Context, packageName: String, title: String, artist: String, whenMillis: Long, art: ImageBitmap? = null) {
         if (title.isBlank()) return
         val existing = _byPackage.value[packageName].orEmpty()
-        // MediaSession fires onMetadataChanged repeatedly for the same track (seek, buffering, ...);
-        // only log it once per play.
-        if (existing.firstOrNull()?.title == title && existing.firstOrNull()?.artist == artist) return
-        val updated = (listOf(PlayedTrack(title, artist, whenMillis)) + existing).take(MAX_PER_PACKAGE)
+        val current = existing.firstOrNull()
+        // MediaSession fires onMetadataChanged repeatedly for the same track (seek, buffering, art
+        // arriving late, ...); only log it once per play, but pick up the art if it shows up later.
+        if (current?.title == title && current.artist == artist) {
+            if (art != null && current.art == null) {
+                _byPackage.update { it + (packageName to listOf(current.copy(art = art)) + existing.drop(1)) }
+            }
+            return
+        }
+        val updated = (listOf(PlayedTrack(title, artist, whenMillis, art)) + existing).take(MAX_PER_PACKAGE)
         _byPackage.update { it + (packageName to updated) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(packageName, encode(updated))

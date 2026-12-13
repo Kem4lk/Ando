@@ -1,30 +1,35 @@
 package com.ando.launcher.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val AndoBackground = Color(0xFF0B0B0F)
-val AndoSurface = Color(0xFF16161C)
-val AndoSurfaceVariant = Color(0xFF1F1F27)
-val AndoOnSurface = Color(0xFFF2F2F5)
-val AndoOnSurfaceMuted = Color(0xFF9A9AA5)
+val AndoBackground = Color(0xFFF3F3F6)
+val AndoCard = Color(0xFFFFFFFF)
+val AndoDivider = Color(0xFFE6E6EB)
+val AndoTextPrimary = Color(0xFF17171C)
+val AndoTextSecondary = Color(0xFF5F5F6B)
+val AndoTextTertiary = Color(0xFF9C9CA6)
 
-private val AndoDarkScheme = darkColorScheme(
+val AndoGreen = Color(0xFF1E9E52)
+val AndoRed = Color(0xFFD93025)
+val AndoBlue = Color(0xFF1A73E8)
+
+private val AndoLightScheme = lightColorScheme(
     background = AndoBackground,
-    surface = AndoSurface,
-    surfaceVariant = AndoSurfaceVariant,
-    onBackground = AndoOnSurface,
-    onSurface = AndoOnSurface,
-    onSurfaceVariant = AndoOnSurfaceMuted,
-    primary = Color(0xFFFF7A1A),
+    surface = AndoCard,
+    surfaceVariant = Color(0xFFEDEDF1),
+    onBackground = AndoTextPrimary,
+    onSurface = AndoTextPrimary,
+    onSurfaceVariant = AndoTextSecondary,
+    primary = Color(0xFFD9600B),
 )
 
 @Composable
 fun AndoTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = AndoDarkScheme,
+        colorScheme = AndoLightScheme,
         typography = AndoTypography,
         content = content,
     )

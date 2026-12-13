@@ -2,11 +2,14 @@ package com.ando.launcher.notifications
 
 import android.app.Notification
 import android.content.ComponentName
+import android.graphics.Bitmap
+import android.os.Build
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.graphics.asImageBitmap
 import com.ando.launcher.data.AppCatalog
 import com.ando.launcher.util.toImageBitmap
 
@@ -57,7 +60,10 @@ class AndoNotificationListenerService : NotificationListenerService() {
     private fun handle(sbn: StatusBarNotification) {
         val packageName = sbn.packageName
         if (packageName !in AppCatalog.trackedNotificationPackages) return
-        if (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+        val flags = sbn.notification.flags
+        if (flags and Notification.FLAG_ONGOING_EVENT != 0) return
+        // "3 new messages from 2 chats" summaries duplicate the per-chat notifications.
+        if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val extras = sbn.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
@@ -68,7 +74,27 @@ class AndoNotificationListenerService : NotificationListenerService() {
             sbn.notification.getLargeIcon()?.loadDrawable(applicationContext)?.toImageBitmap(96)
         }.getOrNull()
 
-        NotificationStore.record(applicationContext, packageName, title, text, sbn.postTime, sbn.notification.contentIntent, avatar)
+        val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
+            ?.takeIf { it.isNotBlank() }
+        val isGroup = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+        } else {
+            conversationTitle != null
+        }
+
+        NotificationStore.record(
+            applicationContext,
+            packageName,
+            CapturedNotification(
+                title = title,
+                text = text,
+                whenMillis = sbn.postTime,
+                conversationTitle = conversationTitle,
+                isGroup = isGroup,
+                contentIntent = sbn.notification.contentIntent,
+                avatar = avatar,
+            ),
+        )
     }
 
     // ---- MediaSession-based real play history (Spotify) ----
@@ -107,7 +133,13 @@ class AndoNotificationListenerService : NotificationListenerService() {
         val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: ""
-        MediaHistoryStore.record(applicationContext, packageName, title, artist, System.currentTimeMillis())
+        val art = runCatching {
+            val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            bitmap?.let { Bitmap.createScaledBitmap(it, 192, 192, true).asImageBitmap() }
+        }.getOrNull()
+        MediaHistoryStore.record(applicationContext, packageName, title, artist, System.currentTimeMillis(), art)
     }
 
     private fun cleanupControllers() {

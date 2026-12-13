@@ -9,7 +9,11 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Usage access (granted by the user in Settings) — used only to show when you last used
+         Claude / ChatGPT / Gemini, since those apps expose no chat-history API. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Only for the Files card's "recent files" list on Android 11+; gated behind the same
          opt-in Settings flow as notification access, never assumed. -->
     <uses-permission

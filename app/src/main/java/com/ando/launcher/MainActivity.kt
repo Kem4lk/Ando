@@ -1,9 +1,12 @@
 package com.ando.launcher
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +24,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -34,8 +45,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,25 +61,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ando.launcher.data.ALL_RUNTIME_PERMISSIONS
 import com.ando.launcher.data.AllAppsRepository
 import com.ando.launcher.data.LauncherApp
+import com.ando.launcher.data.MANAGE_STORAGE_ACCESS
 import com.ando.launcher.data.NOTIFICATION_ACCESS
 import com.ando.launcher.data.RealContentRepository
+import com.ando.launcher.data.USAGE_ACCESS
 import com.ando.launcher.model.ContactAvatar
-import com.ando.launcher.model.DeviceStat
 import com.ando.launcher.model.QuickAction
 import com.ando.launcher.model.TimelineEntry
 import com.ando.launcher.notifications.MediaHistoryStore
 import com.ando.launcher.notifications.NotificationStore
-import com.ando.launcher.ui.theme.AndoOnSurfaceMuted
-import com.ando.launcher.ui.theme.AndoSurfaceVariant
+import com.ando.launcher.ui.EntryCard
+import com.ando.launcher.ui.theme.AndoBackground
+import com.ando.launcher.ui.theme.AndoCard
+import com.ando.launcher.ui.theme.AndoDivider
+import com.ando.launcher.ui.theme.AndoTextPrimary
+import com.ando.launcher.ui.theme.AndoTextSecondary
+import com.ando.launcher.ui.theme.AndoTextTertiary
 import com.ando.launcher.ui.theme.AndoTheme
 
 class MainActivity : ComponentActivity() {
@@ -83,7 +103,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         repository = RealContentRepository(applicationContext)
         allAppsRepository = AllAppsRepository(applicationContext)
         NotificationStore.loadFromDisk(applicationContext)
@@ -97,24 +120,33 @@ class MainActivity : ComponentActivity() {
                 val mediaSnapshot by MediaHistoryStore.byPackage.collectAsState()
                 val timeline = remember(tick, notificationSnapshot, mediaSnapshot) { repository.buildTimeline() }
                 val quickActions = remember(tick) { repository.buildQuickActions() }
-                val deviceStats = remember(tick) { repository.buildDeviceStats() }
                 val whatsAppContacts = remember(tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
-                val notificationAccessEnabled = remember(tick, notificationSnapshot) {
-                    repository.isNotificationAccessEnabled()
-                }
+                val notificationAccessEnabled = remember(tick, notificationSnapshot) { repository.isNotificationAccessEnabled() }
+                val showUsageBanner = remember(tick) { repository.hasAnyAiAppInstalled() && !repository.hasUsageAccess() }
+                val versionLabel = remember { repository.appVersionLabel() }
                 val allApps = remember(tick) { allAppsRepository.loadAll() }
                 var drawerOpen by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = drawerOpen) { drawerOpen = false }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().background(AndoBackground)) {
                     LauncherScreen(
                         timeline = timeline,
                         quickActions = quickActions,
-                        deviceStats = deviceStats,
                         whatsAppContacts = whatsAppContacts,
                         showNotificationBanner = !notificationAccessEnabled,
+                        showUsageBanner = showUsageBanner,
+                        versionLabel = versionLabel,
                         onGrantPermission = { permission -> requestPermission(permission) },
+                    )
+
+                    // Keeps the feed from scrolling underneath the status bar / camera cutout.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(AndoBackground.copy(alpha = 0.96f)),
                     )
 
                     // Edge-swipe zone: drag right from the left edge to reveal the all-apps drawer.
@@ -159,15 +191,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Catches permissions or notification access toggled from Settings while we were away.
+        // Catches permissions or special accesses toggled from Settings while we were away.
         refreshTick.value++
     }
 
     private fun requestPermission(permission: String) {
-        if (permission == NOTIFICATION_ACCESS) {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        } else {
-            permissionLauncher.launch(arrayOf(permission))
+        val intent = when (permission) {
+            NOTIFICATION_ACCESS -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            MANAGE_STORAGE_ACCESS -> if (Build.VERSION.SDK_INT >= 30) {
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+            } else {
+                null
+            }
+            else -> null
+        }
+        if (intent == null) {
+            if (permission != MANAGE_STORAGE_ACCESS) permissionLauncher.launch(arrayOf(permission))
+            return
+        }
+        val opened = runCatching { startActivity(intent) }.isSuccess
+        if (!opened && permission == MANAGE_STORAGE_ACCESS && Build.VERSION.SDK_INT >= 30) {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
         }
     }
 }
@@ -176,132 +221,154 @@ class MainActivity : ComponentActivity() {
 fun LauncherScreen(
     timeline: List<TimelineEntry>,
     quickActions: List<QuickAction>,
-    deviceStats: List<DeviceStat>,
     whatsAppContacts: List<ContactAvatar>,
     showNotificationBanner: Boolean,
+    showUsageBanner: Boolean,
+    versionLabel: String,
     onGrantPermission: (String) -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (showNotificationBanner) {
-                item { NotificationAccessBanner(onEnable = { onGrantPermission(NOTIFICATION_ACCESS) }) }
-            }
-            if (quickActions.isNotEmpty()) {
-                item { QuickActionsRow(actions = quickActions, onGrantPermission = onGrantPermission) }
-            }
-            if (deviceStats.isNotEmpty()) {
-                item { DeviceStatsRow(stats = deviceStats) }
-            }
-            if (whatsAppContacts.isNotEmpty()) {
-                item { WhatsAppContactsSection(contacts = whatsAppContacts) }
-            }
-            if (timeline.isEmpty()) {
-                item {
-                    Text(
-                        text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AndoOnSurfaceMuted,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            } else {
-                items(timeline, key = { it.key }) { entry -> TimelineRow(entry) }
-            }
-            item { Box(Modifier.size(1.dp)) } // bottom breathing room
-        }
-    }
-}
-
-@Composable
-private fun NotificationAccessBanner(onEnable: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onEnable() },
-        colors = CardDefaults.cardColors(containerColor = AndoSurfaceVariant),
-        shape = RoundedCornerShape(20.dp),
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = bars.calculateTopPadding() + 12.dp,
+            bottom = bars.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "Bildirim erişimi kapalı",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "WhatsApp, Telegram, Spotify gibi uygulamalardan gelen bildirimleri göstermek için dokun ve aç.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = AndoOnSurfaceMuted,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+        if (quickActions.isNotEmpty()) {
+            item(key = "quick-actions") { QuickActionsGrid(actions = quickActions, onGrantPermission = onGrantPermission) }
         }
-    }
-}
-
-/** Pinned chips for things you'd *do* (take a photo, add an event) — not history, so not in the feed. */
-@Composable
-private fun QuickActionsRow(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(actions, key = { it.id }) { action ->
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(AndoSurfaceVariant)
-                    .clickable {
-                        if (action.missingPermission != null) onGrantPermission(action.missingPermission) else action.onClick()
-                    }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(imageVector = action.icon, contentDescription = action.label, tint = action.accent, modifier = Modifier.size(18.dp))
+        if (showNotificationBanner) {
+            item(key = "banner-notifications") {
+                AccessBanner(
+                    icon = Icons.Filled.NotificationsActive,
+                    tint = Color(0xFFD9600B),
+                    title = "Bildirim erişimini aç",
+                    text = "WhatsApp, Telegram, Claude, ChatGPT, Gemini, Gmail… bildirimleri akışa düşsün.",
+                    onClick = { onGrantPermission(NOTIFICATION_ACCESS) },
+                )
+            }
+        }
+        if (showUsageBanner) {
+            item(key = "banner-usage") {
+                AccessBanner(
+                    icon = Icons.Filled.AutoAwesome,
+                    tint = Color(0xFFDA7756),
+                    title = "Claude / ChatGPT / Gemini oturumları",
+                    text = "Bu uygulamalar sohbet geçmişini dışarı açmıyor. \"Kullanım erişimi\" verirsen ne zaman kullandığın akışa eklenir; yanıt bildirimleri de görünür.",
+                    onClick = { onGrantPermission(USAGE_ACCESS) },
+                )
+            }
+        }
+        if (whatsAppContacts.isNotEmpty()) {
+            item(key = "contacts") { WhatsAppContactsSection(contacts = whatsAppContacts) }
+        }
+        if (timeline.isEmpty()) {
+            item(key = "empty") {
                 Text(
-                    text = action.label,
+                    text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp),
+                    color = AndoTextSecondary,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
+            }
+        } else {
+            items(timeline, key = { it.key }) { entry -> EntryCard(entry) }
+        }
+        item(key = "version") {
+            Text(
+                text = versionLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = AndoTextTertiary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccessBanner(icon: ImageVector, tint: Color, title: String, text: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(tint.copy(alpha = 0.10f))
+            .clickable { onClick() }
+            .padding(14.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(40.dp).clip(CircleShape).background(tint),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = AndoTextPrimary)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = AndoTextSecondary, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** Things you'd *do* (take a photo, add an event…) as a 3-column grid of icon tiles. */
+@Composable
+private fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        actions.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { action ->
+                    QuickActionTile(action, onGrantPermission, Modifier.weight(1f))
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** Pinned live stats — battery, storage, network, app version. Not history either. */
 @Composable
-private fun DeviceStatsRow(stats: List<DeviceStat>) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AndoSurfaceVariant)
-            .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        stats.forEach { stat ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .then(if (stat.onClick != null) Modifier.clickable { stat.onClick.invoke() } else Modifier)
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-            ) {
-                if (stat.value.isNotBlank()) {
-                    Text(text = stat.value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                }
-                Text(
-                    text = stat.title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AndoOnSurfaceMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = if (stat.value.isNotBlank()) 2.dp else 0.dp),
-                )
+private fun QuickActionTile(action: QuickAction, onGrantPermission: (String) -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(shape)
+            .background(AndoCard)
+            .border(1.dp, AndoDivider, shape)
+            .clickable {
+                val missing = action.missingPermission
+                if (missing != null) onGrantPermission(missing) else action.onClick()
             }
+            .padding(vertical = 14.dp, horizontal = 6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(if (action.missingPermission != null) AndoDivider else action.accent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = action.label,
+                tint = if (action.missingPermission != null) AndoTextTertiary else Color.White,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Text(
+            text = action.label,
+            style = MaterialTheme.typography.labelLarge,
+            color = AndoTextPrimary,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (action.missingPermission != null) {
+            Text(text = "İzin gerekli", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, maxLines = 1)
         }
     }
 }
@@ -312,125 +379,42 @@ private fun WhatsAppContactsSection(contacts: List<ContactAvatar>) {
     Column {
         Text(
             text = "En sık yazışılanlar",
-            style = MaterialTheme.typography.labelSmall,
-            color = AndoOnSurfaceMuted,
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = AndoTextSecondary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(contacts, key = { it.name }) { contact ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(60.dp).clickable { contact.onClick() },
+                    modifier = Modifier.width(64.dp).clip(RoundedCornerShape(12.dp)).clickable { contact.onClick() },
                 ) {
                     Box(
-                        modifier = Modifier.size(48.dp).clip(CircleShape).background(AndoSurfaceVariant),
+                        modifier = Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF25D366).copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (contact.avatar != null) {
                             Image(
                                 bitmap = contact.avatar,
                                 contentDescription = contact.name,
-                                modifier = Modifier.size(48.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(54.dp).clip(CircleShape),
                             )
                         } else {
-                            Text(text = contact.name.take(1).uppercase(), color = AndoOnSurfaceMuted, fontWeight = FontWeight.Bold)
+                            Text(text = contact.name.take(1).uppercase(), color = Color(0xFF128C7E), fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(
                         text = contact.name,
                         style = MaterialTheme.typography.labelSmall,
-                        color = AndoOnSurfaceMuted,
+                        color = AndoTextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
-        }
-    }
-}
-
-/** One real, timestamped piece of activity — stands entirely on its own, no app grouping. */
-@Composable
-private fun TimelineRow(entry: TimelineEntry) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AndoSurfaceVariant)
-            .then(if (entry.onClick != null) Modifier.clickable { entry.onClick.invoke() } else Modifier)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val thumb: ImageBitmap? = entry.thumbBitmap
-        when {
-            thumb != null -> Image(
-                bitmap = thumb,
-                contentDescription = entry.title,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
-            )
-            else -> Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(entry.accent.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    entry.appIconBitmap != null -> Image(
-                        bitmap = entry.appIconBitmap,
-                        contentDescription = entry.appName,
-                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)),
-                    )
-                    entry.appIcon != null -> Image(
-                        painter = painterResource(id = entry.appIcon),
-                        contentDescription = entry.appName,
-                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)),
-                    )
-                    else -> Text(
-                        text = entry.appName.take(1).uppercase(),
-                        color = entry.accent,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-        Column(
-            modifier = Modifier.padding(start = 10.dp).weight(1f),
-        ) {
-            Text(
-                text = entry.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.Medium,
-            )
-            if (entry.subtitle.isNotBlank()) {
-                Text(
-                    text = entry.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AndoOnSurfaceMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
-            Text(
-                text = entry.appName,
-                style = MaterialTheme.typography.labelSmall,
-                color = AndoOnSurfaceMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = entry.meta,
-                style = MaterialTheme.typography.labelSmall,
-                color = entry.accent,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 2.dp),
-            )
         }
     }
 }
@@ -452,9 +436,9 @@ private fun AllAppsDrawer(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Un
                     },
                 )
             },
-        color = MaterialTheme.colorScheme.background,
+        color = AndoBackground,
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -462,7 +446,8 @@ private fun AllAppsDrawer(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Un
                 Text(
                     text = "Tüm uygulamalar",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = AndoTextPrimary,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -502,7 +487,7 @@ private fun AppDrawerItem(app: LauncherApp, onLaunch: (LauncherApp) -> Unit) {
         Text(
             text = app.label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = AndoTextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),

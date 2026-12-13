@@ -5,25 +5,59 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** One real, timestamped piece of activity — a message, a photo, a call, a file, a track.
- *  Every item stands on its own; the feed is one flat list across every app, sorted by
- *  [timestampMillis] descending, like a single unified history. */
+/** One real, timestamped piece of activity. Every item stands on its own; the feed is one
+ *  flat list across every app, sorted by [timestampMillis] descending. [content] decides how
+ *  the item is drawn — each kind (and sub-kind) has its own layout. */
 data class TimelineEntry(
     val key: String,
     val appName: String,
     @DrawableRes val appIcon: Int?,
     val appIconBitmap: ImageBitmap?,
     val accent: Color,
-    val title: String,
-    val subtitle: String,
     val meta: String,
     val timestampMillis: Long,
-    val thumbBitmap: ImageBitmap? = null,
+    val content: EntryContent,
     val onClick: (() -> Unit)? = null,
 )
 
-/** A pinned quick-action chip (Camera's shutter, Calendar's add-event, ...) shown above the
- *  feed — things you do, not things that already happened, so they don't belong in the history. */
+enum class CallKind { INCOMING, OUTGOING, MISSED, REJECTED, BLOCKED, OTHER }
+
+enum class FileCategory { PDF, IMAGE, VIDEO, AUDIO, ARCHIVE, DOCUMENT, SPREADSHEET, PRESENTATION, APK, OTHER }
+
+sealed interface EntryContent {
+    /** WhatsApp / Telegram message; [groupName] set for group chats. */
+    data class Chat(val sender: String, val text: String, val avatar: ImageBitmap?, val groupName: String?) : EntryContent
+
+    /** SMS; [otpCode] set when the body looks like a verification code. */
+    data class Sms(val sender: String, val text: String, val outgoing: Boolean, val otpCode: String?) : EntryContent
+
+    /** A ChatGPT / Claude / Gemini notification (usually a finished reply). */
+    data class AiChat(val title: String, val text: String) : EntryContent
+
+    /** A real usage session of an AI app, from UsageStatsManager. */
+    data class AiUsage(val startMillis: Long, val endMillis: Long) : EntryContent
+
+    data class Email(val sender: String, val subject: String) : EntryContent
+
+    data class Photo(val image: ImageBitmap?, val name: String, val album: String, val isScreenshot: Boolean) : EntryContent
+
+    data class Call(val name: String, val kind: CallKind, val durationSeconds: Long) : EntryContent
+
+    data class FileItem(val name: String, val sizeLabel: String, val extension: String, val category: FileCategory) : EntryContent
+
+    data class Track(val title: String, val artist: String, val art: ImageBitmap?) : EntryContent
+
+    data class Web(val title: String, val text: String) : EntryContent
+
+    data class Place(val title: String, val text: String) : EntryContent
+
+    /** X / Reddit post-style notification. */
+    data class Social(val author: String, val text: String, val avatar: ImageBitmap?) : EntryContent
+
+    data class Generic(val title: String, val text: String) : EntryContent
+}
+
+/** A pinned quick action (camera shutter, add event, ...) shown above the feed. */
 data class QuickAction(
     val id: String,
     val label: String,
@@ -33,13 +67,6 @@ data class QuickAction(
      *  it instead of running [onClick]. */
     val missingPermission: String? = null,
     val onClick: () -> Unit,
-)
-
-/** One small live stat (battery, storage, network, app version) in the pinned status strip. */
-data class DeviceStat(
-    val title: String,
-    val value: String,
-    val onClick: (() -> Unit)? = null,
 )
 
 /** One contact's avatar in a "most talked to" strip, built from locally accumulated notification history. */
