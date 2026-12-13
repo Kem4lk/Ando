@@ -871,10 +871,7 @@ fun LauncherScreen(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bars.calculateBottomPadding() + 30.dp)
-            .shadow(10.dp, RoundedCornerShape(50))
-            .clip(RoundedCornerShape(50))
-            .background(AndoCard)
-            .border(1.dp, AndoTextTertiary.copy(alpha = 0.3f), RoundedCornerShape(50))
+            .then(com.ando.launcher.ui.liquidGlass(RoundedCornerShape(50)))
             .clickable { currentOnPullDown() }
             .height(50.dp)
             .padding(horizontal = 22.dp),

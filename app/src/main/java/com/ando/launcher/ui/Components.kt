@@ -21,6 +21,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -946,4 +947,35 @@ fun HoldToTalkButton(
             content()
         }
     }
+}
+
+/**
+ * Liquid glass: a see-through, lightly frosted surface with a bright rim along its top edge and a
+ * gloss across its upper half, so the cards behind it show through.
+ */
+fun liquidGlass(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val dark = com.ando.launcher.ui.theme.AndoPalette.dark
+    val base = if (dark) Color(0xFF2A2A30) else Color.White
+    return Modifier
+        .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+        .clip(shape)
+        .background(base.copy(alpha = if (dark) 0.55f else 0.62f))
+        .background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (dark) 0.22f else 0.55f),
+                0.5f to Color.White.copy(alpha = if (dark) 0.05f else 0.12f),
+                1f to Color.White.copy(alpha = 0f),
+            ),
+        )
+        .border(
+            1.dp,
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (dark) 0.45f else 0.95f),
+                    Color.White.copy(alpha = if (dark) 0.08f else 0.25f),
+                    Color.White.copy(alpha = if (dark) 0.18f else 0.5f),
+                ),
+            ),
+            shape,
+        )
 }
