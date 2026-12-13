@@ -1,5 +1,7 @@
 package com.ando.launcher.ui
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
@@ -84,11 +86,40 @@ enum class SettingsShortcut(val label: String, val icon: ImageVector) {
     ALL("Tüm telefon ayarları", Icons.Filled.Settings),
 }
 
+/** A live card that was swiped away, kept as a round icon in the top bar. */
+data class MinimizedLive(val key: String, val icon: ImageBitmap?, val accent: Color, val label: String)
+
 @Composable
-fun TopBar(settingsOpen: Boolean, onToggleSettings: () -> Unit, onClearAll: (() -> Unit)? = null) {
+fun TopBar(
+    settingsOpen: Boolean,
+    onToggleSettings: () -> Unit,
+    onClearAll: (() -> Unit)? = null,
+    minimized: List<MinimizedLive> = emptyList(),
+    onRestore: (String) -> Unit = {},
+) {
     val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
         Text("Bugün", style = MaterialTheme.typography.headlineSmall, color = AndoTextPrimary, modifier = Modifier.weight(1f))
+        // Live cards swiped away wait here as small round icons; a tap brings the card back.
+        minimized.take(4).forEach { item ->
+            Box(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AndoCard)
+                    .border(2.dp, item.accent, CircleShape)
+                    .clickable { onRestore(item.key) },
+                contentAlignment = Alignment.Center,
+            ) {
+                val icon = item.icon
+                if (icon != null) {
+                    Image(icon, contentDescription = item.label, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
+                } else {
+                    Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = item.accent)
+                }
+            }
+        }
         if (onClearAll != null) {
             Box(
                 modifier = Modifier

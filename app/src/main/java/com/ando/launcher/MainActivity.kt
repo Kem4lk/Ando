@@ -1,5 +1,6 @@
 package com.ando.launcher
 
+import com.ando.launcher.ui.MinimizedLive
 import com.ando.launcher.ui.theme.AndoCard
 import androidx.compose.runtime.mutableStateListOf
 import com.ando.launcher.data.DismissStore
@@ -280,6 +281,14 @@ class MainActivity : ComponentActivity() {
                         live = live.filterNot { it.item.key in hiddenLive },
                         nowPlaying = nowPlayingUi?.takeIf { "np|" + it.playing.packageName + "|" + it.playing.title !in hiddenLive },
                         onHideLive = { key -> hiddenLive.add(key) },
+                        minimized = live.filter { it.item.key in hiddenLive }.map { MinimizedLive(it.item.key, it.icon, it.accent, it.appName) } +
+                            listOfNotNull(
+                                nowPlayingUi?.let { np ->
+                                    val key = "np|" + np.playing.packageName + "|" + np.playing.title
+                                    if (key in hiddenLive) MinimizedLive(key, np.playing.art ?: np.icon, np.accent, np.playing.title) else null
+                                },
+                            ),
+                        onRestoreLive = { key -> hiddenLive.remove(key) },
                         quickActions = quickActions,
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
@@ -547,6 +556,8 @@ fun LauncherScreen(
     live: List<LiveUi>,
     nowPlaying: NowPlayingUi?,
     onHideLive: (String) -> Unit,
+    minimized: List<MinimizedLive>,
+    onRestoreLive: (String) -> Unit,
     quickActions: List<QuickAction>,
     whatsAppContacts: List<ContactAvatar>,
     missingPermissions: List<PermissionItem>,
@@ -597,7 +608,7 @@ fun LauncherScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings, onClearAll = if (timeline.isNotEmpty()) onClearAll else null) }
+        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings, onClearAll = if (timeline.isNotEmpty()) onClearAll else null, minimized = minimized, onRestore = onRestoreLive) }
         if (settingsOpen) {
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }
         }
