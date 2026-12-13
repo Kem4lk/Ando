@@ -130,6 +130,10 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         ),
         emptyList(),
     )
+    "bank" -> FilledGlyph(
+        listOf("M50 10l40 20v8h-80v-8z", "M14 80h72v10h-72z", "M20 44h12v32h-12z", "M44 44h12v32h-12z", "M68 44h12v32h-12z"),
+        emptyList(),
+    )
     else -> null
 }
 
@@ -192,6 +196,7 @@ private fun linePaths(id: String): List<String> = when (id) {
         "M43 39v22l18-11z",
     )
     "music" -> listOf("M30 64a10 10 0 1 0 0.01 0z", "M70 56a10 10 0 1 0 0.01 0z", "M40 74V26l40-8v48")
+    "bank" -> listOf("M50 12l38 20h-76z", "M12 86H88", "M24 44v30", "M50 44v30", "M76 44v30")
     else -> emptyList()
 }
 

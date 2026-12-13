@@ -267,19 +267,20 @@ private fun ActionIconStylePicker() {
 /** Things you'd *do* (take a photo, add an event…) as a 3-column grid of tiles. */
 @Composable
 fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        actions.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+    // Five across, two rows.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        actions.take(10).chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { action ->
                     val missing = action.missingPermission
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(AndoCard)
                             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
-                            .padding(vertical = 14.dp, horizontal = 6.dp),
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
                     ) {
                         // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
                         ActionIcon(
@@ -288,10 +289,12 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                             style = ActionIconStyleStore.current.value,
                             enabled = missing == null,
                             contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
+                            box = 36.dp,
+                            glyph = 30.dp,
                         )
                     }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

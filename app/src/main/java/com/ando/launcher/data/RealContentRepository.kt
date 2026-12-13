@@ -91,6 +91,12 @@ const val PERM_SMS = "perm_sms"
 
 private val AI_APP_IDS = setOf("chatgpt", "claude", "gemini")
 private val SELF_NAMES = setOf("siz", "sen", "ben", "you", "me")
+private val KNOWN_BANKS = setOf(
+    "com.garanti.cepsubesi", "com.ziraat.ziraatmobil", "com.ykb.android", "com.akbank.android.apps.akbank_direkt",
+    "com.pozitron.iscep", "com.vakifbank.mobile", "com.finansbank.mobile.cepsube", "com.teb", "com.denizbank.mobildeniz",
+    "com.tmobtech.halkbank", "com.ingbank.mobil", "finansbank.enpara", "com.kuveytturk.mobil", "tr.com.hsbc.hsbcturkey",
+    "com.magiclick.odeabank", "com.fibabanka.mobile", "com.albarakaturk.mobil", "com.mobillium.papara",
+)
 private val APP_SELF_TITLES = listOf("WhatsApp", "Telegram", "Signal")
 private val CHAT_APP_IDS = setOf("whatsapp", "telegram")
 private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
@@ -713,6 +719,24 @@ class RealContentRepository(private val context: Context) {
         return identity
     }
 
+    /** An installed bank app: a known Turkish bank, or any app whose name says bank. */
+    private fun bankApp(): String? {
+        val launchable = runCatching {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        }.getOrDefault(emptyList()).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }.distinctBy { it.first }
+        val tr = java.util.Locale("tr")
+        val banks = launchable.filter { (pkg, label) ->
+            pkg in KNOWN_BANKS || label.lowercase(tr).let { l -> "bank" in l || "banka" in l || "enpara" in l || "cepte" in l || "şube" in l }
+        }.map { it.first }
+        if (banks.size <= 1) return banks.firstOrNull()
+        val used = runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val now = System.currentTimeMillis()
+            usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(30), now)
+        }.getOrNull().orEmpty()
+        return banks.maxByOrNull { used[it]?.totalTimeInForeground ?: 0L }
+    }
+
     /** Opens the default app of a kind (mail, music); false when the phone has none. */
     private fun openAppCategory(category: String): Boolean = runCatching {
         context.startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, category).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1051,6 +1075,10 @@ class RealContentRepository(private val context: Context) {
         }
         actions += QuickAction("music", "Müzik", Icons.Filled.Public, Color(0xFFE64980)) {
             if (!openAppCategory(Intent.CATEGORY_APP_MUSIC)) launchFirst("com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music")
+        }
+        // The phone's bank app; with several, the one used most this month.
+        bankApp()?.let { bank ->
+            actions += QuickAction("bank", "Banka", Icons.Filled.Public, Color(0xFF0CA678)) { launchFirst(bank) }
         }
         val hasFiles = hasFilesAccess()
         actions += QuickAction(
