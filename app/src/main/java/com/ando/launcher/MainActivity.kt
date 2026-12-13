@@ -406,6 +406,28 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) hideStatusBar()
     }
 
+    /** A newly installed (or removed) app shows up in search right away. */
+    private val packageReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            refreshTick.value++
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        runCatching { registerReceiver(packageReceiver, filter) }
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(packageReceiver) }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         hideStatusBar()
