@@ -798,6 +798,10 @@ fun LauncherScreen(
         if (settingsOpen) {
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }
         }
+        // The people you talk to most, right under the clock.
+        if (whatsAppContacts.isNotEmpty()) {
+            item(key = "contacts") { ContactsStrip(contacts = whatsAppContacts) }
+        }
         if (missingPermissions.isNotEmpty()) {
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onOpenPermissions) }
         }
@@ -807,9 +811,6 @@ fun LauncherScreen(
         items(live, key = { "live-" + it.item.key }) { ui -> SwipeAway(onDismissed = { onHideLive(ui.item.key) }) { LiveCard(ui) } }
         if (quickActions.isNotEmpty()) {
             item(key = "quick-actions") { QuickActionsGrid(actions = quickActions, onGrantPermission = onGrantPermission) }
-        }
-        if (whatsAppContacts.isNotEmpty()) {
-            item(key = "contacts") { ContactsStrip(contacts = whatsAppContacts) }
         }
         if (timeline.isEmpty() && !loading) {
             item(key = "empty") {
