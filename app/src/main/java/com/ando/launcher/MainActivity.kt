@@ -289,12 +289,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val shownNowPlaying = nowPlayingUi?.takeIf { "np|" + it.playing.packageName + "|" + it.playing.title !in hiddenLive }
+                // The track on the live card is not repeated as a history card below it.
+                val shownTimeline = remember(timeline, shownNowPlaying) {
+                    val playing = shownNowPlaying?.playing ?: return@remember timeline
+                    timeline.filterNot { e ->
+                        val c = e.content as? com.ando.launcher.model.EntryContent.Track ?: return@filterNot false
+                        c.title.equals(playing.title, ignoreCase = true) && (c.artist.isBlank() || playing.artist.isBlank() || c.artist.equals(playing.artist, ignoreCase = true))
+                    }
+                }
+
                 Box(modifier = Modifier.fillMaxSize().background(AndoBackground)) {
                     LauncherScreen(
-                        timeline = timeline,
+                        timeline = shownTimeline,
                         loading = timelineAll == null,
                         live = live.filterNot { it.item.key in hiddenLive },
-                        nowPlaying = nowPlayingUi?.takeIf { "np|" + it.playing.packageName + "|" + it.playing.title !in hiddenLive },
+                        nowPlaying = shownNowPlaying,
                         onHideLive = { key -> DismissStore.hideLive(applicationContext, key) },
                         minimized = live.filter { it.item.key in hiddenLive }.map { MinimizedLive(it.item.key, it.icon, it.accent, it.appName) } +
                             listOfNotNull(
