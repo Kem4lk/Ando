@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
         MediaHistoryStore.loadFromDisk(applicationContext)
         DismissStore.load(applicationContext)
         AiChatStore.load(applicationContext)
+        com.ando.launcher.notifications.ChatSentStore.load(applicationContext)
 
         setContent {
             AndoTheme {
@@ -240,7 +241,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val aiChatSnapshot by AiChatStore.byPackage.collectAsState()
-                val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot) { repository.buildTimeline() }
+                val sentSnapshot by com.ando.launcher.notifications.ChatSentStore.byPackage.collectAsState()
+                val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot, sentSnapshot) { repository.buildTimeline() }
                 val dismissed by DismissStore.state.collectAsState()
                 val timeline = remember(timelineAll, dismissed) { timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) } }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }

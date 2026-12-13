@@ -49,7 +49,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event?.packageName?.toString() ?: return
-        if (packageName !in AI_PACKAGES || pending) return
+        if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES) || pending) return
         // Replies stream in as hundreds of content changes; one read per burst is enough.
         pending = true
         handler.postDelayed({
@@ -62,6 +62,10 @@ class AndoScreenReaderService : AccessibilityService() {
 
     private fun capture() {
         val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() in CHAT_PACKAGES) {
+            captureSent(root)
+            return
+        }
         val seen = read(root) ?: return
         AiChatStore.record(applicationContext, root.packageName.toString(), seen)
     }
@@ -231,6 +235,39 @@ class AndoScreenReaderService : AccessibilityService() {
             "Sohbet bulunamadı, mesaj gönderilmedi. Metin panoya kopyalandı.",
             android.widget.Toast.LENGTH_LONG,
         ).show()
+    }
+
+    // ---- WhatsApp: the messages you send in the app itself (they never come as notifications) ----
+
+    private fun captureSent(root: AccessibilityNodeInfo) {
+        val pkg = root.packageName?.toString() ?: return
+        val title = root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
+            .firstOrNull()?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val screen = Rect().also { root.getBoundsInScreen(it) }
+        val anyStatus = root.findAccessibilityNodeInfosByViewId("$pkg:id/status").isNotEmpty()
+        val visible = root.findAccessibilityNodeInfosByViewId("$pkg:id/message_text")
+            .mapNotNull { node ->
+                val text = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val bounds = Rect().also { node.getBoundsInScreen(it) }
+                // Yours carry the delivery ticks; without them on screen, yours are the right-hand bubbles.
+                val mine = if (anyStatus) hasTicks(node, pkg) else bounds.centerX() > screen.centerX()
+                Triple(bounds.top, text, mine)
+            }
+            .sortedBy { it.first }
+            .map { it.second to it.third }
+        ChatSentStore.record(applicationContext, pkg, title, visible)
+    }
+
+    /** Whether this message's own bubble holds the sent/delivered/read ticks. */
+    private fun hasTicks(message: AccessibilityNodeInfo, pkg: String): Boolean {
+        var current = message.parent
+        var depth = 0
+        while (current != null && depth++ < 4) {
+            if (current.findAccessibilityNodeInfosByViewId("$pkg:id/message_text").size > 1) return false
+            if (current.findAccessibilityNodeInfosByViewId("$pkg:id/status").isNotEmpty()) return true
+            current = current.parent
+        }
+        return false
     }
 
     /** The AI app's own window, found even while the cover sits on top of it. */
@@ -432,6 +469,7 @@ class AndoScreenReaderService : AccessibilityService() {
             "com.google.android.apps.bard" to "Gemini",
         )
         val AI_PACKAGES = APP_NAMES.keys
+        val CHAT_PACKAGES = setOf("com.whatsapp", "com.whatsapp.w4b")
 
         /** The top bar often holds a model picker ("Sonnet 4.5", "ChatGPT 5", "2.5 Flash") instead of a title. */
         val MODEL_NAME = Regex("(?i)^(chatgpt|gpt|claude|gemini|sonnet|opus|haiku|fable|mythos|flash|o\\d)\\b|\\b(flash|sonnet|opus|haiku|thinking|pro)\\s*$")

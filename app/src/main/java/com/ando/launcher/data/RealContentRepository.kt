@@ -3,6 +3,7 @@ package com.ando.launcher.data
 import android.content.ComponentName
 import android.provider.Settings
 import com.ando.launcher.notifications.AiChatStore
+import com.ando.launcher.notifications.ChatSentStore
 import com.ando.launcher.notifications.AndoScreenReaderService
 import android.Manifest
 import android.app.AppOpsManager
@@ -274,6 +275,7 @@ class RealContentRepository(private val context: Context) {
             val notifications = NotificationStore.byPackage.value
             AppCatalog.notificationApps.forEach { entries += buildNotificationEntries(it, notifications) }
         }
+        entries += buildSentChatEntries()
         val aiChats = buildAiChatEntries()
         entries += aiChats
         if (hasUsageAccess()) {
@@ -294,7 +296,7 @@ class RealContentRepository(private val context: Context) {
 
     /** What an entry is "about": entries that share this are one conversation, caller, track or page. */
     private fun threadKey(entry: TimelineEntry): String = when (val c = entry.content) {
-        is EntryContent.Chat -> "chat|${entry.appName}|${c.groupName ?: c.sender}"
+        is EntryContent.Chat -> "chat|${entry.appName}|${chatName(c.groupName ?: c.sender)}"
         is EntryContent.Sms -> if (c.otpCode != null) entry.key else "sms|${c.sender}"
         is EntryContent.AiChat -> "ai|${entry.appName}|${normTitle(c.title)}"
         is EntryContent.AiConversation -> "ai|${entry.appName}|${normTitle(c.title)}"
@@ -331,9 +333,18 @@ class RealContentRepository(private val context: Context) {
             val newest = group.firstOrNull { it.content is EntryContent.AiConversation }
                 ?.copy(timestampMillis = group.first().timestampMillis, meta = group.first().meta)
                 ?: group.first()
-            val recent = group.take(4).reversed()
-            val content = when (val c = newest.content) {
-                is EntryContent.Chat -> if (group.size == 1) c else c.copy(
+            // A message you sent in WhatsApp itself has no text of its own (it is in ownReplies); the
+            // last message you received is what the card shows, and only what you sent after it follows.
+            val received = group.filterNot { it.content is EntryContent.Chat && (it.content as EntryContent.Chat).text.isBlank() }
+            val lastReceived = received.firstOrNull { it.content is EntryContent.Chat }?.timestampMillis ?: Long.MIN_VALUE
+            val shown = if (newest.content is EntryContent.Chat && received.isNotEmpty()) {
+                received.first().copy(timestampMillis = newest.timestampMillis, meta = newest.meta)
+            } else {
+                newest
+            }
+            val recent = received.take(4).reversed()
+            val content = when (val c = shown.content) {
+                is EntryContent.Chat -> if (recent.size <= 1) c else c.copy(
                     text = recent.joinToString("\n") { e ->
                         val m = e.content as EntryContent.Chat
                         if (c.groupName != null) "${m.sender}: ${m.text}" else m.text
@@ -344,12 +355,44 @@ class RealContentRepository(private val context: Context) {
                 )
                 else -> c
             }
-            newest.copy(
+            shown.copy(
                 key = thread,
                 content = content,
-                ownReplies = group.reversed().flatMap { it.ownReplies },
+                ownReplies = group.reversed()
+                    .filter { e -> !(e.content is EntryContent.Chat && (e.content as EntryContent.Chat).text.isBlank()) || e.timestampMillis > lastReceived }
+                    .flatMap { it.ownReplies },
             )
         }.sortedByDescending { it.timestampMillis }
+    }
+
+    /** A chat's name without WhatsApp's "(3 mesaj)" / "(2 messages)" counter, for matching. */
+    private fun chatName(name: String): String =
+        name.replace(Regex("\\s*\\(\\d+\\s*(yeni\\s+)?(mesaj|messages?|new messages?)\\)\\s*$", RegexOption.IGNORE_CASE), "")
+            .trim().lowercase(java.util.Locale("tr"))
+
+    /**
+     * Messages you sent inside WhatsApp itself (read off the chat screen), as entries that join
+     * that chat's card: no text of their own, just the lines you sent ("Sen: …").
+     */
+    private fun buildSentChatEntries(): List<TimelineEntry> {
+        val since = System.currentTimeMillis() - 3 * 24 * 60 * 60_000L
+        return ChatSentStore.byPackage.value.flatMap { (pkg, chats) ->
+            val entry = AppCatalog.notificationApps.firstOrNull { pkg in it.packageCandidates } ?: return@flatMap emptyList<TimelineEntry>()
+            if (!isInstalled(pkg)) return@flatMap emptyList<TimelineEntry>()
+            val (name, iconBitmap) = realAppIdentity(pkg, entry.fallbackName)
+            chats.flatMap { chat ->
+                chat.sent.filter { it.atMillis >= since }.map { message ->
+                    TimelineEntry(
+                        key = "sent-$pkg-${chat.title}-${message.atMillis}-${message.text.hashCode()}",
+                        appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
+                        meta = relativeTime(message.atMillis), timestampMillis = message.atMillis,
+                        content = EntryContent.Chat(sender = chat.title, text = "", avatar = AvatarCache.get(context, chat.title), groupName = null),
+                        onClick = { launchPackage(pkg) },
+                        ownReplies = listOf(message.text),
+                    )
+                }
+            }
+        }
     }
 
     private fun normTitle(text: String): String =
