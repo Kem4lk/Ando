@@ -359,12 +359,6 @@ fun PermissionCenter(
 @Composable
 fun ContactsStrip(contacts: List<ContactAvatar>) {
     Column {
-        Text(
-            "En sık yazışılanlar",
-            style = MaterialTheme.typography.labelLarge,
-            color = AndoTextSecondary,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
-        )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(contacts, key = { it.name }) { contact ->
                 Column(
