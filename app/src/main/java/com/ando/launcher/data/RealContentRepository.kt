@@ -407,8 +407,8 @@ class RealContentRepository(private val context: Context) {
             chats.filterNot { AndoScreenReaderService.isUiLabel(it.title) }.take(8).map { chat ->
                 val fresh = now - chat.updatedMillis < 90_000
                 val status = when {
-                    chat.generating && fresh -> "Yanıt yazılıyor"
-                    chat.generating -> "Yanıt yazılırken çıkıldı"
+                    chat.generating && fresh -> "Çalışıyor"
+                    chat.generating -> "Çalışırken çıkıldı"
                     chat.lastAnswer.isBlank() -> "Yanıt bekleniyor"
                     else -> "Yanıt hazır"
                 }

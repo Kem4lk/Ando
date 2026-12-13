@@ -273,7 +273,8 @@ private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEn
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-        val tint = if (c.live) entry.accent else AndoGreen
+        // Working: dark yellow (darker on the light theme so it stays readable).
+        val tint = if (c.live) (if (AndoPalette.dark) Color(0xFFE0B020) else Color(0xFFB8860B)) else AndoGreen
         Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
         Text(c.status, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = tint, modifier = Modifier.padding(start = 6.dp))
     }
