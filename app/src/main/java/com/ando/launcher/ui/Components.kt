@@ -1,0 +1,545 @@
+package com.ando.launcher.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.ando.launcher.model.ReplySpec
+import com.ando.launcher.ui.theme.AndoCard
+import com.ando.launcher.ui.theme.AndoRed
+import com.ando.launcher.ui.theme.AndoSoft
+import com.ando.launcher.ui.theme.AndoTextPrimary
+import com.ando.launcher.ui.theme.AndoTextSecondary
+import com.ando.launcher.ui.theme.AndoTextTertiary
+import com.ando.launcher.ui.theme.Manrope
+import java.util.Locale
+import kotlinx.coroutines.delay
+
+val CardShape = RoundedCornerShape(26.dp)
+
+/** The colour mixed into white — the pastel washes used all over the cards. */
+fun Color.wash(amount: Float): Color = lerp(Color.White, this, amount)
+
+fun Color.deep(amount: Float): Color = lerp(this, Color.Black, amount)
+
+/** Shared card surface: borderless, softly lifted, optionally with a gradient ground. */
+@Composable
+fun FeedCard(
+    modifier: Modifier = Modifier,
+    background: Brush = SolidColor(AndoCard),
+    padding: Dp = 16.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(3.dp, CardShape, clip = false, ambientColor = Color(0x30000000), spotColor = Color(0x30000000))
+            .clip(CardShape)
+            .background(background)
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(padding),
+        content = content,
+    )
+}
+
+@Composable
+fun AppGlyph(name: String, bitmap: ImageBitmap?, @DrawableRes res: Int?, accent: Color, size: Dp = 22.dp) {
+    val modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.32f))
+    when {
+        bitmap != null -> Image(bitmap = bitmap, contentDescription = name, modifier = modifier)
+        res != null -> Image(painter = painterResource(id = res), contentDescription = name, modifier = modifier)
+        else -> Box(modifier.background(accent), contentAlignment = Alignment.Center) {
+            Text(name.take(1).uppercase(), color = Color.White, fontSize = (size.value * 0.55f).sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+/** "icon  App name ............ 3 dk" (or a pulsing "Canlı" for live cards). */
+@Composable
+fun SourceLine(
+    name: String,
+    bitmap: ImageBitmap?,
+    @DrawableRes res: Int?,
+    accent: Color,
+    meta: String,
+    live: Boolean = false,
+    onDark: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
+        AppGlyph(name, bitmap, res, accent)
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (onDark) Color.White else AndoTextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp).weight(1f),
+        )
+        if (live) {
+            LiveBadge(if (onDark) Color.White else AndoRed)
+        } else {
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (onDark) Color.White.copy(alpha = 0.75f) else AndoTextTertiary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+fun LiveBadge(color: Color) {
+    val pulse = rememberInfiniteTransition(label = "live")
+    val alpha by pulse.animateFloat(1f, 0.25f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "liveAlpha")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color.copy(alpha = alpha)))
+        Text("Canlı", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = color, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+@Composable
+fun Avatar(image: ImageBitmap?, name: String, accent: Color, size: Dp = 46.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(accent.wash(0.7f), accent))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (image != null) {
+            Image(bitmap = image, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape))
+        } else {
+            Text(name.trim().take(1).uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.4f).sp)
+        }
+    }
+}
+
+@Composable
+fun IconTile(icon: ImageVector, tint: Color, background: Color = tint.wash(0.14f), size: Dp = 46.dp, round: Boolean = false) {
+    Box(
+        modifier = Modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * 0.33f)).background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
+    }
+}
+
+@Composable
+fun GradientTile(icon: ImageVector, accent: Color, size: Dp = 46.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.33f))
+            .background(Brush.linearGradient(listOf(accent.wash(0.65f), accent))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.52f))
+    }
+}
+
+@Composable
+fun CardTitle(text: String, maxLines: Int = 1, color: Color = AndoTextPrimary, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall) {
+    Text(text = text, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+}
+
+@Composable
+fun CardText(text: String, maxLines: Int = 2, color: Color = AndoTextSecondary, modifier: Modifier = Modifier) {
+    if (text.isBlank()) return
+    Text(text = text, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+}
+
+@Composable
+fun Pill(
+    label: String,
+    icon: ImageVector? = null,
+    background: Color = AndoSoft,
+    content: Color = AndoTextPrimary,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(background)
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(label, color = content, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun RoundButton(icon: ImageVector, background: Color, tint: Color = Color.White, size: Dp = 46.dp, description: String? = null, onClick: (() -> Unit)?) {
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(background).clickable(enabled = onClick != null) { onClick?.invoke() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.5f))
+    }
+}
+
+// ---- answering from the card: typed, quick chips, or press-and-hold dictation ----
+
+/** Replies sent from cards during this session, so the bubble stays visible under the message. */
+object SentLog {
+    val byEntry = mutableStateMapOf<String, List<String>>()
+
+    fun add(key: String, text: String) {
+        byEntry[key] = byEntry[key].orEmpty() + text
+    }
+}
+
+@Composable
+fun SentBubbles(entryKey: String, accent: Color, label: String) {
+    val sent = SentLog.byEntry[entryKey] ?: return
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.End) {
+        sent.forEach { text ->
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .widthIn(max = 280.dp)
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 20.dp, bottomStart = 20.dp))
+                    .background(accent)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(text, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text("✓ $label", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Thin wrapper around the phone's own speech recogniser. Main thread only. */
+private class Dictation(
+    private val context: Context,
+    private val onPartial: (String) -> Unit,
+    private val onEnd: (String?) -> Unit,
+) {
+    private var recognizer: SpeechRecognizer? = null
+    private var last = ""
+    private var cancelled = false
+
+    private val listener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!text.isNullOrBlank() && !cancelled) {
+                last = text
+                onPartial(text)
+            }
+        }
+
+        override fun onResults(results: Bundle?) {
+            if (cancelled) return
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            onEnd(text?.takeIf { it.isNotBlank() } ?: last.takeIf { it.isNotBlank() })
+        }
+
+        override fun onError(error: Int) {
+            if (cancelled) return
+            onEnd(last.takeIf { it.isNotBlank() })
+        }
+    }
+
+    fun start(): Boolean = runCatching {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) return false
+        last = ""
+        cancelled = false
+        val active = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also {
+            it.setRecognitionListener(listener)
+            recognizer = it
+        }
+        active.startListening(
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            },
+        )
+        true
+    }.getOrDefault(false)
+
+    fun stop() {
+        runCatching { recognizer?.stopListening() }
+    }
+
+    fun cancel() {
+        cancelled = true
+        runCatching { recognizer?.cancel() }
+    }
+
+    fun destroy() {
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+    }
+}
+
+@Composable
+private fun Waveform(color: Color) {
+    val transition = rememberInfiniteTransition(label = "wave")
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(22.dp)) {
+        listOf(0, 150, 300, 100, 250).forEachIndexed { index, delay ->
+            val h by transition.animateFloat(
+                6f, 22f,
+                infiniteRepeatable(tween(durationMillis = 420 + delay, delayMillis = delay / 3), RepeatMode.Reverse),
+                label = "bar$index",
+            )
+            Box(Modifier.width(3.dp).height(h.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        }
+    }
+}
+
+/**
+ * Reply field + mic. Hold the mic to dictate (live transcript in the field), slide left to
+ * cancel, release to drop the text into the field for a last edit; the mic then becomes "send".
+ */
+@Composable
+fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember(entryKey) { mutableStateOf("") }
+    var recording by remember { mutableStateOf(false) }
+    var cancelArmed by remember { mutableStateOf(false) }
+    var live by remember { mutableStateOf("") }
+    var hint by remember { mutableStateOf("") }
+
+    val dictation = remember {
+        Dictation(
+            context = context,
+            onPartial = { live = it },
+            onEnd = { result ->
+                recording = false
+                if (result != null) {
+                    text = if (text.isBlank()) result else "$text $result"
+                    hint = "Düzeltebilir ya da gönderebilirsin"
+                } else {
+                    hint = "Bir şey duyamadım, tekrar dene"
+                }
+            },
+        )
+    }
+    DisposableEffect(Unit) { onDispose { dictation.destroy() } }
+    // Safety net: if the recogniser never reports back after release, leave the listening state.
+    var releases by remember { mutableStateOf(0) }
+    LaunchedEffect(releases) {
+        if (releases > 0) {
+            delay(4000)
+            recording = false
+        }
+    }
+
+    fun send(message: String) {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return
+        if (spec.send(trimmed)) {
+            SentLog.add(entryKey, trimmed)
+            text = ""
+            hint = ""
+        } else {
+            hint = "Gönderilemedi"
+        }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        if (spec.chips.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 14.dp)) {
+                items(spec.chips) { chip ->
+                    Pill(chip, background = accent.wash(0.14f)) { text = chip }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(CircleShape)
+                    .background(if (recording) AndoRed.wash(0.1f) else AndoSoft)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (recording) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Waveform(AndoRed)
+                        Text(
+                            text = when {
+                                cancelArmed -> "← Bırak: iptal"
+                                live.isBlank() -> "Dinliyor…"
+                                else -> live.takeLast(60)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (cancelArmed) AndoRed else AndoTextPrimary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 10.dp),
+                        )
+                    }
+                } else {
+                    if (text.isEmpty()) {
+                        Text(spec.placeholder, style = MaterialTheme.typography.bodyLarge, color = AndoTextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    BasicTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        textStyle = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = AndoTextPrimary),
+                        cursorBrush = SolidColor(accent),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { send(text) }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            val hasText = text.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .scale(if (recording) 1.25f else 1f)
+                    .clip(CircleShape)
+                    .background(if (recording) AndoRed else accent)
+                    .pointerInput(hasText) {
+                        if (hasText) {
+                            detectTapGestures(onTap = { send(text) })
+                        } else {
+                            val cancelDistance = 70.dp.toPx()
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                down.consume()
+                                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                if (!granted) {
+                                    hint = "Önce mikrofon iznini ver"
+                                    onRequestMic()
+                                    return@awaitEachGesture
+                                }
+                                live = ""
+                                cancelArmed = false
+                                hint = ""
+                                if (!dictation.start()) {
+                                    hint = "Bu telefonda konuşma tanıma bulunamadı"
+                                    return@awaitEachGesture
+                                }
+                                recording = true
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    cancelArmed = change.position.x - down.position.x < -cancelDistance
+                                    change.consume()
+                                }
+                                if (cancelArmed) {
+                                    dictation.cancel()
+                                    recording = false
+                                    cancelArmed = false
+                                    hint = "İptal edildi"
+                                } else {
+                                    // The transcript arrives in onEnd a moment after release.
+                                    dictation.stop()
+                                    releases++
+                                }
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (hasText) Icons.Filled.ArrowUpward else Icons.Filled.Mic,
+                    contentDescription = if (hasText) "Gönder" else "Basılı tut ve konuş",
+                    tint = Color.White,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
+        }
+        if (hint.isNotEmpty()) {
+            Text(hint, style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+        }
+    }
+}

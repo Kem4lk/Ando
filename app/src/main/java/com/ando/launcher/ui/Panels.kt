@@ -1,0 +1,341 @@
+package com.ando.launcher.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ando.launcher.model.ContactAvatar
+import com.ando.launcher.model.PermissionItem
+import com.ando.launcher.model.QuickAction
+import com.ando.launcher.ui.theme.AndoBackground
+import com.ando.launcher.ui.theme.AndoCard
+import com.ando.launcher.ui.theme.AndoGreen
+import com.ando.launcher.ui.theme.AndoSoft
+import com.ando.launcher.ui.theme.AndoTextPrimary
+import com.ando.launcher.ui.theme.AndoTextSecondary
+import com.ando.launcher.ui.theme.AndoTextTertiary
+
+/** A phone-settings page reachable in one tap from the gear. */
+enum class SettingsShortcut(val label: String, val icon: ImageVector) {
+    WIFI("Wi-Fi", Icons.Filled.Wifi),
+    BLUETOOTH("Bluetooth", Icons.Filled.Bluetooth),
+    SOUND("Ses", Icons.Filled.VolumeUp),
+    DISPLAY("Ekran", Icons.Filled.BrightnessMedium),
+    BATTERY("Pil", Icons.Filled.BatteryStd),
+    NOTIFICATIONS("Bildirimler", Icons.Filled.Notifications),
+    STORAGE("Depolama", Icons.Filled.Storage),
+    PERMISSIONS("Ando izinleri", Icons.Filled.VerifiedUser),
+    ALL("Tüm telefon ayarları", Icons.Filled.Settings),
+}
+
+@Composable
+fun TopBar(settingsOpen: Boolean, onToggleSettings: () -> Unit) {
+    val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        Text("Bugün", style = MaterialTheme.typography.headlineSmall, color = AndoTextPrimary, modifier = Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .rotate(rotation)
+                .clip(CircleShape)
+                .background(if (settingsOpen) AndoTextPrimary else AndoCard)
+                .clickable { onToggleSettings() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) Color.White else AndoTextPrimary, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
+    val shortcuts = SettingsShortcut.values().filter { it != SettingsShortcut.ALL }
+    FeedCard {
+        shortcuts.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                row.forEach { shortcut ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpen(shortcut) }.padding(vertical = 4.dp),
+                    ) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(AndoSoft), contentAlignment = Alignment.Center) {
+                            Icon(shortcut.icon, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(23.dp))
+                        }
+                        Text(
+                            shortcut.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AndoTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(AndoTextPrimary)
+                .clickable { onOpen(SettingsShortcut.ALL) }
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+        ) {
+            Icon(Icons.Filled.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+            Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.padding(start = 10.dp).weight(1f))
+            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Things you'd *do* (take a photo, add an event…) as a 3-column grid of pastel tiles. */
+@Composable
+fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        actions.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { action ->
+                    val missing = action.missingPermission
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(if (missing != null) Color(0xFFE6E6EC) else action.accent.wash(0.15f))
+                            .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
+                            .padding(top = 16.dp, bottom = 14.dp, start = 6.dp, end = 6.dp),
+                    ) {
+                        Icon(action.icon, contentDescription = null, tint = if (missing != null) AndoTextTertiary else action.accent, modifier = Modifier.size(30.dp))
+                        Text(
+                            action.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AndoTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        if (missing != null) {
+                            Text("İzin gerekli", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, maxLines = 1)
+                        }
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PermissionBanner(missing: List<PermissionItem>, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFFF2542D), Color(0xFFF59A23))))
+            .clickable { onClick() }
+            .padding(16.dp),
+    ) {
+        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("${missing.size} izin eksik", style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Text(
+                missing.joinToString(", ") { it.title },
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.88f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Pill("Aç", background = Color.White, content = Color(0xFFC2410C))
+    }
+}
+
+/** Full-screen list of everything Ando can use, each one grantable in a single tap. */
+@Composable
+fun PermissionCenter(
+    items: List<PermissionItem>,
+    notificationAccessMissing: Boolean,
+    onGrant: (String) -> Unit,
+    onGrantAll: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val granted = items.count { it.granted }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AndoBackground)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
+            RoundButton(Icons.Filled.ArrowBack, AndoCard, tint = AndoTextPrimary, description = "Geri", onClick = onClose)
+            Text("İzinler", style = MaterialTheme.typography.headlineSmall, color = AndoTextPrimary, modifier = Modifier.padding(start = 12.dp).weight(1f))
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+            item {
+                FeedCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (granted == items.size) "Her şey hazır" else "$granted / ${items.size} açık",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = AndoTextPrimary,
+                            )
+                            Text(
+                                if (granted == items.size) "Tüm izinler açık." else "Eksikleri tek tek ya da sırayla açabilirsin.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AndoTextSecondary,
+                            )
+                        }
+                        if (granted < items.size) {
+                            Pill("Sırayla hepsini aç", Icons.Filled.Bolt, background = AndoTextPrimary, content = Color.White, onClick = onGrantAll)
+                        }
+                    }
+                    Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(AndoSoft)) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(if (items.isEmpty()) 0f else granted.toFloat() / items.size)
+                                .clip(CircleShape)
+                                .background(AndoGreen),
+                        )
+                    }
+                }
+            }
+            item {
+                FeedCard(padding = 6.dp) {
+                    items.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable(enabled = !item.granted) { onGrant(item.id) }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                        ) {
+                            if (item.granted) {
+                                IconTile(item.icon, AndoGreen, size = 42.dp)
+                            } else {
+                                IconTile(item.icon, item.accent, size = 42.dp)
+                            }
+                            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                Text(item.title, style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+                                Text(item.description, style = MaterialTheme.typography.bodySmall, color = AndoTextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (item.granted) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = "Açık", tint = AndoGreen, modifier = Modifier.size(26.dp))
+                            } else {
+                                Pill("Aç") { onGrant(item.id) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (notificationAccessMissing) {
+                item {
+                    FeedCard(onClick = onOpenAppInfo) {
+                        Text("Bildirim düğmesi gri mi?", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+                        Text(
+                            "Ando mağaza dışından kurulduğu için Android bunu kısıtlayabilir. Uygulama bilgisi → sağ üstteki ⋮ → \"Kısıtlanmış ayarlara izin ver\" adımından sonra tekrar dene.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AndoTextSecondary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Pill("Uygulama bilgisini aç", Icons.Filled.ArrowForward, modifier = Modifier.padding(top = 12.dp), onClick = onOpenAppInfo)
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+/** WhatsApp's "en sık yazışılanlar" — pinned, since it's a frequency stat, not a timed event. */
+@Composable
+fun ContactsStrip(contacts: List<ContactAvatar>) {
+    Column {
+        Text(
+            "En sık yazışılanlar",
+            style = MaterialTheme.typography.labelLarge,
+            color = AndoTextSecondary,
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(contacts, key = { it.name }) { contact ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(64.dp).clip(RoundedCornerShape(12.dp)).clickable { contact.onClick() },
+                ) {
+                    Avatar(contact.avatar, contact.name, Color(0xFF1FB655), size = 54.dp)
+                    Text(
+                        contact.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AndoTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}

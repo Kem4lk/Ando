@@ -2,6 +2,19 @@ package com.ando.launcher.data
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.Notification
+import android.app.RemoteInput
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Bundle
+import android.telephony.SmsManager
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PhotoLibrary
+import com.ando.launcher.model.EntryAction
+import com.ando.launcher.model.PermissionItem
+import com.ando.launcher.model.ReplySpec
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ContentUris
@@ -56,13 +69,9 @@ const val MANAGE_STORAGE_ACCESS = "manage_storage_access"
 /** Sentinel for the "Usage access" special permission used for AI-app usage sessions. */
 const val USAGE_ACCESS = "usage_access"
 
-/** Every runtime permission the feed might need — requested together on first launch. */
-val ALL_RUNTIME_PERMISSIONS: List<String> = buildList {
-    add(Manifest.permission.READ_CALENDAR)
-    add(Manifest.permission.READ_CALL_LOG)
-    add(Manifest.permission.READ_SMS)
-    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_IMAGES) else add(Manifest.permission.READ_EXTERNAL_STORAGE)
-}
+/** Sentinel rows of the permission centre that map to more than one runtime permission. */
+const val PERM_PHOTOS = "perm_photos"
+const val PERM_SMS = "perm_sms"
 
 private val AI_APP_IDS = setOf("chatgpt", "claude", "gemini")
 private val CHAT_APP_IDS = setOf("whatsapp", "telegram")
@@ -100,6 +109,98 @@ class RealContentRepository(private val context: Context) {
 
     private fun hasPermission(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasFilesAccess(): Boolean = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+
+    /** The runtime permissions behind a permission-centre row (empty for Settings-only ones). */
+    fun runtimePermissionsFor(id: String): List<String> = when (id) {
+        PERM_PHOTOS -> listOf(mediaPermission)
+        PERM_SMS -> listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
+        NOTIFICATION_ACCESS, USAGE_ACCESS, MANAGE_STORAGE_ACCESS -> emptyList()
+        else -> listOf(id)
+    }
+
+    fun buildPermissionItems(): List<PermissionItem> = listOf(
+        PermissionItem(NOTIFICATION_ACCESS, "Bildirimler", "Mesajlar, canlı bildirimler, müzik", Icons.Filled.NotificationsActive, Color(0xFFF2542D), isNotificationAccessEnabled()),
+        PermissionItem(Manifest.permission.RECORD_AUDIO, "Mikrofon", "Sesle yanıt yazmak için", Icons.Filled.Mic, Color(0xFFE0382B), hasPermission(Manifest.permission.RECORD_AUDIO)),
+        PermissionItem(USAGE_ACCESS, "Kullanım erişimi", "Claude, ChatGPT, Gemini oturumları", Icons.Filled.AutoAwesome, Color(0xFFDA7756), hasUsageAccess()),
+        PermissionItem(PERM_PHOTOS, "Fotoğraflar", "Son çekilenler ve ekran görüntüleri", Icons.Filled.PhotoLibrary, Color(0xFFF5A623), hasPermission(mediaPermission)),
+        PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
+        PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Filled.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
+        PermissionItem(MANAGE_STORAGE_ACCESS, "Dosyalar", "İndirilenler ve belgeler", Icons.Filled.FolderOpen, Color(0xFFE89A0C), hasFilesAccess()),
+    )
+
+    /** Real name + icon of any installed app (used for live notification cards). */
+    fun appIdentity(packageName: String): Pair<String, ImageBitmap?> = realAppIdentity(packageName, packageName)
+
+    fun accentFor(packageName: String): Color? =
+        AppCatalog.notificationApps.firstOrNull { packageName in it.packageCandidates }?.accent
+
+    fun launchApp(packageName: String) = launchPackage(packageName)
+
+    // ---- acting without opening the app ----
+
+    private fun sendNotificationReply(action: Notification.Action, text: String): Boolean = runCatching {
+        val inputs = action.remoteInputs ?: return false
+        val intent = Intent()
+        val results = Bundle()
+        inputs.forEach { results.putCharSequence(it.resultKey, text) }
+        RemoteInput.addResultsToIntent(inputs, intent, results)
+        action.actionIntent.send(context, 0, intent)
+        true
+    }.getOrDefault(false)
+
+    private fun sendSms(number: String, text: String): Boolean = runCatching {
+        if (!hasPermission(Manifest.permission.SEND_SMS)) return false
+        val manager = if (Build.VERSION.SDK_INT >= 31) {
+            context.getSystemService(SmsManager::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            SmsManager.getDefault()
+        }
+        manager.sendMultipartTextMessage(number, null, manager.divideMessage(text), null, null)
+        true
+    }.getOrDefault(false)
+
+    private fun smsReply(number: String?, chips: List<String> = emptyList()): ReplySpec? {
+        if (number.isNullOrBlank() || number.count { it.isDigit() } < 7 || number.any { it.isLetter() }) return null
+        if (!hasPermission(Manifest.permission.SEND_SMS)) return null
+        return ReplySpec("SMS ile yanıtla…", chips, "SMS gönderildi") { sendSms(number, it) }
+    }
+
+    /** AI apps accept no inline reply, so the dictated question is handed to the app itself. */
+    private fun askAi(packageName: String, text: String): Boolean {
+        val shared = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                    setPackage(packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        }.isSuccess
+        if (shared) return true
+        runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Ando", text))
+        }
+        launchPackage(packageName)
+        return true
+    }
+
+    private fun shareUri(uri: Uri, mime: String) {
+        safeStart(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                },
+                null,
+            ),
+        )
+    }
 
     fun appVersionLabel(): String = runCatching {
         val info = packageManager.getPackageInfo(context.packageName, 0)
@@ -164,6 +265,16 @@ class RealContentRepository(private val context: Context) {
                     val opened = n.contentIntent?.let { runCatching { it.send() }.isSuccess } ?: false
                     if (!opened) openApp()
                 },
+                reply = when {
+                    entry.id in AI_APP_IDS -> ReplySpec("$name uygulamasına sor…", emptyList(), "$name açılıyor") { askAi(installedPackage, it) }
+                    n.replyAction != null -> ReplySpec(
+                        placeholder = "Yanıtla…",
+                        chips = if (entry.id in CHAT_APP_IDS) listOf("Tamam 👍", "Birazdan dönerim") else emptyList(),
+                        sentLabel = "$name ile gönderildi",
+                    ) { text -> sendNotificationReply(n.replyAction, text) }
+                    else -> null
+                },
+                actions = n.actions.map { button -> EntryAction(button.label) { runCatching { button.intent.send() } } },
             )
         }
     }
@@ -207,6 +318,7 @@ class RealContentRepository(private val context: Context) {
                     meta = relativeTime(end), timestampMillis = end,
                     content = EntryContent.AiUsage(start, end),
                     onClick = { launchPackage(pkg) },
+                    reply = ReplySpec("$name uygulamasına sor…", emptyList(), "$name açılıyor") { askAi(pkg, it) },
                 )
             }
         }
@@ -323,6 +435,7 @@ class RealContentRepository(private val context: Context) {
                                 },
                             )
                         },
+                        onShare = { shareUri(uri, "image/*") },
                     )
                 }
             }
@@ -419,6 +532,11 @@ class RealContentRepository(private val context: Context) {
                                 safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
                             }
                         },
+                        reply = if (kind == CallKind.MISSED || kind == CallKind.REJECTED) {
+                            smsReply(number, listOf("Şu an konuşamıyorum", "Birazdan ararım"))
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -458,6 +576,7 @@ class RealContentRepository(private val context: Context) {
                                 safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:" + Uri.encode(address))))
                             }
                         },
+                        reply = if (otp == null) smsReply(address) else null,
                     )
                 }
             }
@@ -488,6 +607,12 @@ class RealContentRepository(private val context: Context) {
                         meta = relativeTime(file.lastModified()), timestampMillis = file.lastModified(),
                         content = EntryContent.FileItem(file.name, humanFileSize(file.length()), ext, fileCategory(ext)),
                         onClick = { openFile(file) },
+                        onShare = {
+                            runCatching {
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                shareUri(uri, MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*")
+                            }
+                        },
                     )
                 }
         }
@@ -530,16 +655,13 @@ class RealContentRepository(private val context: Context) {
 
     fun buildQuickActions(): List<QuickAction> {
         val actions = mutableListOf<QuickAction>()
-        actions += QuickAction("camera_photo", "Fotoğraf", Icons.Filled.CameraAlt, AppCatalog.camera.accent) {
+        actions += QuickAction("camera_photo", "Fotoğraf", Icons.Filled.CameraAlt, Color(0xFF6B5CF5)) {
             openCameraCapture(video = false)
         }
-        actions += QuickAction("camera_video", "Video", Icons.Filled.Videocam, AppCatalog.files.accent) {
+        actions += QuickAction("camera_video", "Video", Icons.Filled.Videocam, Color(0xFFF2542D)) {
             openCameraCapture(video = true)
         }
-        actions += QuickAction(
-            "calendar_add", "Etkinlik", Icons.Filled.Event, AppCatalog.calendar.accent,
-            missingPermission = Manifest.permission.READ_CALENDAR.takeUnless { hasPermission(it) },
-        ) {
+        actions += QuickAction("calendar_add", "Etkinlik", Icons.Filled.Event, AppCatalog.calendar.accent) {
             safeStart(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
         }
         actions += QuickAction("phone_dial", "Ara", Icons.Filled.Call, AppCatalog.phone.accent) {
@@ -548,9 +670,9 @@ class RealContentRepository(private val context: Context) {
         actions += QuickAction("sms_new", "Mesaj", Icons.Filled.Sms, AppCatalog.messages.accent) {
             safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")))
         }
-        val hasFiles = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+        val hasFiles = hasFilesAccess()
         actions += QuickAction(
-            "files_browse", "Dosyalar", Icons.Filled.FolderOpen, Color(0xFF7B5CFA),
+            "files_browse", "Dosyalar", Icons.Filled.FolderOpen, Color(0xFFE89A0C),
             missingPermission = if (hasFiles) null else MANAGE_STORAGE_ACCESS,
         ) {
             val downloadsUri = if (Build.VERSION.SDK_INT >= 29) {
@@ -575,11 +697,11 @@ class RealContentRepository(private val context: Context) {
         return when {
             diff < 0 -> "şimdi"
             minutes < 1 -> "az önce"
-            minutes < 60 -> "$minutes dk önce"
-            hours < 24 -> "$hours sa önce"
+            minutes < 60 -> "$minutes dk"
+            hours < 24 -> "$hours sa"
             days < 2 -> "dün"
-            days < 7 -> "$days gün önce"
-            else -> "${days / 7} hf önce"
+            days < 7 -> "$days gün"
+            else -> "${days / 7} hf"
         }
     }
 

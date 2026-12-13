@@ -1,5 +1,6 @@
 package com.ando.launcher.notifications
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import androidx.compose.ui.graphics.ImageBitmap
@@ -22,7 +23,16 @@ data class CapturedNotification(
      *  in this process, never restored from disk. */
     val contentIntent: PendingIntent? = null,
     val avatar: ImageBitmap? = null,
+    /** System key of the live notification, while it is still showing. */
+    val key: String? = null,
+    /** The notification's own inline "Reply" action — lets us answer without opening the app.
+     *  Only usable while the notification is still showing. */
+    val replyAction: Notification.Action? = null,
+    /** The notification's other buttons (Mark as read, Archive, ...). */
+    val actions: List<NotificationButton> = emptyList(),
 )
+
+data class NotificationButton(val label: String, val intent: PendingIntent)
 
 /**
  * On-disk log of the last notifications per tracked package, written by
@@ -61,6 +71,15 @@ object NotificationStore {
         _byPackage.update { it + (packageName to updated) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(packageName, encode(updated))
+        }
+    }
+
+    /** The notification was dismissed: its reply/buttons no longer work, the history entry stays. */
+    fun markDismissed(packageName: String, key: String) {
+        val list = _byPackage.value[packageName] ?: return
+        if (list.none { it.key == key }) return
+        _byPackage.update { all ->
+            all + (packageName to list.map { if (it.key == key) it.copy(key = null, replyAction = null, actions = emptyList()) else it })
         }
     }
 

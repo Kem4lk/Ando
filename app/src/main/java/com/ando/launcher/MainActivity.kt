@@ -1,5 +1,7 @@
 package com.ando.launcher
 
+import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,10 +15,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +27,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -38,17 +41,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,14 +59,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ando.launcher.data.ALL_RUNTIME_PERMISSIONS
 import com.ando.launcher.data.AllAppsRepository
 import com.ando.launcher.data.LauncherApp
 import com.ando.launcher.data.MANAGE_STORAGE_ACCESS
@@ -77,14 +71,27 @@ import com.ando.launcher.data.NOTIFICATION_ACCESS
 import com.ando.launcher.data.RealContentRepository
 import com.ando.launcher.data.USAGE_ACCESS
 import com.ando.launcher.model.ContactAvatar
+import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
 import com.ando.launcher.model.TimelineEntry
+import com.ando.launcher.notifications.AndoNotificationListenerService
+import com.ando.launcher.notifications.LiveStore
 import com.ando.launcher.notifications.MediaHistoryStore
 import com.ando.launcher.notifications.NotificationStore
+import com.ando.launcher.notifications.NowPlayingStore
+import com.ando.launcher.ui.ContactsStrip
 import com.ando.launcher.ui.EntryCard
+import com.ando.launcher.ui.LiveCard
+import com.ando.launcher.ui.LiveUi
+import com.ando.launcher.ui.NowPlayingCard
+import com.ando.launcher.ui.NowPlayingUi
+import com.ando.launcher.ui.PermissionBanner
+import com.ando.launcher.ui.PermissionCenter
+import com.ando.launcher.ui.QuickActionsGrid
+import com.ando.launcher.ui.SettingsSheet
+import com.ando.launcher.ui.SettingsShortcut
+import com.ando.launcher.ui.TopBar
 import com.ando.launcher.ui.theme.AndoBackground
-import com.ando.launcher.ui.theme.AndoCard
-import com.ando.launcher.ui.theme.AndoDivider
 import com.ando.launcher.ui.theme.AndoTextPrimary
 import com.ando.launcher.ui.theme.AndoTextSecondary
 import com.ando.launcher.ui.theme.AndoTextTertiary
@@ -95,10 +102,20 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: RealContentRepository
     private lateinit var allAppsRepository: AllAppsRepository
     private val refreshTick = mutableStateOf(0)
+    private val permissionCenterOpen = mutableStateOf(false)
+
+    /** Permission ids still to walk through in "grant all in order" mode. */
+    private var grantQueue: MutableList<String>? = null
+    private var awaitingSettings = false
 
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             refreshTick.value++
+            // Android stops showing the dialog after repeated denials; the app-info page is the way back.
+            val blocked = result.isNotEmpty() && result.values.none { it } &&
+                result.keys.none { shouldShowRequestPermissionRationale(it) }
+            if (grantQueue == null && blocked && permissionCenterOpen.value) openAppInfo()
+            advanceGrantQueue()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,32 +128,63 @@ class MainActivity : ComponentActivity() {
         allAppsRepository = AllAppsRepository(applicationContext)
         NotificationStore.loadFromDisk(applicationContext)
         MediaHistoryStore.loadFromDisk(applicationContext)
-        permissionLauncher.launch(ALL_RUNTIME_PERMISSIONS.toTypedArray())
 
         setContent {
             AndoTheme {
                 val tick by refreshTick
                 val notificationSnapshot by NotificationStore.byPackage.collectAsState()
                 val mediaSnapshot by MediaHistoryStore.byPackage.collectAsState()
+                val liveSnapshot by LiveStore.items.collectAsState()
+                val nowPlaying by NowPlayingStore.current.collectAsState()
+
                 val timeline = remember(tick, notificationSnapshot, mediaSnapshot) { repository.buildTimeline() }
                 val quickActions = remember(tick) { repository.buildQuickActions() }
                 val whatsAppContacts = remember(tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
-                val notificationAccessEnabled = remember(tick, notificationSnapshot) { repository.isNotificationAccessEnabled() }
-                val showUsageBanner = remember(tick) { repository.hasAnyAiAppInstalled() && !repository.hasUsageAccess() }
+                val permissions = remember(tick, notificationSnapshot) { repository.buildPermissionItems() }
                 val versionLabel = remember { repository.appVersionLabel() }
                 val allApps = remember(tick) { allAppsRepository.loadAll() }
-                var drawerOpen by remember { mutableStateOf(false) }
+                val live = remember(liveSnapshot) {
+                    liveSnapshot.map { item ->
+                        val (name, icon) = repository.appIdentity(item.packageName)
+                        LiveUi(item, name, icon, repository.accentFor(item.packageName) ?: Color(0xFF3B5BDB))
+                    }
+                }
+                val nowPlayingUi = remember(nowPlaying) {
+                    nowPlaying?.let { playing ->
+                        val (name, icon) = repository.appIdentity(playing.packageName)
+                        NowPlayingUi(playing, name, icon, repository.accentFor(playing.packageName) ?: Color(0xFF7B5CFA)) {
+                            repository.launchApp(playing.packageName)
+                        }
+                    }
+                }
 
-                BackHandler(enabled = drawerOpen) { drawerOpen = false }
+                var drawerOpen by remember { mutableStateOf(false) }
+                var settingsOpen by remember { mutableStateOf(false) }
+                var permissionsOpen by permissionCenterOpen
+
+                BackHandler(enabled = drawerOpen || settingsOpen || permissionsOpen) {
+                    when {
+                        permissionsOpen -> permissionsOpen = false
+                        drawerOpen -> drawerOpen = false
+                        else -> settingsOpen = false
+                    }
+                }
 
                 Box(modifier = Modifier.fillMaxSize().background(AndoBackground)) {
                     LauncherScreen(
                         timeline = timeline,
+                        live = live,
+                        nowPlaying = nowPlayingUi,
                         quickActions = quickActions,
                         whatsAppContacts = whatsAppContacts,
-                        showNotificationBanner = !notificationAccessEnabled,
-                        showUsageBanner = showUsageBanner,
+                        missingPermissions = permissions.filterNot { it.granted },
                         versionLabel = versionLabel,
+                        settingsOpen = settingsOpen,
+                        onToggleSettings = { settingsOpen = !settingsOpen },
+                        onSettingsShortcut = { shortcut ->
+                            if (shortcut == SettingsShortcut.PERMISSIONS) permissionsOpen = true else openSettings(shortcut)
+                        },
+                        onOpenPermissions = { permissionsOpen = true },
                         onGrantPermission = { permission -> requestPermission(permission) },
                     )
 
@@ -150,7 +198,7 @@ class MainActivity : ComponentActivity() {
                     )
 
                     // Edge-swipe zone: drag right from the left edge to reveal the all-apps drawer.
-                    if (!drawerOpen) {
+                    if (!drawerOpen && !permissionsOpen) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
@@ -184,6 +232,21 @@ class MainActivity : ComponentActivity() {
                             onClose = { drawerOpen = false },
                         )
                     }
+
+                    AnimatedVisibility(
+                        visible = permissionsOpen,
+                        enter = slideInVertically(initialOffsetY = { it }),
+                        exit = slideOutVertically(targetOffsetY = { it }),
+                    ) {
+                        PermissionCenter(
+                            items = permissions,
+                            notificationAccessMissing = permissions.any { it.id == NOTIFICATION_ACCESS && !it.granted },
+                            onGrant = { id -> requestPermission(id) },
+                            onGrantAll = { startGrantQueue() },
+                            onOpenAppInfo = { openAppInfo() },
+                            onClose = { permissionsOpen = false },
+                        )
+                    }
                 }
             }
         }
@@ -193,78 +256,151 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Catches permissions or special accesses toggled from Settings while we were away.
         refreshTick.value++
+        if (awaitingSettings) {
+            awaitingSettings = false
+            advanceGrantQueue()
+        }
     }
 
-    private fun requestPermission(permission: String) {
-        val intent = when (permission) {
-            NOTIFICATION_ACCESS -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-            MANAGE_STORAGE_ACCESS -> if (Build.VERSION.SDK_INT >= 30) {
-                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
-            } else {
-                null
-            }
-            else -> null
-        }
-        if (intent == null) {
-            if (permission != MANAGE_STORAGE_ACCESS) permissionLauncher.launch(arrayOf(permission))
+    // ---- permissions ----
+
+    private fun isGranted(id: String): Boolean = repository.buildPermissionItems().firstOrNull { it.id == id }?.granted ?: true
+
+    /** Opens the one system dialog or Settings page that grants [id]. */
+    private fun requestPermission(id: String) {
+        val runtime = repository.runtimePermissionsFor(id)
+        if (runtime.isNotEmpty()) {
+            permissionLauncher.launch(runtime.toTypedArray())
             return
         }
-        val opened = runCatching { startActivity(intent) }.isSuccess
-        if (!opened && permission == MANAGE_STORAGE_ACCESS && Build.VERSION.SDK_INT >= 30) {
-            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+        val pkg = Uri.parse("package:$packageName")
+        val candidates: List<Intent> = when (id) {
+            NOTIFICATION_ACCESS -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 30) {
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                        Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                        ComponentName(this, AndoNotificationListenerService::class.java).flattenToString(),
+                    )
+                } else {
+                    null
+                },
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+            )
+            USAGE_ACCESS -> listOf(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkg), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            MANAGE_STORAGE_ACCESS -> if (Build.VERSION.SDK_INT >= 30) {
+                listOf(
+                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg),
+                    Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                )
+            } else {
+                emptyList()
+            }
+            else -> emptyList()
         }
+        if (candidates.any { intent -> runCatching { startActivity(intent) }.isSuccess }) {
+            awaitingSettings = grantQueue != null
+        } else {
+            advanceGrantQueue()
+        }
+    }
+
+    private fun startGrantQueue() {
+        grantQueue = repository.buildPermissionItems().filterNot { it.granted }.map { it.id }.toMutableList()
+        advanceGrantQueue()
+    }
+
+    /** Runtime permissions first (one system dialog after another), then each Settings page in turn. */
+    private fun advanceGrantQueue() {
+        val queue = grantQueue ?: return
+        val runtime = queue.filter { repository.runtimePermissionsFor(it).isNotEmpty() }
+        if (runtime.isNotEmpty()) {
+            queue.removeAll(runtime)
+            val needed = runtime.filterNot { isGranted(it) }.flatMap { repository.runtimePermissionsFor(it) }
+            if (needed.isNotEmpty()) {
+                permissionLauncher.launch(needed.toTypedArray())
+                return
+            }
+        }
+        while (queue.isNotEmpty()) {
+            val next = queue.removeAt(0)
+            if (!isGranted(next)) {
+                requestPermission(next)
+                return
+            }
+        }
+        grantQueue = null
+    }
+
+    private fun openAppInfo() {
+        runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+    }
+
+    // ---- phone settings shortcuts ----
+
+    private fun openSettings(shortcut: SettingsShortcut) {
+        val candidates: List<String> = when (shortcut) {
+            SettingsShortcut.WIFI -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else null,
+                Settings.ACTION_WIFI_SETTINGS,
+            )
+            SettingsShortcut.BLUETOOTH -> listOf(Settings.ACTION_BLUETOOTH_SETTINGS)
+            SettingsShortcut.SOUND -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_VOLUME else null,
+                Settings.ACTION_SOUND_SETTINGS,
+            )
+            SettingsShortcut.DISPLAY -> listOf(Settings.ACTION_DISPLAY_SETTINGS)
+            SettingsShortcut.BATTERY -> listOf(Intent.ACTION_POWER_USAGE_SUMMARY, Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            SettingsShortcut.NOTIFICATIONS -> listOf("android.settings.NOTIFICATION_SETTINGS", "android.settings.ALL_APPS_NOTIFICATION_SETTINGS")
+            SettingsShortcut.STORAGE -> listOf(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+            SettingsShortcut.PERMISSIONS -> emptyList()
+            SettingsShortcut.ALL -> emptyList()
+        } + Settings.ACTION_SETTINGS
+        candidates.any { action -> runCatching { startActivity(Intent(action)) }.isSuccess }
     }
 }
 
 @Composable
 fun LauncherScreen(
     timeline: List<TimelineEntry>,
+    live: List<LiveUi>,
+    nowPlaying: NowPlayingUi?,
     quickActions: List<QuickAction>,
     whatsAppContacts: List<ContactAvatar>,
-    showNotificationBanner: Boolean,
-    showUsageBanner: Boolean,
+    missingPermissions: List<PermissionItem>,
     versionLabel: String,
+    settingsOpen: Boolean,
+    onToggleSettings: () -> Unit,
+    onSettingsShortcut: (SettingsShortcut) -> Unit,
+    onOpenPermissions: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
     val bars = WindowInsets.systemBars.asPaddingValues()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = bars.calculateTopPadding() + 12.dp,
+            top = bars.calculateTopPadding() + 10.dp,
             bottom = bars.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings) }
+        if (settingsOpen) {
+            item(key = "settings") { SettingsSheet(onSettingsShortcut) }
+        }
+        if (missingPermissions.isNotEmpty()) {
+            item(key = "banner-permissions") { PermissionBanner(missingPermissions, onOpenPermissions) }
+        }
+        if (nowPlaying != null) {
+            item(key = "now-playing") { NowPlayingCard(nowPlaying) }
+        }
+        items(live, key = { "live-" + it.item.key }) { ui -> LiveCard(ui) }
         if (quickActions.isNotEmpty()) {
             item(key = "quick-actions") { QuickActionsGrid(actions = quickActions, onGrantPermission = onGrantPermission) }
         }
-        if (showNotificationBanner) {
-            item(key = "banner-notifications") {
-                AccessBanner(
-                    icon = Icons.Filled.NotificationsActive,
-                    tint = Color(0xFFD9600B),
-                    title = "Bildirim erişimini aç",
-                    text = "WhatsApp, Telegram, Claude, ChatGPT, Gemini, Gmail… bildirimleri akışa düşsün.",
-                    onClick = { onGrantPermission(NOTIFICATION_ACCESS) },
-                )
-            }
-        }
-        if (showUsageBanner) {
-            item(key = "banner-usage") {
-                AccessBanner(
-                    icon = Icons.Filled.AutoAwesome,
-                    tint = Color(0xFFDA7756),
-                    title = "Claude / ChatGPT / Gemini oturumları",
-                    text = "Bu uygulamalar sohbet geçmişini dışarı açmıyor. \"Kullanım erişimi\" verirsen ne zaman kullandığın akışa eklenir; yanıt bildirimleri de görünür.",
-                    onClick = { onGrantPermission(USAGE_ACCESS) },
-                )
-            }
-        }
         if (whatsAppContacts.isNotEmpty()) {
-            item(key = "contacts") { WhatsAppContactsSection(contacts = whatsAppContacts) }
+            item(key = "contacts") { ContactsStrip(contacts = whatsAppContacts) }
         }
         if (timeline.isEmpty()) {
             item(key = "empty") {
@@ -272,11 +408,13 @@ fun LauncherScreen(
                     text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = AndoTextSecondary,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = 8.dp, start = 6.dp),
                 )
             }
         } else {
-            items(timeline, key = { it.key }) { entry -> EntryCard(entry) }
+            items(timeline, key = { it.key }) { entry ->
+                EntryCard(entry, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+            }
         }
         item(key = "version") {
             Text(
@@ -286,135 +424,6 @@ fun LauncherScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun AccessBanner(icon: ImageVector, tint: Color, title: String, text: String, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(tint.copy(alpha = 0.10f))
-            .clickable { onClick() }
-            .padding(14.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(tint),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = AndoTextPrimary)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = AndoTextSecondary, modifier = Modifier.padding(top = 2.dp))
-        }
-    }
-}
-
-/** Things you'd *do* (take a photo, add an event…) as a 3-column grid of icon tiles. */
-@Composable
-private fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        actions.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { action ->
-                    QuickActionTile(action, onGrantPermission, Modifier.weight(1f))
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickActionTile(action: QuickAction, onGrantPermission: (String) -> Unit, modifier: Modifier) {
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .clip(shape)
-            .background(AndoCard)
-            .border(1.dp, AndoDivider, shape)
-            .clickable {
-                val missing = action.missingPermission
-                if (missing != null) onGrantPermission(missing) else action.onClick()
-            }
-            .padding(vertical = 14.dp, horizontal = 6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(if (action.missingPermission != null) AndoDivider else action.accent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = action.label,
-                tint = if (action.missingPermission != null) AndoTextTertiary else Color.White,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Text(
-            text = action.label,
-            style = MaterialTheme.typography.labelLarge,
-            color = AndoTextPrimary,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        if (action.missingPermission != null) {
-            Text(text = "İzin gerekli", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, maxLines = 1)
-        }
-    }
-}
-
-/** WhatsApp's "en sık yazışılanlar" — pinned, since it's a frequency stat, not a timed event. */
-@Composable
-private fun WhatsAppContactsSection(contacts: List<ContactAvatar>) {
-    Column {
-        Text(
-            text = "En sık yazışılanlar",
-            style = MaterialTheme.typography.labelMedium,
-            color = AndoTextSecondary,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(contacts, key = { it.name }) { contact ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(64.dp).clip(RoundedCornerShape(12.dp)).clickable { contact.onClick() },
-                ) {
-                    Box(
-                        modifier = Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF25D366).copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (contact.avatar != null) {
-                            Image(
-                                bitmap = contact.avatar,
-                                contentDescription = contact.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(54.dp).clip(CircleShape),
-                            )
-                        } else {
-                            Text(text = contact.name.take(1).uppercase(), color = Color(0xFF128C7E), fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Text(
-                        text = contact.name,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AndoTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
         }
     }
 }

@@ -18,6 +18,32 @@ data class TimelineEntry(
     val timestampMillis: Long,
     val content: EntryContent,
     val onClick: (() -> Unit)? = null,
+    /** Set when the item can be answered right from its card (voice or typed). */
+    val reply: ReplySpec? = null,
+    /** The source notification's own buttons (Mark as read, Archive, ...). */
+    val actions: List<EntryAction> = emptyList(),
+    val onShare: (() -> Unit)? = null,
+)
+
+data class ReplySpec(
+    val placeholder: String,
+    val chips: List<String>,
+    /** Shown under the sent bubble, e.g. "WhatsApp ile gönderildi". */
+    val sentLabel: String,
+    /** Returns false when the message could not be handed off. */
+    val send: (String) -> Boolean,
+)
+
+data class EntryAction(val label: String, val onClick: () -> Unit)
+
+/** One row of the permission centre. [id] is a runtime permission name or one of the sentinels. */
+data class PermissionItem(
+    val id: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val granted: Boolean,
 )
 
 enum class CallKind { INCOMING, OUTGOING, MISSED, REJECTED, BLOCKED, OTHER }
