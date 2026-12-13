@@ -212,6 +212,7 @@ class MainActivity : ComponentActivity() {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         }
+        com.ando.launcher.notifications.HomeSnapshot.attach(window)
         repository = RealContentRepository(applicationContext)
         allAppsRepository = AllAppsRepository(applicationContext)
         universalSearch = UniversalSearch(applicationContext, repository)

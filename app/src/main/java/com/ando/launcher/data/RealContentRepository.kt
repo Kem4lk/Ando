@@ -195,8 +195,13 @@ class RealContentRepository(private val context: Context) {
      */
     private fun askAiInChat(packageName: String, title: String?, text: String, opener: (() -> Unit)? = null): Boolean {
         if (title.isNullOrBlank() || !AndoScreenReaderService.isRunning()) return askAi(packageName, text)
-        if (opener != null) opener() else launchPackage(packageName)
-        return AndoScreenReaderService.sendInConversation(packageName, title, text)
+        // In the background: the app does its work under a picture of the home screen.
+        com.ando.launcher.notifications.HomeSnapshot.capture { snapshot ->
+            AndoScreenReaderService.sendInConversation(packageName, title, text, snapshot) {
+                if (opener != null) opener() else launchPackage(packageName)
+            }
+        }
+        return true
     }
 
     /** Starts an app's shortcut (e.g. one WhatsApp chat); only the default home app may. */

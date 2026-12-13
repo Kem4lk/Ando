@@ -1,7 +1,16 @@
 package com.ando.launcher.notifications
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -111,6 +120,7 @@ class AndoScreenReaderService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        hideCover()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -148,8 +158,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
     /** One look at the screen and at most one action. True when the message has been sent. */
     private fun step(req: SendRequest): Boolean {
-        val root = rootInActiveWindow ?: return false
-        if (root.packageName?.toString() != req.packageName) return false
+        val root = targetRoot(req.packageName) ?: return false
         val now = System.currentTimeMillis()
         if (now - req.lastAction < 900) return false
         val nodes = flatten(root)
@@ -173,8 +182,10 @@ class AndoScreenReaderService : AccessibilityService() {
                 ?.let { clickable(it) }
                 ?: return false
             send.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            // Sent: back to the home screen, as if the app had never been opened.
+            // Sent: back to the home screen under the cover, then the cover goes, as if the app
+            // had never been opened.
             handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 900)
+            handler.postDelayed({ hideCover() }, 1700)
             return true
         }
 
@@ -210,6 +221,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
     private fun fail(req: SendRequest) {
         if (req.text == null) return // the app is open anyway; just not on that conversation
+        hideCover()
         runCatching {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Ando", req.text))
@@ -219,6 +231,77 @@ class AndoScreenReaderService : AccessibilityService() {
             "Sohbet bulunamadı, mesaj gönderilmedi. Metin panoya kopyalandı.",
             android.widget.Toast.LENGTH_LONG,
         ).show()
+    }
+
+    /** The AI app's own window, found even while the cover sits on top of it. */
+    private fun targetRoot(packageName: String): AccessibilityNodeInfo? {
+        rootInActiveWindow?.takeIf { it.packageName?.toString() == packageName }?.let { return it }
+        return runCatching {
+            windows.firstNotNullOfOrNull { w -> w.root?.takeIf { it.packageName?.toString() == packageName } }
+        }.getOrNull()
+    }
+
+    // ---- the cover: the home screen's picture over the AI app while a message is sent ----
+
+    private var cover: View? = null
+
+    private fun showCover(snapshot: Bitmap?) {
+        hideCover()
+        val density = resources.displayMetrics.density
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(resources.getColor(com.ando.launcher.R.color.ando_background, theme))
+            if (snapshot != null) {
+                addView(
+                    ImageView(context).apply {
+                        setImageBitmap(snapshot)
+                        scaleType = ImageView.ScaleType.FIT_XY
+                    },
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                )
+            }
+            addView(
+                TextView(context).apply {
+                    text = "Gönderiliyor…"
+                    textSize = 13f
+                    setTextColor(0xFFFFFFFF.toInt())
+                    setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
+                    background = GradientDrawable().apply {
+                        cornerRadius = 20 * density
+                        setColor(0xE6202024.toInt())
+                    }
+                },
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                ).apply { bottomMargin = (56 * density).toInt() },
+            )
+            // A tap lifts the cover (the message keeps going) so nothing can trap the screen.
+            setOnClickListener { hideCover() }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            PixelFormat.OPAQUE,
+        )
+        if (Build.VERSION.SDK_INT >= 28) {
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        runCatching {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(frame, params)
+            cover = frame
+        }
+    }
+
+    private fun hideCover() {
+        val view = cover ?: return
+        cover = null
+        runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) }
     }
 
     private fun labelOf(node: AccessibilityNodeInfo): String =
@@ -317,9 +400,16 @@ class AndoScreenReaderService : AccessibilityService() {
             return true
         }
 
-        fun sendInConversation(packageName: String, title: String, text: String): Boolean {
+        /**
+         * Sends [text] in the conversation [title] in the background: the home screen's picture
+         * ([snapshot]) covers the screen, [launch] opens the app underneath, the message is typed
+         * and sent, the phone goes back home and the cover is lifted. Main thread only.
+         */
+        fun sendInConversation(packageName: String, title: String, text: String, snapshot: Bitmap?, launch: () -> Unit): Boolean {
             val service = instance ?: return false
-            service.handler.post { service.begin(SendRequest(packageName, title, text)) }
+            service.showCover(snapshot)
+            launch()
+            service.begin(SendRequest(packageName, title, text))
             return true
         }
 
