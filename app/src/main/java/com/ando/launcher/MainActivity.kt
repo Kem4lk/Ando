@@ -74,6 +74,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +111,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -661,6 +663,7 @@ fun LauncherScreen(
             }
         }
     }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().imePadding().then(pullModifier),
@@ -668,7 +671,7 @@ fun LauncherScreen(
             start = 16.dp,
             end = 16.dp,
             top = bars.calculateTopPadding() + 10.dp,
-            bottom = bars.calculateBottomPadding() + 24.dp,
+            bottom = bars.calculateBottomPadding() + 84.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -705,23 +708,6 @@ fun LauncherScreen(
                 }
             }
         }
-        // The same everything-search as pulling down from the top, reachable from the end of the feed.
-        item(key = "bottom-search") {
-            Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(AndoCard)
-                        .clickable { currentOnPullDown() }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(18.dp))
-                    Text("Ara", style = MaterialTheme.typography.bodyMedium, color = AndoTextSecondary)
-                }
-            }
-        }
         item(key = "version") {
             Text(
                 text = versionLabel,
@@ -731,6 +717,24 @@ fun LauncherScreen(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onCheckUpdate() }.padding(vertical = 10.dp),
             )
         }
+    }
+    // The same everything-search as pulling down from the top, always within reach of the thumb.
+    Row(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = bars.calculateBottomPadding() + 14.dp)
+            .shadow(10.dp, RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .background(AndoCard)
+            .border(1.dp, AndoTextTertiary.copy(alpha = 0.3f), RoundedCornerShape(50))
+            .clickable { currentOnPullDown() }
+            .padding(horizontal = 22.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextSecondary, modifier = Modifier.size(20.dp))
+        Text("Ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextPrimary)
+    }
     }
 }
 
