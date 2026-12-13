@@ -211,7 +211,17 @@ class AndoScreenReaderService : AccessibilityService() {
             return false
         }
         if (composer != null) {
+            // The chat list sits behind the menu button: found by its name, or else as the
+            // unnamed button in the top-left corner (the usual place of the "≡" icon).
+            val screen = Rect().also { root.getBoundsInScreen(it) }
             val menu = nodes.firstOrNull { it.isVisibleToUser && MENU_BUTTON.containsMatchIn(labelOf(it)) }?.let { clickable(it) }
+                ?: nodes.filter { n ->
+                    n.isVisibleToUser && n.isClickable && !n.isEditable && !BACK_BUTTON.containsMatchIn(labelOf(n))
+                }.filter { n ->
+                    val r = Rect().also { n.getBoundsInScreen(it) }
+                    r.centerX() < screen.left + screen.width() * 0.2f && r.centerY() < screen.top + screen.height() * 0.12f &&
+                        r.width() < screen.width() / 4
+                }.minByOrNull { n -> Rect().also { n.getBoundsInScreen(it) }.left }
             if (menu != null) {
                 menu.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 req.lastAction = now
@@ -458,7 +468,8 @@ class AndoScreenReaderService : AccessibilityService() {
         private const val SEND_TIMEOUT_MS = 20_000L
         private val RUNNING_TASKS = Regex("(?i)(\\d+)\\s*(tanesi\\s+)?(hâlâ|hala|halen)?\\s*(çalışıyor|çalışan görev|still running|running|task(s)? running)")
         private val SEND_BUTTON = Regex("(?i)(gönder|send|submit)")
-        private val MENU_BUTTON = Regex("(?i)^(menü|menu|open menu|menüyü aç|sohbetler|chats|recents|geçmiş|history|sidebar|kenar çubuğu|open sidebar|navigation drawer|gezinme)")
+        private val MENU_BUTTON = Regex("(?i)(^menü$|^menu$|open menu|menüyü aç|^sohbetler$|^chats$|recents|geçmiş|history|sidebar|kenar çubu|navigation|gezinme|drawer|çekmece)")
+        private val BACK_BUTTON = Regex("(?i)(geri|back|yukarı git|navigate up)")
 
         @Volatile
         private var instance: AndoScreenReaderService? = null
