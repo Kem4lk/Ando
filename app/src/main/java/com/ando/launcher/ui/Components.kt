@@ -258,9 +258,9 @@ fun Pill(
 }
 
 @Composable
-fun RoundButton(icon: ImageVector, background: Color, tint: Color = Color.White, size: Dp = 46.dp, description: String? = null, onClick: (() -> Unit)?) {
+fun RoundButton(icon: ImageVector, background: Color, tint: Color = Color.White, size: Dp = 46.dp, description: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
     Box(
-        modifier = Modifier.size(size).clip(CircleShape).background(background).clickable(enabled = onClick != null) { onClick?.invoke() },
+        modifier = modifier.size(size).clip(CircleShape).background(background).clickable(enabled = onClick != null) { onClick?.invoke() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.5f))

@@ -39,8 +39,13 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.imePadding
@@ -129,30 +134,16 @@ fun WidgetsPage(host: AppWidgetHost, onAdd: (AppWidgetProviderInfo) -> Unit, onC
                 )
             }
         } else {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
-            ) {
-                ids.forEach { id ->
-                    key(id) {
-                        Column {
-                            if (editing) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                ) {
-                                    val label = remember(id) {
-                                        AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.loadLabel(context.packageManager).orEmpty()
-                                    }
-                                    Text(label, style = MaterialTheme.typography.labelLarge, color = AndoTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    RoundButton(Icons.Filled.KeyboardArrowUp, AndoCard, tint = AndoTextPrimary, size = 36.dp, description = "Yukarı") { WidgetStore.move(context, id, -1) }
-                                    RoundButton(Icons.Filled.KeyboardArrowDown, AndoCard, tint = AndoTextPrimary, size = 36.dp, description = "Aşağı") { WidgetStore.move(context, id, 1) }
-                                    RoundButton(Icons.Filled.Close, AndoRed, size = 36.dp, description = "Kaldır") { WidgetStore.remove(context, host, id) }
-                                }
-                            }
-                            HostedWidget(host, id)
-                        }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val pageWidth = maxWidth
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(GAP),
+                    verticalArrangement = Arrangement.spacedBy(GAP),
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+                ) {
+                    ids.forEach { id ->
+                        key(id) { HostedWidget(host, id, editing, pageWidth) }
                     }
                 }
             }
@@ -160,36 +151,122 @@ fun WidgetsPage(host: AppWidgetHost, onAdd: (AppWidgetProviderInfo) -> Unit, onC
     }
 }
 
-/** One placed widget, as wide as the page and as tall as its app asks. */
+private val GAP = 12.dp
+
+/** Width of a widget taking [fraction] of a row, with the gaps between widgets accounted for. */
+private fun widthFor(fraction: Float, page: Dp): Dp = (page + GAP) * fraction - GAP
+
+/**
+ * One placed widget. Its width is a quarter, half, three quarters or all of the row; its height
+ * is free. While editing, the corner handle resizes it (within what its app allows), the arrows
+ * move it, and X removes it.
+ */
 @Composable
-private fun HostedWidget(host: AppWidgetHost, id: Int) {
+private fun HostedWidget(host: AppWidgetHost, id: Int, editing: Boolean, page: Dp) {
     val context = LocalContext.current
     val info = remember(id) { AppWidgetManager.getInstance(context).getAppWidgetInfo(id) } ?: return
     val density = LocalDensity.current
-    val heightDp = with(density) { info.minHeight.toDp() }.coerceAtLeast(110.dp)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(AndoCard),
-    ) {
-        val widthDp = maxWidth
-        AndroidView(
-            factory = { ctx -> host.createView(ctx, id, info).apply { setPadding(0, 0, 0, 0) } },
-            update = { view ->
-                val w = widthDp.value
-                val h = heightDp.value
-                runCatching {
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        view.updateAppWidgetSize(Bundle(), listOf(SizeF(w, h)))
-                    } else {
-                        @Suppress("DEPRECATION")
-                        view.updateAppWidgetSize(null, w.toInt(), h.toInt(), w.toInt(), h.toInt())
+    val saved = WidgetStore.sizes.value[id]
+    val defaultHeight = with(density) { info.minHeight.toDp() }.coerceAtLeast(110.dp)
+    val widthFraction = saved?.first ?: 1f
+    val heightDp = saved?.second?.dp ?: defaultHeight
+
+    val resizesH = info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0
+    val resizesV = info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0
+    val minW = with(density) { (if (resizesH) info.minResizeWidth else info.minWidth).toDp() }.coerceAtLeast(40.dp)
+    val minH = with(density) { (if (resizesV) info.minResizeHeight else info.minHeight).toDp() }.coerceAtLeast(40.dp)
+
+    // Live size while the handle is dragged; snapped and saved when let go.
+    var dragW by remember(id) { mutableStateOf<Dp?>(null) }
+    var dragH by remember(id) { mutableStateOf<Dp?>(null) }
+    val width = dragW ?: widthFor(widthFraction, page)
+    val height = dragH ?: heightDp
+
+    Box(Modifier.size(width, height)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(24.dp))
+                .background(AndoCard),
+        ) {
+            AndroidView(
+                factory = { ctx -> host.createView(ctx, id, info).apply { setPadding(0, 0, 0, 0) } },
+                update = { view ->
+                    val w = width.value
+                    val h = height.value
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 31) {
+                            view.updateAppWidgetSize(Bundle(), listOf(SizeF(w, h)))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            view.updateAppWidgetSize(null, w.toInt(), h.toInt(), w.toInt(), h.toInt())
+                        }
                     }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (editing) {
+            // While editing, the widget itself does not take taps.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(AndoBackground.copy(alpha = 0.25f))
+                    .pointerInput(Unit) { detectTapGestures { } },
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            ) {
+                RoundButton(Icons.Filled.KeyboardArrowLeft, AndoCard, tint = AndoTextPrimary, size = 34.dp, description = "Öne al") { WidgetStore.move(context, id, -1) }
+                RoundButton(Icons.Filled.KeyboardArrowRight, AndoCard, tint = AndoTextPrimary, size = 34.dp, description = "Arkaya al") { WidgetStore.move(context, id, 1) }
+            }
+            RoundButton(
+                Icons.Filled.Close, AndoRed, size = 34.dp, description = "Kaldır",
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            ) { WidgetStore.remove(context, host, id) }
+            if (resizesH || resizesV) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(40.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(AndoTextPrimary)
+                        .pointerInput(id, page, widthFraction, heightDp) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragW = widthFor(widthFraction, page)
+                                    dragH = heightDp
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    if (resizesH) dragW = ((dragW ?: width) + amount.x.toDp()).coerceIn(minW, page)
+                                    if (resizesV) dragH = ((dragH ?: height) + amount.y.toDp()).coerceIn(minH, 900.dp)
+                                },
+                                onDragEnd = {
+                                    val w = dragW ?: width
+                                    // Snap the width to quarters of the row, never below what the widget needs.
+                                    var fraction = (((w + GAP) / (page + GAP)) * 4f).let { kotlin.math.round(it) / 4f }.coerceIn(0.25f, 1f)
+                                    while (fraction < 1f && widthFor(fraction, page) < minW) fraction += 0.25f
+                                    val h = (dragH ?: height).value.let { kotlin.math.round(it / 8f) * 8f }
+                                    WidgetStore.resize(context, id, if (resizesH) fraction else widthFraction, h)
+                                    dragW = null
+                                    dragH = null
+                                },
+                                onDragCancel = {
+                                    dragW = null
+                                    dragH = null
+                                },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(Icons.Filled.OpenInFull, contentDescription = "Boyutlandır", tint = AndoBackground, modifier = Modifier.size(20.dp))
                 }
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = heightDp).height(heightDp),
-        )
+            }
+        }
     }
 }
 
@@ -205,11 +282,12 @@ private fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit) {
             val pm = context.packageManager
             val dpi = context.resources.displayMetrics.densityDpi
             AppWidgetManager.getInstance(context).installedProviders.mapNotNull { info ->
-                runCatching {
-                    val app = pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
-                    val drawable = info.loadPreviewImage(context, dpi) ?: info.loadIcon(context, dpi)
-                    ProviderRow(info, info.loadLabel(pm), app, drawable?.toPreview())
-                }.getOrNull()
+                // A widget whose preview or name fails to load is still listed.
+                val pkg = info.provider.packageName
+                val app = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+                val label = runCatching { info.loadLabel(pm) }.getOrNull()?.takeIf { it.isNotBlank() } ?: app
+                val preview = runCatching { (info.loadPreviewImage(context, dpi) ?: info.loadIcon(context, dpi))?.toPreview() }.getOrNull()
+                ProviderRow(info, label, app, preview)
             }.sortedWith(compareBy({ it.app.lowercase() }, { it.label.lowercase() }))
         }
     }
@@ -252,7 +330,7 @@ private fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit) {
     }
     val tr = java.util.Locale("tr")
     val needle = query.trim().lowercase(tr)
-    val list = if (needle.isEmpty()) all else all.filter { needle in it.label.lowercase(tr) || needle in it.app.lowercase(tr) }
+    val list = if (needle.isEmpty()) all else all.filter { needle in it.label.lowercase(tr) || needle in it.app.lowercase(tr) || needle in it.info.provider.packageName.lowercase() }
     if (list.isEmpty()) {
         Text("Bulunamadı", style = MaterialTheme.typography.bodyMedium, color = AndoTextTertiary, modifier = Modifier.padding(top = 12.dp, start = 6.dp))
         return
