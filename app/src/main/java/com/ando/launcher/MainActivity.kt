@@ -164,6 +164,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var universalSearch: UniversalSearch
     private val refreshTick = mutableStateOf(0)
     private val permissionCenterOpen = mutableStateOf(false)
+    private val drawerOpenState = mutableStateOf(false)
+    private val settingsOpenState = mutableStateOf(false)
 
     /** Permission ids still to walk through in "grant all in order" mode. */
     private var grantQueue: MutableList<String>? = null
@@ -233,9 +235,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                var drawerOpen by remember { mutableStateOf(false) }
+                var drawerOpen by drawerOpenState
                 var drawerFromTop by remember { mutableStateOf(false) }
-                var settingsOpen by remember { mutableStateOf(false) }
+                var settingsOpen by settingsOpenState
                 var permissionsOpen by permissionCenterOpen
 
                 BackHandler(enabled = drawerOpen || settingsOpen || permissionsOpen) {
@@ -354,6 +356,16 @@ class MainActivity : ComponentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.statusBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    /** The home gesture while Ando is already showing: back to the plain home feed. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            drawerOpenState.value = false
+            settingsOpenState.value = false
+            permissionCenterOpen.value = false
         }
     }
 

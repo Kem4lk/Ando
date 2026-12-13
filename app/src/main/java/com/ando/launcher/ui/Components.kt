@@ -298,8 +298,18 @@ private class Dictation(
     private val onEnd: (String?) -> Unit,
 ) {
     private var recognizer: SpeechRecognizer? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Finished phrases so far; the recogniser ends a phrase at every pause. */
+    private var committed = ""
     private var last = ""
     private var cancelled = false
+
+    /** The mic is still held: a pause must not end the dictation, only the finger does. */
+    private var holding = false
+    private var restarts = 0
+
+    private fun joined(tail: String): String = listOf(committed, tail).filter { it.isNotBlank() }.joinToString(" ")
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
@@ -313,45 +323,90 @@ private class Dictation(
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             if (!text.isNullOrBlank() && !cancelled) {
                 last = text
-                onPartial(text)
+                onPartial(joined(text))
             }
         }
 
         override fun onResults(results: Bundle?) {
             if (cancelled) return
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            onEnd(text?.takeIf { it.isNotBlank() } ?: last.takeIf { it.isNotBlank() })
+            committed = joined(text?.takeIf { it.isNotBlank() } ?: last)
+            last = ""
+            if (holding) {
+                restarts = 0
+                listenAgain()
+            } else {
+                finish()
+            }
         }
 
         override fun onError(error: Int) {
             if (cancelled) return
-            onEnd(last.takeIf { it.isNotBlank() })
+            committed = joined(last)
+            last = ""
+            // Silence, "nothing heard" and "busy" are not reasons to stop while the mic is held.
+            val recoverable = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT
+            if (holding && recoverable && restarts++ < 40) {
+                listenAgain()
+            } else {
+                holding = false
+                finish()
+            }
         }
     }
 
-    fun start(): Boolean = runCatching {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) return false
-        last = ""
-        cancelled = false
-        val active = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also {
-            it.setRecognitionListener(listener)
-            recognizer = it
-        }
-        active.startListening(
+    private var ended = false
+
+    private fun finish() {
+        if (ended) return
+        ended = true
+        onEnd(joined(last).takeIf { it.isNotBlank() })
+    }
+
+    private fun listenAgain() {
+        handler.postDelayed({
+            if (holding && !cancelled) runCatching { listen() }
+        }, 150)
+    }
+
+    private fun listen() {
+        recognizer?.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                // A hint only; many recognisers ignore it, hence the restart-on-pause above.
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L)
             },
         )
+    }
+
+    fun start(): Boolean = runCatching {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) return false
+        committed = ""
+        last = ""
+        cancelled = false
+        holding = true
+        restarts = 0
+        ended = false
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { it.setRecognitionListener(listener) }
+        }
+        listen()
         true
     }.getOrDefault(false)
 
     fun stop() {
+        holding = false
         runCatching { recognizer?.stopListening() }
+        // Released in the gap between two phrases: no result is coming, so end with what there is.
+        handler.postDelayed({ if (!holding && !cancelled) finish() }, 1500)
     }
 
     fun cancel() {
+        holding = false
         cancelled = true
         runCatching { recognizer?.cancel() }
     }
