@@ -374,14 +374,15 @@ class RealContentRepository(private val context: Context) {
                     if (!opened && !openShortcut(installedPackage, n.shortcutId)) openApp()
                 },
                 reply = when {
-                    entry.id in AI_APP_IDS -> ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") {
-                        askAiInChat(installedPackage, title, it) { if (n.contentIntent?.let { pi -> runCatching { pi.send() }.isSuccess } != true) openApp() }
-                    }
+                    // The notification's own reply box answers in place, without opening the app.
                     n.replyAction != null -> ReplySpec(
                         placeholder = "Yanıtla…",
                         chips = if (entry.id in CHAT_APP_IDS) listOf("Tamam 👍", "Birazdan dönerim") else emptyList(),
                         sentLabel = "$name ile gönderildi",
                     ) { text -> sendNotificationReply(n.replyAction, text) }
+                    entry.id in AI_APP_IDS -> ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") {
+                        askAiInChat(installedPackage, title, it) { if (n.contentIntent?.let { pi -> runCatching { pi.send() }.isSuccess } != true) openApp() }
+                    }
                     else -> null
                 },
                 actions = n.actions.map { button -> EntryAction(button.label) { runCatching { button.intent.send() } } },
@@ -427,10 +428,19 @@ class RealContentRepository(private val context: Context) {
                         launchPackage(pkg)
                         if (!chat.titleDerived) AndoScreenReaderService.openConversation(pkg, chat.title)
                     },
-                    reply = ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") { askAiInChat(pkg, chat.title, it) },
+                    reply = inPlaceReply(pkg, chat.title, name)
+                        ?: ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") { askAiInChat(pkg, chat.title, it) },
                 )
             }
         }
+    }
+
+    /** A still-showing notification from this conversation with its own reply box, if there is one. */
+    private fun inPlaceReply(packageName: String, title: String, appName: String): ReplySpec? {
+        val action = NotificationStore.byPackage.value[packageName].orEmpty()
+            .firstOrNull { it.replyAction != null && (it.title == title || it.conversationTitle == title) }
+            ?.replyAction ?: return null
+        return ReplySpec("Bu sohbete yaz…", emptyList(), "$appName ile gönderildi") { sendNotificationReply(action, it) }
     }
 
     private fun fewWords(text: String, count: Int): String {
