@@ -149,7 +149,19 @@ fun TopBar(
                 }
             }
         }
-        // The time at the right, settings right beside it.
+        // Settings, then the time at the far right.
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .rotate(rotation)
+                .clip(CircleShape)
+                .background(if (settingsOpen) AndoTextPrimary else AndoCard)
+                .clickable { onToggleSettings() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) AndoBackground else AndoTextPrimary, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(8.dp))
         Box {
             Text(
                 java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
@@ -174,18 +186,6 @@ fun TopBar(
                     }
                     .padding(horizontal = 16.dp, vertical = 11.dp),
             )
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .rotate(rotation)
-                .clip(CircleShape)
-                .background(if (settingsOpen) AndoTextPrimary else AndoCard)
-                .clickable { onToggleSettings() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) AndoBackground else AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
     }
 }
