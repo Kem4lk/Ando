@@ -114,10 +114,11 @@ fun TopBar(
         Box(Modifier.weight(1f)) {
             Text(
                 java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = AndoTextPrimary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(50))
+                    .background(AndoCard)
                     .clickable {
                         val opened = runCatching {
                             context.startActivity(
@@ -132,7 +133,7 @@ fun TopBar(
                                 ?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                         }
                     }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
             )
         }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
