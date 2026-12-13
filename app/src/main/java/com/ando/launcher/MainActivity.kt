@@ -406,7 +406,10 @@ class MainActivity : ComponentActivity() {
                         live = live.filterNot { it.item.key in hiddenLive },
                         nowPlaying = shownNowPlaying,
                         onHideLive = { key -> DismissStore.hideLive(applicationContext, key) },
-                        minimized = live.filter { it.item.key in hiddenLive }.map { MinimizedLive(it.item.key, it.icon, it.accent, it.appName) } +
+                        minimized = live.filter { it.item.key in hiddenLive }.map {
+                            val (steps, step, fraction) = com.ando.launcher.ui.liveProgress(it.item.progress, it.item.progressMax, it.item.title, it.item.text)
+                            MinimizedLive(it.item.key, it.icon, it.accent, it.appName, steps, step, fraction)
+                        } +
                             listOfNotNull(
                                 nowPlayingUi?.let { np ->
                                     val key = "np|" + np.playing.packageName + "|" + np.playing.title

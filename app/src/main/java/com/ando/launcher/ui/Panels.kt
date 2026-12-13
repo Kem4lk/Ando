@@ -94,7 +94,31 @@ enum class SettingsShortcut(val label: String, val icon: ImageVector) {
 }
 
 /** A live card that was swiped away, kept as a round icon in the top bar. */
-data class MinimizedLive(val key: String, val icon: ImageBitmap?, val accent: Color, val label: String)
+data class MinimizedLive(
+    val key: String,
+    val icon: ImageBitmap?,
+    val accent: Color,
+    val label: String,
+    /** Steps of what is going on (an order's stages, "2/5"): [step] of [steps]; 0 when none are known. */
+    val steps: Int = 0,
+    val step: Int = 0,
+    /** Progress with no steps (a download), 0..1; null when there is none. */
+    val fraction: Float? = null,
+)
+
+/** Steps or progress out of a live notification: its progress bar, or a "2/5" in its text. */
+fun liveProgress(progress: Int, progressMax: Int, vararg texts: String): Triple<Int, Int, Float?> {
+    if (progressMax in 2..12) return Triple(progressMax, progress.coerceIn(0, progressMax), null)
+    if (progressMax > 12) return Triple(0, 0, (progress.toFloat() / progressMax).coerceIn(0f, 1f))
+    val match = texts.firstNotNullOfOrNull { Regex("""(\d{1,2})\s*/\s*(\d{1,2})""").find(it) }
+    if (match != null) {
+        val (a, b) = match.destructured
+        val step = a.toInt()
+        val total = b.toInt()
+        if (total in 2..12 && step in 0..total) return Triple(total, step, null)
+    }
+    return Triple(0, 0, null)
+}
 
 @Composable
 fun TopBar(
@@ -129,20 +153,53 @@ fun TopBar(
             Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
+        // Same size as the widgets button; a ring only when there is progress to show: one
+        // segment per step (the steps so far lit), or a plain arc for a percentage.
         minimized.take(4).forEach { item ->
+            val ringed = item.steps > 0 || item.fraction != null
             Box(
                 modifier = Modifier
                     .padding(end = 8.dp)
-                    .size(40.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
                     .background(AndoCard)
-                    .border(2.dp, item.accent, CircleShape)
                     .clickable { onRestore(item.key) },
                 contentAlignment = Alignment.Center,
             ) {
+                if (ringed) {
+                    val track = AndoTextTertiary.copy(alpha = 0.3f)
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val stroke = 3.dp.toPx()
+                        val inset = stroke / 2
+                        val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                        val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        if (item.steps > 0) {
+                            val gap = 14f
+                            val sweep = 360f / item.steps
+                            for (i in 0 until item.steps) {
+                                drawArc(
+                                    color = if (i < item.step) item.accent else track,
+                                    startAngle = -90f + i * sweep + gap / 2,
+                                    sweepAngle = sweep - gap,
+                                    useCenter = false,
+                                    topLeft = topLeft, size = arcSize, style = style,
+                                )
+                            }
+                        } else {
+                            drawArc(track, -90f, 360f, false, topLeft, arcSize, style = style)
+                            drawArc(item.accent, -90f, 360f * (item.fraction ?: 0f), false, topLeft, arcSize, style = style)
+                        }
+                    }
+                }
                 val icon = item.icon
                 if (icon != null) {
-                    Image(icon, contentDescription = item.label, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
+                    Image(
+                        icon,
+                        contentDescription = item.label,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(if (ringed) 34.dp else 46.dp).clip(CircleShape),
+                    )
                 } else {
                     Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = item.accent)
                 }
