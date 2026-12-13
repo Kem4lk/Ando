@@ -364,10 +364,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Ando's own screens never show the Android status bar; the camera cutout keeps its gap. */
+    /** Ando's own screens never show the status bar or the home bar; the camera cutout keeps its gap. */
     private fun hideStatusBar() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.statusBars())
+            // Status bar and the gesture/home bar both stay hidden; a swipe from an edge only
+            // peeks them for a moment instead of acting, so the home screen does not move.
+            hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
