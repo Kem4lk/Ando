@@ -302,7 +302,21 @@ fun SentBubbles(entryKey: String, accent: Color, label: String, earlier: List<St
     }
 }
 
-/** Thin wrapper around the phone's own speech recogniser. Main thread only. */
+/**
+ * Thin wrapper around the phone's own speech recogniser. Main thread only.
+ *
+ * Prefers the on-device recogniser (no round trip, words appear as they are said) and falls back
+ * to the regular one when the phone has no on-device model for the language. Listens for Turkish
+ * and English together where the recogniser can switch between them mid-sentence.
+ */
+/** Errors meaning the on-device recogniser cannot serve this language here. */
+private val ON_DEVICE_UNSUPPORTED = setOf(
+    SpeechRecognizer.ERROR_SERVER_DISCONNECTED, // 11
+    12, // ERROR_LANGUAGE_NOT_SUPPORTED
+    13, // ERROR_LANGUAGE_UNAVAILABLE
+    14, // ERROR_CANNOT_CHECK_SUPPORT
+)
+
 private class Dictation(
     private val context: Context,
     private val onPartial: (String) -> Unit,
@@ -319,6 +333,10 @@ private class Dictation(
     /** The mic is still held: a pause must not end the dictation, only the finger does. */
     private var holding = false
     private var restarts = 0
+
+    /** On-device first; set to false for good once it turns out not to work here. */
+    private var onDevice = android.os.Build.VERSION.SDK_INT >= 31 &&
+        runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
 
     private fun joined(tail: String): String = listOf(committed, tail).filter { it.isNotBlank() }.joinToString(" ")
 
@@ -353,6 +371,16 @@ private class Dictation(
 
         override fun onError(error: Int) {
             if (cancelled) return
+            // No on-device model for this language (or it is still downloading): use the regular one.
+            if (onDevice && error in ON_DEVICE_UNSUPPORTED) {
+                onDevice = false
+                runCatching { recognizer?.destroy() }
+                recognizer = null
+                if (holding) {
+                    runCatching { create(); listen() }.onFailure { holding = false; finish() }
+                    return
+                }
+            }
             committed = joined(last)
             last = ""
             // Silence, "nothing heard" and "busy" are not reasons to stop while the mic is held.
@@ -381,12 +409,33 @@ private class Dictation(
         }, 30)
     }
 
+    private fun create() {
+        recognizer = (
+            if (onDevice && android.os.Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            else SpeechRecognizer.createSpeechRecognizer(context)
+            ).also { it.setRecognitionListener(listener) }
+    }
+
     private fun listen() {
+        val primary = Locale.getDefault().toLanguageTag()
+        // Turkish and English both, whichever the phone is set to.
+        val other = if (primary.startsWith("tr", ignoreCase = true)) "en-US" else "tr-TR"
+        val both = arrayListOf(primary, other)
         recognizer?.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, primary)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                // Google's recogniser: a second language it may hear, and long-form dictation.
+                putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", arrayOf(other))
+                putExtra("android.speech.extra.DICTATION_MODE", true)
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_QUICK_RESPONSE)
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, both)
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, both)
+                }
                 // A hint only; many recognisers ignore it, hence the restart-on-pause above.
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L)
@@ -402,9 +451,7 @@ private class Dictation(
         holding = true
         restarts = 0
         ended = false
-        if (recognizer == null) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { it.setRecognitionListener(listener) }
-        }
+        if (recognizer == null) create()
         listen()
         true
     }.getOrDefault(false)
@@ -412,8 +459,9 @@ private class Dictation(
     fun stop() {
         holding = false
         runCatching { recognizer?.stopListening() }
-        // Released in the gap between two phrases: no result is coming, so end with what there is.
-        handler.postDelayed({ if (!holding && !cancelled) finish() }, 1500)
+        // The final words usually land within a moment; past that, send what was already heard
+        // rather than keep the finger's release waiting.
+        handler.postDelayed({ if (!holding && !cancelled) finish() }, if (joined(last).isNotBlank()) 450L else 1200L)
     }
 
     fun cancel() {
