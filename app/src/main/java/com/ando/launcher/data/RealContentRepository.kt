@@ -925,7 +925,7 @@ class RealContentRepository(private val context: Context) {
             "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             "calendar_add" -> Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
             "phone_dial" -> Intent(Intent.ACTION_DIAL)
-            "sms_new" -> Intent(Intent.ACTION_VIEW, Uri.parse("smsto:"))
+            "sms_new" -> if (pkg == Telephony.Sms.getDefaultSmsPackage(context)) Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")) else null
             else -> null
         }
         if (specific != null && runCatching {
@@ -951,7 +951,8 @@ class RealContentRepository(private val context: Context) {
                 ?: installed("com.google.android.calendar", "com.samsung.android.calendar")
             "phone_dial" -> resolve(Intent(Intent.ACTION_DIAL))
                 ?: runCatching { (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage }.getOrNull()
-            "sms_new" -> Telephony.Sms.getDefaultSmsPackage(context)
+            // Messaging means WhatsApp where it is installed; plain SMS otherwise.
+            "sms_new" -> installed("com.whatsapp", "com.whatsapp.w4b") ?: Telephony.Sms.getDefaultSmsPackage(context)
             "mail" -> resolve(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")))
                 ?: installed("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
             "youtube" -> installed("com.google.android.youtube")
