@@ -203,7 +203,7 @@ private fun ActionIconStylePicker() {
         color = AndoTextSecondary,
         modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         ActionIconStyle.values().forEach { style ->
             val isSelected = style == selected
             Column(
@@ -215,7 +215,7 @@ private fun ActionIconStylePicker() {
                     .clickable { ActionIconStyleStore.set(context, style) }
                     .padding(vertical = 8.dp),
             ) {
-                ActionIcon("camera", Icons.Filled.CameraAlt, Color(0xFF7B5CFA), style, enabled = true, contentDescription = null, size = 36.dp)
+                ActionIcon("camera", Color(0xFF7B5CFA), style, enabled = true, contentDescription = null, box = 40.dp, glyph = 34.dp)
                 Text(
                     style.label,
                     style = MaterialTheme.typography.labelSmall,
@@ -249,7 +249,6 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                         // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
                         ActionIcon(
                             id = action.id,
-                            icon = action.icon,
                             accent = action.accent,
                             style = ActionIconStyleStore.current.value,
                             enabled = missing == null,
