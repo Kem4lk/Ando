@@ -221,10 +221,14 @@ class MainActivity : ComponentActivity() {
                 val liveSnapshot by LiveStore.items.collectAsState()
                 val nowPlaying by NowPlayingStore.current.collectAsState()
                 // Live cards swiped away stay hidden while that notification (or that track) lasts.
-                val hiddenLive = remember { mutableStateListOf<String>() }
+                val dismissState by DismissStore.state.collectAsState()
+                val hiddenLive = dismissState.live
+                var liveReports by remember { mutableStateOf(0) }
                 LaunchedEffect(liveSnapshot) {
-                    val present = liveSnapshot.map { it.key }.toSet()
-                    hiddenLive.removeAll { !it.startsWith("np|") && it !in present }
+                    // Skip the empty list shown before the listener has reported anything.
+                    if (liveSnapshot.isNotEmpty() || liveReports++ > 0) {
+                        DismissStore.pruneLive(applicationContext, liveSnapshot.map { it.key }.toSet())
+                    }
                 }
 
                 val aiChatSnapshot by AiChatStore.byPackage.collectAsState()
@@ -280,7 +284,7 @@ class MainActivity : ComponentActivity() {
                         loading = timelineAll == null,
                         live = live.filterNot { it.item.key in hiddenLive },
                         nowPlaying = nowPlayingUi?.takeIf { "np|" + it.playing.packageName + "|" + it.playing.title !in hiddenLive },
-                        onHideLive = { key -> hiddenLive.add(key) },
+                        onHideLive = { key -> DismissStore.hideLive(applicationContext, key) },
                         minimized = live.filter { it.item.key in hiddenLive }.map { MinimizedLive(it.item.key, it.icon, it.accent, it.appName) } +
                             listOfNotNull(
                                 nowPlayingUi?.let { np ->
@@ -288,7 +292,7 @@ class MainActivity : ComponentActivity() {
                                     if (key in hiddenLive) MinimizedLive(key, np.playing.art ?: np.icon, np.accent, np.playing.title) else null
                                 },
                             ),
-                        onRestoreLive = { key -> hiddenLive.remove(key) },
+                        onRestoreLive = { key -> DismissStore.restoreLive(applicationContext, key) },
                         quickActions = quickActions,
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
@@ -301,7 +305,7 @@ class MainActivity : ComponentActivity() {
                         onOpenPermissions = { permissionsOpen = true },
                         onDismiss = { entry -> DismissStore.dismiss(applicationContext, entry) },
                         onClearAll = {
-                            DismissStore.clearAll(applicationContext, timelineAll.orEmpty().maxOfOrNull { it.timestampMillis } ?: System.currentTimeMillis())
+                            DismissStore.clearAll(applicationContext, timeline)
                         },
                         onPullDown = {
                             drawerFromTop = true

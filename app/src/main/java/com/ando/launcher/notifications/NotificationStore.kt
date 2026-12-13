@@ -68,12 +68,17 @@ object NotificationStore {
 
     fun record(context: Context, packageName: String, notification: CapturedNotification) {
         if (notification.title.isBlank() && notification.text.isBlank()) return
-        // Apps re-post the same notification when it updates; keep one copy, the newest.
-        val others = _byPackage.value[packageName].orEmpty().filterNot {
+        // Apps re-post the same notification when it updates; keep one copy with the newest
+        // tap targets but the time it first appeared, so it does not jump up (or come back
+        // after being swiped away) when nothing new was said.
+        val existing = _byPackage.value[packageName].orEmpty()
+        val same: (CapturedNotification) -> Boolean = {
             it.title == notification.title && it.text == notification.text &&
                 it.conversationTitle == notification.conversationTitle
         }
-        val updated = (others + notification)
+        val firstSeen = existing.filter(same).minOfOrNull { it.whenMillis }
+        val kept = if (firstSeen != null && firstSeen < notification.whenMillis) notification.copy(whenMillis = firstSeen) else notification
+        val updated = (existing.filterNot(same) + kept)
             .sortedByDescending { it.whenMillis }
             .take(MAX_PER_PACKAGE)
         _byPackage.update { it + (packageName to updated) }
