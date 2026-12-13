@@ -128,6 +128,28 @@ fun TopBar(
         ) {
             Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
+        Spacer(Modifier.weight(1f))
+        // Live cards swiped away wait here as small round icons; a tap brings the card back.
+        minimized.take(4).forEach { item ->
+            Box(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AndoCard)
+                    .border(2.dp, item.accent, CircleShape)
+                    .clickable { onRestore(item.key) },
+                contentAlignment = Alignment.Center,
+            ) {
+                val icon = item.icon
+                if (icon != null) {
+                    Image(icon, contentDescription = item.label, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
+                } else {
+                    Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = item.accent)
+                }
+            }
+        }
+        // The time at the right, settings right beside it.
         Box {
             Text(
                 java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
@@ -153,7 +175,6 @@ fun TopBar(
                     .padding(horizontal = 16.dp, vertical = 11.dp),
             )
         }
-        // Settings, right beside the time.
         Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
@@ -165,27 +186,6 @@ fun TopBar(
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) AndoBackground else AndoTextPrimary, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        // Live cards swiped away wait here as small round icons; a tap brings the card back.
-        minimized.take(4).forEach { item ->
-            Box(
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(AndoCard)
-                    .border(2.dp, item.accent, CircleShape)
-                    .clickable { onRestore(item.key) },
-                contentAlignment = Alignment.Center,
-            ) {
-                val icon = item.icon
-                if (icon != null) {
-                    Image(icon, contentDescription = item.label, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
-                } else {
-                    Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = item.accent)
-                }
-            }
         }
     }
 }
