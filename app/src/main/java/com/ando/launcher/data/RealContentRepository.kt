@@ -1,5 +1,9 @@
 package com.ando.launcher.data
 
+import android.content.ComponentName
+import android.provider.Settings
+import com.ando.launcher.notifications.AiChatStore
+import com.ando.launcher.notifications.AndoScreenReaderService
 import android.Manifest
 import android.app.AppOpsManager
 import android.app.Notification
@@ -76,6 +80,9 @@ const val USAGE_ACCESS = "usage_access"
 /** Sentinel for "install unknown apps", which the self-updater needs. */
 const val INSTALL_ACCESS = "install_access"
 
+/** Accessibility service that reads the open AI conversation. */
+const val SCREEN_READER_ACCESS = "screen_reader_access"
+
 const val PERM_PHOTOS = "perm_photos"
 const val PERM_SMS = "perm_sms"
 
@@ -122,7 +129,7 @@ class RealContentRepository(private val context: Context) {
     fun runtimePermissionsFor(id: String): List<String> = when (id) {
         PERM_PHOTOS -> listOf(mediaPermission)
         PERM_SMS -> listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
-        NOTIFICATION_ACCESS, USAGE_ACCESS, MANAGE_STORAGE_ACCESS, INSTALL_ACCESS -> emptyList()
+        NOTIFICATION_ACCESS, USAGE_ACCESS, MANAGE_STORAGE_ACCESS, INSTALL_ACCESS, SCREEN_READER_ACCESS -> emptyList()
         else -> listOf(id)
     }
 
@@ -130,6 +137,7 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(NOTIFICATION_ACCESS, "Bildirimler", "Mesajlar, canlı bildirimler, müzik", Icons.Filled.NotificationsActive, Color(0xFFF2542D), isNotificationAccessEnabled()),
         PermissionItem(Manifest.permission.RECORD_AUDIO, "Mikrofon", "Sesle yanıt yazmak için", Icons.Filled.Mic, Color(0xFFE0382B), hasPermission(Manifest.permission.RECORD_AUDIO)),
         PermissionItem(USAGE_ACCESS, "Kullanım erişimi", "Claude, ChatGPT, Gemini oturumları", Icons.Filled.AutoAwesome, Color(0xFFDA7756), hasUsageAccess()),
+        PermissionItem(SCREEN_READER_ACCESS, "Sohbet içeriği", "Claude, ChatGPT, Gemini: başlık, durum, özet", Icons.Filled.AutoAwesome, Color(0xFF7B5CFA), hasScreenReader()),
         PermissionItem(PERM_PHOTOS, "Fotoğraflar", "Son çekilenler ve ekran görüntüleri", Icons.Filled.PhotoLibrary, Color(0xFFF5A623), hasPermission(mediaPermission)),
         PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
         PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Filled.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
@@ -224,7 +232,15 @@ class RealContentRepository(private val context: Context) {
             val notifications = NotificationStore.byPackage.value
             AppCatalog.notificationApps.forEach { entries += buildNotificationEntries(it, notifications) }
         }
-        if (hasUsageAccess()) entries += buildAiUsageEntries()
+        val aiChats = buildAiChatEntries()
+        entries += aiChats
+        if (hasUsageAccess()) {
+            // A usage session says only "the app was open"; drop it when the conversation itself is known.
+            entries += buildAiUsageEntries().filterNot { session ->
+                val usage = session.content as EntryContent.AiUsage
+                aiChats.any { it.appName == session.appName && it.timestampMillis in (usage.startMillis - 60_000)..(usage.endMillis + 60_000) }
+            }
+        }
         entries += buildPhotosEntries()
         entries += buildFilesEntries()
         entries += buildCallLogEntries()
@@ -286,6 +302,50 @@ class RealContentRepository(private val context: Context) {
                 actions = n.actions.map { button -> EntryAction(button.label) { runCatching { button.intent.send() } } },
             )
         }
+    }
+
+    // ---- AI apps: conversations read off the screen while the app was open ----
+
+    fun hasScreenReader(): Boolean = runCatching {
+        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        enabled.split(':').any { ComponentName.unflattenFromString(it)?.let { c -> c.packageName == context.packageName && c.className == AndoScreenReaderService::class.java.name } == true }
+    }.getOrDefault(false)
+
+    private fun buildAiChatEntries(): List<TimelineEntry> {
+        val now = System.currentTimeMillis()
+        return AiChatStore.byPackage.value.flatMap { (pkg, chats) ->
+            val entry = AppCatalog.notificationApps.firstOrNull { pkg in it.packageCandidates } ?: return@flatMap emptyList<TimelineEntry>()
+            if (!isInstalled(pkg)) return@flatMap emptyList<TimelineEntry>()
+            val (name, iconBitmap) = realAppIdentity(pkg, entry.fallbackName)
+            chats.take(8).map { chat ->
+                val fresh = now - chat.updatedMillis < 90_000
+                val status = when {
+                    chat.generating && fresh -> "Yanıt yazılıyor"
+                    chat.generating -> "Yanıt yazılırken çıkıldı"
+                    chat.lastAnswer.isBlank() -> "Yanıt bekleniyor"
+                    else -> "Yanıt hazır"
+                }
+                TimelineEntry(
+                    key = "aichat-$pkg-${chat.title}",
+                    appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
+                    meta = relativeTime(chat.updatedMillis), timestampMillis = chat.updatedMillis,
+                    content = EntryContent.AiConversation(
+                        title = chat.title,
+                        status = status,
+                        live = chat.generating && fresh,
+                        summary = fewWords(chat.lastPrompt.ifBlank { chat.lastAnswer }, 14),
+                        draft = fewWords(chat.draft, 10),
+                    ),
+                    onClick = { launchPackage(pkg) },
+                    reply = ReplySpec("$name uygulamasına sor…", emptyList(), "$name açılıyor") { askAi(pkg, it) },
+                )
+            }
+        }
+    }
+
+    private fun fewWords(text: String, count: Int): String {
+        val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
+        return words.take(count).joinToString(" ") + if (words.size > count) "…" else ""
     }
 
     // ---- AI apps: real usage sessions (Claude / ChatGPT / Gemini expose no chat-history API) ----

@@ -99,7 +99,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
     val dark = content is EntryContent.Track
     val background: Brush = when {
         content is EntryContent.Track -> Brush.linearGradient(listOf(entry.accent.deep(0.5f), entry.accent.deep(0.85f)))
-        content is EntryContent.AiChat || content is EntryContent.AiUsage ->
+        content is EntryContent.AiChat || content is EntryContent.AiUsage || content is EntryContent.AiConversation ->
             Brush.verticalGradient(0f to entry.accent.wash(0.13f), 0.62f to AndoCard, 1f to AndoCard)
         content is EntryContent.Call && content.kind == CallKind.MISSED ->
             Brush.verticalGradient(0f to AndoRed.wash(0.11f), 0.6f to AndoCard, 1f to AndoCard)
@@ -113,6 +113,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             is EntryContent.Sms -> SmsBody(content)
             is EntryContent.AiChat -> AiChatBody(content, entry)
             is EntryContent.AiUsage -> AiUsageBody(content, entry)
+            is EntryContent.AiConversation -> AiConversationBody(content, entry)
             is EntryContent.Email -> EmailBody(content, entry)
             is EntryContent.Photo -> ScreenshotBody(content, entry)
             is EntryContent.Call -> CallBody(content, entry)
@@ -251,6 +252,21 @@ private fun AiChatBody(c: EntryContent.AiChat, entry: TimelineEntry) {
         CardTitle(c.title, maxLines = 2, modifier = Modifier.padding(start = 10.dp))
     }
     CardText(c.text, maxLines = 5, color = AndoTextPrimary, modifier = Modifier.padding(top = 10.dp))
+}
+
+@Composable
+private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEntry) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GradientTile(Icons.Filled.AutoAwesome, entry.accent, size = 34.dp)
+        CardTitle(c.title, maxLines = 2, modifier = Modifier.padding(start = 10.dp))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+        val tint = if (c.live) entry.accent else AndoGreen
+        Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+        Text(c.status, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = tint, modifier = Modifier.padding(start = 6.dp))
+    }
+    CardText(c.summary, maxLines = 2, color = AndoTextPrimary, modifier = Modifier.padding(top = 6.dp))
+    if (c.draft.isNotBlank()) CardText("Taslak: ${c.draft}", maxLines = 1, modifier = Modifier.padding(top = 4.dp))
 }
 
 private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())

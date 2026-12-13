@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Ando</string>
+    <string name="screen_reader_label">Ando sohbet içeriği</string>
+    <string name="screen_reader_description">Claude, ChatGPT ve Gemini açıkken ekrandaki sohbetin başlığını, son mesajını ve durumunu okur; ana ekrandaki kartta göstermek için. Başka hiçbir uygulamayı okumaz, hiçbir şeye dokunmaz, veri telefondan çıkmaz.</string>
 </resources>

@@ -109,6 +109,8 @@ import com.ando.launcher.data.INSTALL_ACCESS
 import com.ando.launcher.data.MANAGE_STORAGE_ACCESS
 import com.ando.launcher.data.NOTIFICATION_ACCESS
 import com.ando.launcher.data.PERM_PHOTOS
+import com.ando.launcher.data.SCREEN_READER_ACCESS
+import com.ando.launcher.notifications.AiChatStore
 import com.ando.launcher.data.PERM_SMS
 import com.ando.launcher.data.RealContentRepository
 import com.ando.launcher.data.USAGE_ACCESS
@@ -179,6 +181,7 @@ class MainActivity : ComponentActivity() {
         universalSearch = UniversalSearch(applicationContext, repository)
         NotificationStore.loadFromDisk(applicationContext)
         MediaHistoryStore.loadFromDisk(applicationContext)
+        AiChatStore.load(applicationContext)
 
         setContent {
             AndoTheme {
@@ -188,7 +191,8 @@ class MainActivity : ComponentActivity() {
                 val liveSnapshot by LiveStore.items.collectAsState()
                 val nowPlaying by NowPlayingStore.current.collectAsState()
 
-                val timeline = remember(tick, notificationSnapshot, mediaSnapshot) { repository.buildTimeline() }
+                val aiChatSnapshot by AiChatStore.byPackage.collectAsState()
+                val timeline = remember(tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot) { repository.buildTimeline() }
                 val quickActions = remember(tick) { repository.buildQuickActions() }
                 val whatsAppContacts = remember(tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions = remember(tick, notificationSnapshot) { repository.buildPermissionItems() }
@@ -316,7 +320,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         PermissionCenter(
                             items = permissions,
-                            notificationAccessMissing = permissions.any { it.id == NOTIFICATION_ACCESS && !it.granted },
+                            notificationAccessMissing = permissions.any { (it.id == NOTIFICATION_ACCESS || it.id == SCREEN_READER_ACCESS) && !it.granted },
                             onGrant = { id -> requestPermission(id) },
                             onGrantAll = { startGrantQueue() },
                             onOpenAppInfo = { openAppInfo() },
@@ -363,6 +367,7 @@ class MainActivity : ComponentActivity() {
                 },
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
             )
+            SCREEN_READER_ACCESS -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             INSTALL_ACCESS -> listOf(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
             USAGE_ACCESS -> listOf(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkg), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             MANAGE_STORAGE_ACCESS -> if (Build.VERSION.SDK_INT >= 30) {

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.content.ContextCompat
+import com.ando.launcher.notifications.AiChatStore
 import com.ando.launcher.notifications.MediaHistoryStore
 import com.ando.launcher.notifications.NotificationArchive
 import java.io.File
@@ -138,6 +139,7 @@ class UniversalSearch(private val context: Context, private val repository: Real
         runCatching { addShortcuts(docs) }
         runCatching { addSms(docs, namesByNumber) }
         runCatching { addNotifications(docs) }
+        runCatching { addAiChats(docs) }
         runCatching { addCalls(docs) }
         runCatching { addCalendar(docs) }
         runCatching { addTracks(docs) }
@@ -358,6 +360,24 @@ class UniversalSearch(private val context: Context, private val repository: Real
                     if (!opened) repository.launchApp(item.packageName)
                 },
             )
+        }
+    }
+
+    private fun addAiChats(docs: MutableList<SearchDoc>) {
+        AiChatStore.byPackage.value.forEach { (packageName, chats) ->
+            val (appName, appIcon) = repository.appIdentity(packageName)
+            chats.forEach { chat ->
+                docs += SearchDoc(
+                    kind = SearchKind.MESSAGE,
+                    title = "${chat.title} · $appName",
+                    body = listOf(chat.lastPrompt, chat.lastAnswer).filter { it.isNotBlank() }.joinToString(" — "),
+                    timestamp = chat.updatedMillis,
+                    icon = Icons.Filled.Sms,
+                    accent = repository.accentFor(packageName) ?: Color(0xFF7B5CFA),
+                    bitmap = appIcon,
+                    onClick = { repository.launchApp(packageName) },
+                )
+            }
         }
     }
 

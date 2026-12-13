@@ -60,6 +60,16 @@ sealed interface EntryContent {
     /** A ChatGPT / Claude / Gemini notification (usually a finished reply). */
     data class AiChat(val title: String, val text: String) : EntryContent
 
+    /** A conversation seen on screen in an AI app: its title, where it stands and what it is about. */
+    data class AiConversation(
+        val title: String,
+        val status: String,
+        /** A reply is being written right now. */
+        val live: Boolean,
+        val summary: String,
+        val draft: String,
+    ) : EntryContent
+
     /** A real usage session of an AI app, from UsageStatsManager. */
     data class AiUsage(val startMillis: Long, val endMillis: Long) : EntryContent
 
