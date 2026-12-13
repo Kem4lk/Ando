@@ -939,11 +939,21 @@ class RealContentRepository(private val context: Context) {
 
     /** Which app a quick action opens: the phone's default for it where there is one. */
     private fun appBehind(id: String): String? {
-        // The default app for this; with no default chosen, the first app that can do it.
-        fun resolve(intent: Intent): String? = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        // How long each app was used this month: with no default set, the one you use wins.
+        val usage by lazy {
+            runCatching {
+                val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                val now = System.currentTimeMillis()
+                usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(30), now)
+            }.getOrNull().orEmpty()
+        }
+        fun mostUsed(candidates: List<String>): String? =
+            candidates.distinct().maxWithOrNull(compareBy<String> { usage[it]?.totalTimeInForeground ?: 0L }.thenBy { -candidates.indexOf(it) })
+        // The default app for this; with no default chosen, the most used app that can do it.
+        fun resolve(intent: Intent, vararg known: String): String? = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
             ?.activityInfo?.packageName?.takeUnless { it == "android" || "resolver" in it }
-            ?: packageManager.queryIntentActivities(intent, 0).firstOrNull()?.activityInfo?.packageName
-        fun installed(vararg packages: String): String? = packages.firstOrNull { isInstalled(it) }
+            ?: mostUsed(packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName } + known.filter { isInstalled(it) })
+        fun installed(vararg packages: String): String? = mostUsed(packages.filter { isInstalled(it) })
         return when (id) {
             "camera" -> resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
             "web" -> resolve(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
@@ -956,8 +966,12 @@ class RealContentRepository(private val context: Context) {
             "mail" -> resolve(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")))
                 ?: installed("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
             "youtube" -> installed("com.google.android.youtube")
-            "music" -> resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC))
-                ?: installed("com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music")
+            // Every music app counts, also those that do not call themselves one (Spotify).
+            "music" -> resolve(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
+                "com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music", "com.turkcell.gncplay",
+                "deezer.android.app", "com.soundcloud.android", "com.aspiro.tidal", "com.amazon.mp3", "com.sec.android.app.music",
+            )
             "bank" -> bankApp()
             "files_browse" -> installed("com.google.android.apps.nbu.files", "com.sec.android.app.myfiles", "com.google.android.documentsui")
             else -> null
