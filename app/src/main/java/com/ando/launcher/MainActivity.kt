@@ -757,6 +757,7 @@ fun LauncherScreen(
     // reports overscroll.
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }
     val currentOnPullDown by rememberUpdatedState(onPullDown)
+    val currentOnOpenWidgets by rememberUpdatedState(onOpenWidgets)
     val listState = rememberLazyListState()
     val pullModifier = Modifier.pointerInput(threshold) {
         awaitEachGesture {
@@ -772,6 +773,12 @@ fun LauncherScreen(
                 if (startedAtTop && !fired && dy > threshold && dy > 2 * kotlin.math.abs(dx)) {
                     fired = true
                     currentOnPullDown()
+                }
+                // A swipe to the right anywhere on the feed brings in the widget page from the left
+                // (to the left, cards swipe away).
+                if (!fired && dx > threshold * 1.4f && dx > 2 * kotlin.math.abs(dy)) {
+                    fired = true
+                    currentOnOpenWidgets()
                 }
             }
         }

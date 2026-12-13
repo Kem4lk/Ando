@@ -65,6 +65,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -93,16 +96,36 @@ fun WidgetsPage(host: AppWidgetHost, onAdd: (AppWidgetProviderInfo) -> Unit, onC
             .fillMaxSize()
             .background(AndoBackground)
             .pointerInput(Unit) { detectTapGestures { } }
+            // A sideways swipe, either way, closes the page (not while widgets are being arranged).
+            .pointerInput(editing, picking) {
+                if (editing || picking) return@pointerInput
+                val threshold = 90.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dx = change.position.x - down.position.x
+                        val dy = change.position.y - down.position.y
+                        if (kotlin.math.abs(dx) > threshold && kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy)) {
+                            onClose()
+                            break
+                        }
+                    }
+                }
+            }
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
             .padding(horizontal = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
-            RoundButton(Icons.Filled.ArrowBack, AndoCard, tint = AndoTextPrimary, description = "Geri") { if (picking) picking = false else onClose() }
+            if (picking) {
+                RoundButton(Icons.Filled.ArrowBack, AndoCard, tint = AndoTextPrimary, description = "Geri") { picking = false }
+            }
             Text(
                 if (picking) "Widget ekle" else "Widget'lar",
                 style = MaterialTheme.typography.headlineSmall,
                 color = AndoTextPrimary,
-                modifier = Modifier.padding(start = 12.dp).weight(1f),
+                modifier = Modifier.padding(start = if (picking) 12.dp else 4.dp).weight(1f),
             )
             if (!picking) {
                 if (ids.isNotEmpty()) {
@@ -118,6 +141,8 @@ fun WidgetsPage(host: AppWidgetHost, onAdd: (AppWidgetProviderInfo) -> Unit, onC
                     editing = false
                     picking = true
                 }
+                Box(Modifier.size(8.dp))
+                RoundButton(Icons.Filled.Close, AndoCard, tint = AndoTextPrimary, description = "Kapat") { onClose() }
             }
         }
         if (picking) {
