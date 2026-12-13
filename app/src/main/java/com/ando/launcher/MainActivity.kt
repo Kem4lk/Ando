@@ -390,9 +390,11 @@ class MainActivity : ComponentActivity() {
                         .filterNot { key -> all.any { workingAi(it) && DismissStore.aiLiveKey(it) == key } }
                         .forEach { DismissStore.restoreLive(applicationContext, it) }
                 }
-                val shownTimeline = remember(timeline, shownNowPlaying, minimizedAi) {
+                // The song playing now is its live card, or its icon at the top once swiped away;
+                // either way it is not repeated as a card in the feed.
+                val shownTimeline = remember(timeline, nowPlayingUi, minimizedAi) {
                     val base = timeline - minimizedAi.toSet()
-                    val playing = shownNowPlaying?.playing ?: return@remember base
+                    val playing = nowPlayingUi?.playing ?: return@remember base
                     base.filterNot { e ->
                         val c = e.content as? com.ando.launcher.model.EntryContent.Track ?: return@filterNot false
                         c.title.equals(playing.title, ignoreCase = true) && (c.artist.isBlank() || playing.artist.isBlank() || c.artist.equals(playing.artist, ignoreCase = true))
