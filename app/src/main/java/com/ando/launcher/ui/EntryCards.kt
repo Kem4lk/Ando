@@ -126,6 +126,13 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             is EntryContent.Place -> PlaceBody(content, entry)
             is EntryContent.Social -> SocialBody(content, entry)
             is EntryContent.Generic -> GenericBody(content.title, content.text)
+            is EntryContent.AppOpened -> {
+                val minutes = (content.endMillis - content.startMillis) / 60_000
+                CardText(
+                    "Açıldı · ${clockFormat.format(Date(content.startMillis))}" + if (minutes >= 1) " · $minutes dk" else "",
+                    maxLines = 1,
+                )
+            }
         }
         val reply = entry.reply
         if (reply != null) {

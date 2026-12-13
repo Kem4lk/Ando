@@ -84,6 +84,8 @@ sealed interface EntryContent {
 
     data class FileItem(val name: String, val sizeLabel: String, val extension: String, val category: FileCategory) : EntryContent
 
+    /** An app that was open from [startMillis] to [endMillis], with nothing else known about it. */
+    data class AppOpened(val startMillis: Long, val endMillis: Long) : EntryContent
     data class Track(val title: String, val artist: String, val art: ImageBitmap?) : EntryContent
 
     data class Web(val title: String, val text: String) : EntryContent

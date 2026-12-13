@@ -49,7 +49,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event?.packageName?.toString() ?: return
-        if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES) || pending) return
+        if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES) || pending) return
         // Replies stream in as hundreds of content changes; one read per burst is enough.
         pending = true
         handler.postDelayed({
@@ -64,6 +64,10 @@ class AndoScreenReaderService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() in CHAT_PACKAGES) {
             captureSent(root)
+            return
+        }
+        if (root.packageName?.toString() in BROWSER_PACKAGES) {
+            capturePage(root)
             return
         }
         val seen = read(root) ?: return
@@ -235,6 +239,40 @@ class AndoScreenReaderService : AccessibilityService() {
             "Sohbet bulunamadı, mesaj gönderilmedi. Metin panoya kopyalandı.",
             android.widget.Toast.LENGTH_LONG,
         ).show()
+    }
+
+    // ---- Chrome: the page in the open tab (its address bar and title) ----
+
+    private fun capturePage(root: AccessibilityNodeInfo) {
+        val pkg = root.packageName?.toString() ?: return
+        val bar = root.findAccessibilityNodeInfosByViewId("$pkg:id/url_bar").firstOrNull() ?: return
+        // Being typed in: that is a search in progress, not a page.
+        if (bar.isFocused) return
+        val address = bar.text?.toString()?.trim().orEmpty()
+        if (address.isEmpty() || ' ' in address || '.' !in address) return
+        var title = ""
+        var incognito = false
+        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 500) {
+            val node = queue.removeFirst()
+            val viewId = node.viewIdResourceName.orEmpty()
+            val label = node.contentDescription?.toString().orEmpty()
+            if ("incognito" in viewId.lowercase() || label.contains("gizli", ignoreCase = true) || label.contains("incognito", ignoreCase = true)) {
+                incognito = true
+                break
+            }
+            if (node.className?.toString() == "android.webkit.WebView") {
+                // The page itself: its name is the title; what is inside it is never read.
+                if (title.isEmpty()) title = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+                continue
+            }
+            for (i in 0 until node.childCount) runCatching { node.getChild(i) }.getOrNull()?.let { queue.add(it) }
+        }
+        // Incognito tabs are never recorded.
+        if (incognito) return
+        val url = if (address.startsWith("http://") || address.startsWith("https://")) address else "https://$address"
+        WebVisitStore.record(applicationContext, url, title)
     }
 
     // ---- WhatsApp: the messages you send in the app itself (they never come as notifications) ----
@@ -470,6 +508,7 @@ class AndoScreenReaderService : AccessibilityService() {
         )
         val AI_PACKAGES = APP_NAMES.keys
         val CHAT_PACKAGES = setOf("com.whatsapp", "com.whatsapp.w4b")
+        val BROWSER_PACKAGES = setOf("com.android.chrome")
 
         /** The top bar often holds a model picker ("Sonnet 4.5", "ChatGPT 5", "2.5 Flash") instead of a title. */
         val MODEL_NAME = Regex("(?i)^(chatgpt|gpt|claude|gemini|sonnet|opus|haiku|fable|mythos|flash|o\\d)\\b|\\b(flash|sonnet|opus|haiku|thinking|pro)\\s*$")

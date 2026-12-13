@@ -288,11 +288,83 @@ class RealContentRepository(private val context: Context) {
                 aiChats.any { it.appName == session.appName && it.timestampMillis >= usage.startMillis - 60_000 }
             }
         }
+        entries += buildWebVisitEntries()
         entries += buildPhotosEntries()
         entries += buildFilesEntries()
         entries += buildCallLogEntries()
         entries += buildSmsEntries()
+        // Every other app you opened: one card each, unless the app already has a card from that visit.
+        if (hasUsageAccess()) {
+            entries += buildAppUsageEntries().filterNot { opened ->
+                val start = (opened.content as EntryContent.AppOpened).startMillis
+                entries.any { it.appName == opened.appName && it.timestampMillis >= start - 60_000 }
+            }
+        }
         return collapseThreads(entries.distinctBy { it.key }.sortedByDescending { it.timestampMillis })
+    }
+
+    /** Pages seen in Chrome (read off its address bar while it was open), newest first. */
+    private fun buildWebVisitEntries(): List<TimelineEntry> {
+        val pkg = "com.android.chrome"
+        if (!isInstalled(pkg)) return emptyList()
+        val entry = AppCatalog.notificationApps.firstOrNull { pkg in it.packageCandidates } ?: return emptyList()
+        val (name, iconBitmap) = realAppIdentity(pkg, entry.fallbackName)
+        val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
+        return com.ando.launcher.notifications.WebVisitStore.visits.value.filter { it.atMillis >= since }.take(30).map { visit ->
+            val address = visit.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+            TimelineEntry(
+                key = "webvisit-${visit.url}",
+                appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
+                meta = relativeTime(visit.atMillis), timestampMillis = visit.atMillis,
+                content = EntryContent.Web(visit.title.ifBlank { address.substringBefore('/') }, address),
+                onClick = {
+                    val opened = runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(visit.url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.isSuccess
+                    if (!opened) launchPackage(pkg)
+                },
+            )
+        }
+    }
+
+    /** Apps opened in the last two days (from usage access): the last visit to each. */
+    private fun buildAppUsageEntries(): List<TimelineEntry> {
+        val skip = AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }.flatMap { it.packageCandidates }.toSet() + context.packageName
+        val last = HashMap<String, LongArray>()
+        runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val now = System.currentTimeMillis()
+            val events = usm.queryEvents(now - TimeUnit.DAYS.toMillis(2), now)
+            val openSince = HashMap<String, Long>()
+            val event = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val pkg = event.packageName ?: continue
+                if (pkg in skip) continue
+                when (event.eventType) {
+                    1 -> if (pkg !in openSince) openSince[pkg] = event.timeStamp // ACTIVITY_RESUMED
+                    2 -> openSince.remove(pkg)?.let { start -> // ACTIVITY_PAUSED
+                        val previous = last[pkg]
+                        // Leaving for a moment and coming back is still the same visit.
+                        if (previous != null && start - previous[1] < 120_000) previous[1] = event.timeStamp else last[pkg] = longArrayOf(start, event.timeStamp)
+                    }
+                }
+            }
+        }
+        return last.entries
+            .filter { (pkg, span) -> span[1] - span[0] >= 3_000 && packageManager.getLaunchIntentForPackage(pkg) != null }
+            .sortedByDescending { it.value[1] }
+            .take(40)
+            .map { (pkg, span) ->
+                val (name, iconBitmap) = realAppIdentity(pkg, pkg)
+                TimelineEntry(
+                    key = "opened-$pkg",
+                    appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
+                    meta = relativeTime(span[1]), timestampMillis = span[1],
+                    content = EntryContent.AppOpened(span[0], span[1]),
+                    onClick = { launchPackage(pkg) },
+                )
+            }
     }
 
     /** What an entry is "about": entries that share this are one conversation, caller, track or page. */
@@ -302,6 +374,7 @@ class RealContentRepository(private val context: Context) {
         is EntryContent.AiChat -> "ai|${entry.appName}|${normTitle(c.title)}"
         is EntryContent.AiConversation -> "ai|${entry.appName}|${normTitle(c.title)}"
         is EntryContent.AiUsage -> "aiusage|${entry.appName}"
+        is EntryContent.AppOpened -> "opened|${entry.appName}"
         is EntryContent.Email -> "mail|${c.sender}|${c.subject}"
         is EntryContent.Call -> "call|${c.name}"
         is EntryContent.Track -> "track|${c.title}|${c.artist}"
