@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -434,8 +435,8 @@ private fun Waveform(color: Color) {
 }
 
 /**
- * Reply field + mic. Hold the mic to dictate (live transcript in the field), slide left to
- * cancel, release to drop the text into the field for a last edit; the mic then becomes "send".
+ * Reply field + mic. Hold the mic to dictate (live transcript in the field) and let go to send
+ * it. Slide up while holding and the mic turns into an X: letting go there throws it away.
  */
 @Composable
 fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () -> Unit) {
@@ -446,6 +447,21 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
     var live by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
 
+    val currentSpec by androidx.compose.runtime.rememberUpdatedState(spec)
+
+    fun send(message: String) {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return
+        if (currentSpec.send(trimmed)) {
+            SentLog.add(entryKey, trimmed)
+            text = ""
+            hint = ""
+        } else {
+            text = trimmed
+            hint = "Gönderilemedi"
+        }
+    }
+
     val dictation = remember {
         Dictation(
             context = context,
@@ -453,8 +469,8 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
             onEnd = { result ->
                 recording = false
                 if (result != null) {
-                    text = if (text.isBlank()) result else "$text $result"
-                    hint = "Düzeltebilir ya da gönderebilirsin"
+                    // Letting go of the mic sends what was said (after anything already typed).
+                    send(if (text.isBlank()) result else "$text $result")
                 } else {
                     hint = "Bir şey duyamadım, tekrar dene"
                 }
@@ -468,18 +484,6 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
         if (releases > 0) {
             delay(4000)
             recording = false
-        }
-    }
-
-    fun send(message: String) {
-        val trimmed = message.trim()
-        if (trimmed.isEmpty()) return
-        if (spec.send(trimmed)) {
-            SentLog.add(entryKey, trimmed)
-            text = ""
-            hint = ""
-        } else {
-            hint = "Gönderilemedi"
         }
     }
 
@@ -506,7 +510,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                         Waveform(AndoRed)
                         Text(
                             text = when {
-                                cancelArmed -> "← Bırak: iptal"
+                                cancelArmed -> "Bırak: sil"
                                 live.isBlank() -> "Dinliyor…"
                                 else -> live.takeLast(60)
                             },
@@ -568,16 +572,16 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                                     val event = awaitPointerEvent()
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                     if (!change.pressed) break
-                                    cancelArmed = change.position.x - down.position.x < -cancelDistance
+                                    cancelArmed = change.position.y - down.position.y < -cancelDistance
                                     change.consume()
                                 }
                                 if (cancelArmed) {
                                     dictation.cancel()
                                     recording = false
                                     cancelArmed = false
-                                    hint = "İptal edildi"
+                                    hint = "Silindi"
                                 } else {
-                                    // The transcript arrives in onEnd a moment after release.
+                                    // The transcript arrives in onEnd a moment after release and is sent there.
                                     dictation.stop()
                                     releases++
                                 }
@@ -587,8 +591,16 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (hasText) Icons.Filled.ArrowUpward else Icons.Filled.Mic,
-                    contentDescription = if (hasText) "Gönder" else "Basılı tut ve konuş",
+                    imageVector = when {
+                        recording && cancelArmed -> Icons.Filled.Close
+                        hasText -> Icons.Filled.ArrowUpward
+                        else -> Icons.Filled.Mic
+                    },
+                    contentDescription = when {
+                        recording && cancelArmed -> "Bırak: sil"
+                        hasText -> "Gönder"
+                        else -> "Basılı tut ve konuş, bırakınca gider"
+                    },
                     tint = Color.White,
                     modifier = Modifier.size(23.dp),
                 )
