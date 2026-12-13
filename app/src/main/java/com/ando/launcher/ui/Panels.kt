@@ -116,6 +116,18 @@ fun TopBar(
             }
         }
         val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+        // The widget page (it also slides in from the right edge).
+        Box(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(AndoCard)
+                .clickable { onOpenWidgets() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
+        }
         Box {
             Text(
                 java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
@@ -174,17 +186,6 @@ fun TopBar(
                     Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = item.accent)
                 }
             }
-        }
-        // The widget page (it also slides in from the right edge).
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(AndoCard)
-                .clickable { onOpenWidgets() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
     }
 }
