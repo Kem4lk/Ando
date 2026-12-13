@@ -318,7 +318,7 @@ class RealContentRepository(private val context: Context) {
                 key = "webvisit-${visit.url}",
                 appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
                 meta = relativeTime(visit.atMillis), timestampMillis = visit.atMillis,
-                content = EntryContent.Web(visit.title.ifBlank { address.substringBefore('/') }, address),
+                content = EntryContent.Web(visit.title.ifBlank { address.substringBefore('/') }, ""),
                 onClick = {
                     val opened = runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(visit.url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

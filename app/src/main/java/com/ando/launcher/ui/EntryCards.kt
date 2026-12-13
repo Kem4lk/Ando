@@ -499,7 +499,7 @@ private fun WebBody(c: EntryContent.Web, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             CardTitle(c.title, maxLines = 2)
-            CardText(c.text, maxLines = 2)
+            if (c.text.isNotBlank()) CardText(c.text, maxLines = 2)
         }
     }
 }
