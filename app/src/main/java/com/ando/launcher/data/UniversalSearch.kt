@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -290,7 +290,7 @@ class UniversalSearch(private val context: Context, private val repository: Real
                     title = if (sent) "Sen → $who" else who,
                     body = body,
                     timestamp = c.getLong(2),
-                    icon = Icons.Filled.Sms,
+                    icon = Icons.Rounded.Sms,
                     accent = Color(0xFF2470F0),
                     extra = address.orEmpty(),
                     onClick = {
@@ -352,7 +352,7 @@ class UniversalSearch(private val context: Context, private val repository: Real
                 title = if (head.isBlank()) appName else "$head · $appName",
                 body = body,
                 timestamp = item.whenMillis,
-                icon = if (chat) Icons.Filled.Sms else Icons.Filled.Notifications,
+                icon = if (chat) Icons.Rounded.Sms else Icons.Filled.Notifications,
                 accent = repository.accentFor(item.packageName) ?: Color(0xFF5D5D6A),
                 bitmap = appIcon,
                 onClick = {
@@ -372,7 +372,7 @@ class UniversalSearch(private val context: Context, private val repository: Real
                     title = "${chat.title} · $appName",
                     body = listOf(chat.lastPrompt, chat.lastAnswer).filter { it.isNotBlank() }.joinToString(" — "),
                     timestamp = chat.updatedMillis,
-                    icon = Icons.Filled.Sms,
+                    icon = Icons.Rounded.Sms,
                     accent = repository.accentFor(packageName) ?: Color(0xFF7B5CFA),
                     bitmap = appIcon,
                     onClick = { repository.launchApp(packageName) },

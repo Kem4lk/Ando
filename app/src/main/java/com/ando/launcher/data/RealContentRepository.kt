@@ -46,7 +46,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -142,7 +142,7 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(SCREEN_READER_ACCESS, "Sohbet içeriği", "Claude, ChatGPT, Gemini: başlık, durum, özet", Icons.Filled.AutoAwesome, Color(0xFF7B5CFA), hasScreenReader()),
         PermissionItem(PERM_PHOTOS, "Fotoğraflar", "Son çekilenler ve ekran görüntüleri", Icons.Filled.PhotoLibrary, Color(0xFFF5A623), hasPermission(mediaPermission)),
         PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
-        PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Filled.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
+        PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Rounded.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
         PermissionItem(Manifest.permission.READ_CONTACTS, "Kişiler", "Aramada kişileri, numaraları, notları bulmak için", Icons.Filled.Person, Color(0xFF0E9AA7), hasPermission(Manifest.permission.READ_CONTACTS)),
         PermissionItem(Manifest.permission.READ_CALENDAR, "Takvim", "Aramada etkinlikleri bulmak için", Icons.Filled.Event, Color(0xFFEA4335), hasPermission(Manifest.permission.READ_CALENDAR)),
         PermissionItem(MANAGE_STORAGE_ACCESS, "Dosyalar", "İndirilenler ve belgeler", Icons.Filled.FolderOpen, Color(0xFFE89A0C), hasFilesAccess()),
@@ -859,7 +859,7 @@ class RealContentRepository(private val context: Context) {
         actions += QuickAction("phone_dial", "Ara", Icons.Filled.Call, Color(0xFF18A058)) {
             safeStart(Intent(Intent.ACTION_DIAL))
         }
-        actions += QuickAction("sms_new", "Mesaj", Icons.Filled.Sms, Color(0xFF2470F0)) {
+        actions += QuickAction("sms_new", "Mesaj", Icons.Rounded.Sms, Color(0xFF2470F0)) {
             safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")))
         }
         val hasFiles = hasFilesAccess()
