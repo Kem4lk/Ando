@@ -41,6 +41,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -209,12 +213,51 @@ private fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit) {
             }.sortedWith(compareBy({ it.app.lowercase() }, { it.label.lowercase() }))
         }
     }
-    val list = rows
-    if (list == null) {
+    var query by remember { mutableStateOf("") }
+    // Search by widget or app name.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .clip(RoundedCornerShape(50))
+            .background(AndoCard)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+    ) {
+        androidx.compose.material3.Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(20.dp))
+        Box(Modifier.padding(start = 10.dp).weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text("Widget ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextTertiary, maxLines = 1)
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = AndoTextPrimary),
+                cursorBrush = SolidColor(AndoTextPrimary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            androidx.compose.material3.Icon(
+                Icons.Filled.Close,
+                contentDescription = "Temizle",
+                tint = AndoTextTertiary,
+                modifier = Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { query = "" },
+            )
+        }
+    }
+    val all = rows
+    if (all == null) {
         Text("Yükleniyor…", style = MaterialTheme.typography.bodyMedium, color = AndoTextTertiary, modifier = Modifier.padding(top = 24.dp))
         return
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    val tr = java.util.Locale("tr")
+    val needle = query.trim().lowercase(tr)
+    val list = if (needle.isEmpty()) all else all.filter { needle in it.label.lowercase(tr) || needle in it.app.lowercase(tr) }
+    if (list.isEmpty()) {
+        Text("Bulunamadı", style = MaterialTheme.typography.bodyMedium, color = AndoTextTertiary, modifier = Modifier.padding(top = 12.dp, start = 6.dp))
+        return
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().imePadding()) {
         items(list, key = { it.info.provider.flattenToString() }) { row ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
