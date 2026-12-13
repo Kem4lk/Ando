@@ -788,7 +788,7 @@ fun LauncherScreen(
             end = 16.dp,
             // The top bar sits right at the top edge, where the (hidden) status bar would be.
             top = 18.dp,
-            bottom = bars.calculateBottomPadding() + 84.dp,
+            bottom = bars.calculateBottomPadding() + 100.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -852,7 +852,7 @@ fun LauncherScreen(
     Row(
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = bars.calculateBottomPadding() + 14.dp)
+            .padding(bottom = bars.calculateBottomPadding() + 30.dp)
             .shadow(10.dp, RoundedCornerShape(50))
             .clip(RoundedCornerShape(50))
             .background(AndoCard)
@@ -872,7 +872,7 @@ fun LauncherScreen(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = bars.calculateBottomPadding() + 14.dp)
+                .padding(start = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp)
                 .size(50.dp)
                 .shadow(10.dp, CircleShape)
                 .clip(CircleShape)
