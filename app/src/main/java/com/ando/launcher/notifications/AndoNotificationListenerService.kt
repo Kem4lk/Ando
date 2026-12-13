@@ -82,8 +82,25 @@ class AndoNotificationListenerService : NotificationListenerService() {
         }
 
         val packageName = sbn.packageName
-        if (packageName !in AppCatalog.trackedNotificationPackages) return
         if (title.isBlank() && text.isBlank()) return
+
+        val conversation = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.takeIf { it.isNotBlank() }
+        if (packageName != applicationContext.packageName) {
+            // Everything goes into the search-only archive, with the long form of the text when there is one.
+            val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+            NotificationArchive.record(
+                applicationContext,
+                ArchivedNotification(
+                    packageName = packageName,
+                    title = title,
+                    text = if (bigText.length > text.length) bigText else text,
+                    conversation = conversation,
+                    whenMillis = sbn.postTime,
+                    intent = notification.contentIntent,
+                ),
+            )
+        }
+        if (packageName !in AppCatalog.trackedNotificationPackages) return
 
         val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
             ?.takeIf { it.isNotBlank() }

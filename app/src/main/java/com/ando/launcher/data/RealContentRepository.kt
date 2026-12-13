@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.telephony.SmsManager
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
 import com.ando.launcher.update.Updater
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -132,6 +133,8 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(PERM_PHOTOS, "Fotoğraflar", "Son çekilenler ve ekran görüntüleri", Icons.Filled.PhotoLibrary, Color(0xFFF5A623), hasPermission(mediaPermission)),
         PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
         PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Filled.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
+        PermissionItem(Manifest.permission.READ_CONTACTS, "Kişiler", "Aramada kişileri, numaraları, notları bulmak için", Icons.Filled.Person, Color(0xFF0E9AA7), hasPermission(Manifest.permission.READ_CONTACTS)),
+        PermissionItem(Manifest.permission.READ_CALENDAR, "Takvim", "Aramada etkinlikleri bulmak için", Icons.Filled.Event, Color(0xFFEA4335), hasPermission(Manifest.permission.READ_CALENDAR)),
         PermissionItem(MANAGE_STORAGE_ACCESS, "Dosyalar", "İndirilenler ve belgeler", Icons.Filled.FolderOpen, Color(0xFFE89A0C), hasFilesAccess()),
         PermissionItem(INSTALL_ACCESS, "Otomatik güncelleme", "Yeni sürümleri kendiliğinden kurar", Icons.Filled.SystemUpdate, Color(0xFF7B5CFA), Updater.canInstall(context)),
     )

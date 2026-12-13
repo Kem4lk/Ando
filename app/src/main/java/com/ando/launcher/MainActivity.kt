@@ -1,5 +1,19 @@
 package com.ando.launcher
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import com.ando.launcher.data.SearchHit
+import com.ando.launcher.data.SearchKind
+import com.ando.launcher.data.UniversalSearch
+import com.ando.launcher.data.foldForSearch
+import com.ando.launcher.data.searchTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import android.Manifest
 import android.app.SearchManager
 import androidx.compose.foundation.layout.height
@@ -94,6 +108,8 @@ import com.ando.launcher.data.LauncherApp
 import com.ando.launcher.data.INSTALL_ACCESS
 import com.ando.launcher.data.MANAGE_STORAGE_ACCESS
 import com.ando.launcher.data.NOTIFICATION_ACCESS
+import com.ando.launcher.data.PERM_PHOTOS
+import com.ando.launcher.data.PERM_SMS
 import com.ando.launcher.data.RealContentRepository
 import com.ando.launcher.data.USAGE_ACCESS
 import com.ando.launcher.model.ContactAvatar
@@ -124,10 +140,17 @@ import com.ando.launcher.ui.theme.AndoTextTertiary
 import com.ando.launcher.ui.theme.AndoTheme
 import com.ando.launcher.update.Updater
 
+/** Permission-centre rows that universal search reads from. */
+private val SEARCH_PERMISSION_IDS = setOf(
+    NOTIFICATION_ACCESS, MANAGE_STORAGE_ACCESS, PERM_SMS, PERM_PHOTOS,
+    android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.READ_CALL_LOG,
+)
+
 class MainActivity : ComponentActivity() {
 
     private lateinit var repository: RealContentRepository
     private lateinit var allAppsRepository: AllAppsRepository
+    private lateinit var universalSearch: UniversalSearch
     private val refreshTick = mutableStateOf(0)
     private val permissionCenterOpen = mutableStateOf(false)
 
@@ -153,6 +176,7 @@ class MainActivity : ComponentActivity() {
         )
         repository = RealContentRepository(applicationContext)
         allAppsRepository = AllAppsRepository(applicationContext)
+        universalSearch = UniversalSearch(applicationContext, repository)
         NotificationStore.loadFromDisk(applicationContext)
         MediaHistoryStore.loadFromDisk(applicationContext)
 
@@ -264,7 +288,13 @@ class MainActivity : ComponentActivity() {
                     ) {
                         AllAppsDrawer(
                             apps = allApps,
+                            search = universalSearch,
                             focusSearch = drawerFromTop,
+                            missingSources = permissions.filter { !it.granted && it.id in SEARCH_PERMISSION_IDS }.map { it.title },
+                            onOpenPermissions = {
+                                drawerOpen = false
+                                permissionsOpen = true
+                            },
                             onWebSearch = { query ->
                                 runCatching {
                                     startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query))
@@ -506,21 +536,52 @@ fun LauncherScreen(
     }
 }
 
-/** Search + every launchable app. Opened by pulling down on the home feed or swiping in from
- *  the left edge; closed with back, "Kapat", or a swipe to the left. */
+/** Universal search + every launchable app. Opened by pulling down on the home feed or swiping
+ *  in from the left edge; closed with back, "Kapat", or a swipe to the left. */
 @Composable
 private fun AllAppsDrawer(
     apps: List<LauncherApp>,
+    search: UniversalSearch,
     focusSearch: Boolean,
+    missingSources: List<String>,
+    onOpenPermissions: () -> Unit,
     onWebSearch: (String) -> Unit,
     onLaunch: (LauncherApp) -> Unit,
     onClose: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val results = remember(apps, query) {
-        val q = query.trim()
-        if (q.isEmpty()) apps else apps.filter { it.label.contains(q, ignoreCase = true) }
+    val tokens = remember(query) { searchTokens(query) }
+    val foldedApps = remember(apps) { apps.map { it to foldForSearch(it.label + " " + it.packageName) } }
+    val appResults = remember(foldedApps, tokens) {
+        if (tokens.isEmpty()) {
+            apps
+        } else {
+            foldedApps.filter { (_, folded) -> tokens.all { folded.contains(it) } }
+                .sortedBy { (app, _) -> if (foldForSearch(app.label).startsWith(tokens[0])) 0 else 1 }
+                .map { it.first }
+        }
     }
+
+    // The index is rebuilt every time the screen opens; the previous one answers until it is ready.
+    var index by remember { mutableStateOf(search.cached) }
+    var indexing by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        index = withContext(Dispatchers.IO) { search.buildIndex() }
+        indexing = false
+    }
+    var hits by remember { mutableStateOf<List<SearchHit>>(emptyList()) }
+    LaunchedEffect(query, index) {
+        val current = index
+        if (query.isBlank() || current == null) {
+            hits = emptyList()
+            return@LaunchedEffect
+        }
+        delay(80)
+        hits = withContext(Dispatchers.Default) { search.search(current, query) }
+    }
+    val groups = remember(hits) { hits.groupBy { it.doc.kind }.toList() }
+    var expanded by remember(query) { mutableStateOf(emptySet<SearchKind>()) }
+
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(focusSearch) {
         if (focusSearch) runCatching { focusRequester.requestFocus() }
@@ -558,7 +619,7 @@ private fun AllAppsDrawer(
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
                     Box(Modifier.padding(start = 10.dp).weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
-                            Text("Uygulama ya da web'de ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextTertiary, maxLines = 1)
+                            Text("Telefonda her şeyi ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextTertiary, maxLines = 1)
                         }
                         BasicTextField(
                             value = query,
@@ -568,10 +629,16 @@ private fun AllAppsDrawer(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
                                 onSearch = {
-                                    val only = results.singleOrNull()
+                                    val app = appResults.firstOrNull()
+                                    val hit = hits.firstOrNull()
                                     when {
-                                        only != null -> onLaunch(only)
-                                        query.isNotBlank() -> onWebSearch(query.trim())
+                                        query.isBlank() -> Unit
+                                        app != null -> onLaunch(app)
+                                        hit != null -> {
+                                            hit.doc.onClick()
+                                            onClose()
+                                        }
+                                        else -> onWebSearch(query.trim())
                                     }
                                 },
                             ),
@@ -594,38 +661,182 @@ private fun AllAppsDrawer(
                     modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(12.dp)).clickable { onClose() }.padding(10.dp),
                 )
             }
-            if (query.isNotBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(bottom = 14.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White)
-                        .clickable { onWebSearch(query.trim()) }
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                ) {
-                    Icon(Icons.Filled.Public, contentDescription = null, tint = Color(0xFF2470F0), modifier = Modifier.size(21.dp))
-                    Text(
-                        "Web'de ara: ${query.trim()}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = AndoTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 10.dp),
-                    )
-                }
-            }
-            if (results.isEmpty()) {
-                Text("Eşleşen uygulama yok", style = MaterialTheme.typography.bodyMedium, color = AndoTextSecondary, modifier = Modifier.padding(start = 6.dp))
-            }
+            val searching = query.isNotBlank()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(if (searching) 8.dp else 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                gridItems(results, key = { it.packageName }) { app -> AppDrawerItem(app, onLaunch) }
+                gridItems(if (searching) appResults.take(8) else appResults, key = { "app-" + it.packageName }) { app ->
+                    AppDrawerItem(app, onLaunch)
+                }
+                if (searching) {
+                    groups.forEach { (kind, kindHits) ->
+                        val open = kind in expanded
+                        item(key = "head-$kind", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "${kind.label} · ${kindHits.size}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AndoTextSecondary,
+                                modifier = Modifier.padding(start = 6.dp, top = 10.dp),
+                            )
+                        }
+                        val shown = if (open) kindHits else kindHits.take(SEARCH_COLLAPSED)
+                        shown.forEachIndexed { i, hit ->
+                            item(key = "hit-$kind-$i", span = { GridItemSpan(maxLineSpan) }) {
+                                SearchHitRow(hit, tokens, search) {
+                                    hit.doc.onClick()
+                                    if (kind != SearchKind.CALC) onClose()
+                                }
+                            }
+                        }
+                        if (kindHits.size > SEARCH_COLLAPSED) {
+                            item(key = "more-$kind", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    if (open) "Daha az göster" else "${kindHits.size - SEARCH_COLLAPSED} sonuç daha",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color(0xFF2470F0),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { expanded = if (open) expanded - kind else expanded + kind }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (indexing) {
+                        item(key = "indexing", span = { GridItemSpan(maxLineSpan) }) {
+                            Text("Telefon taranıyor…", style = MaterialTheme.typography.bodyMedium, color = AndoTextSecondary, modifier = Modifier.padding(6.dp))
+                        }
+                    } else if (appResults.isEmpty() && hits.isEmpty()) {
+                        item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                            Text("Telefonda eşleşen bir şey yok", style = MaterialTheme.typography.bodyMedium, color = AndoTextSecondary, modifier = Modifier.padding(6.dp))
+                        }
+                    }
+                    item(key = "web", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White)
+                                .clickable { onWebSearch(query.trim()) }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                        ) {
+                            Icon(Icons.Filled.Public, contentDescription = null, tint = Color(0xFF2470F0), modifier = Modifier.size(21.dp))
+                            Text(
+                                "Web'de ara: ${query.trim()}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AndoTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 10.dp),
+                            )
+                        }
+                    }
+                    if (missingSources.isNotEmpty()) {
+                        item(key = "missing", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "Aranamayanlar: ${missingSources.joinToString(", ")}. İzin vermek için dokun.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AndoTextSecondary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenPermissions() }
+                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+private const val SEARCH_COLLAPSED = 4
+
+/** Bolds every place the query matched; folding keeps positions aligned with the original text. */
+private fun highlightMatches(text: String, tokens: List<String>): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val folded = foldForSearch(text)
+    tokens.forEach { token ->
+        var at = folded.indexOf(token)
+        while (at >= 0) {
+            addStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = AndoTextPrimary), at, at + token.length)
+            at = folded.indexOf(token, at + token.length)
+        }
+    }
+}
+
+private fun searchAge(millis: Long): String {
+    if (millis <= 0) return ""
+    val minutes = (System.currentTimeMillis() - millis) / 60_000
+    return when {
+        minutes < 0 -> java.text.SimpleDateFormat("d MMM", java.util.Locale("tr")).format(java.util.Date(millis))
+        minutes < 1 -> "şimdi"
+        minutes < 60 -> "$minutes dk"
+        minutes < 60 * 24 -> "${minutes / 60} sa"
+        minutes < 60 * 24 * 7 -> "${minutes / (60 * 24)} gün"
+        else -> java.text.SimpleDateFormat("d MMM yy", java.util.Locale("tr")).format(java.util.Date(millis))
+    }
+}
+
+@Composable
+private fun SearchHitRow(hit: SearchHit, tokens: List<String>, search: UniversalSearch, onClick: () -> Unit) {
+    val doc = hit.doc
+    val thumb by produceState(initialValue = doc.bitmap, doc) {
+        val uri = doc.thumbUri
+        if (uri != null) value = withContext(Dispatchers.IO) { search.thumbnail(uri) } ?: doc.bitmap
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        val image = thumb
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)),
+            )
+        } else {
+            Box(
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(doc.accent.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(doc.icon, contentDescription = null, tint = doc.accent, modifier = Modifier.size(21.dp))
+            }
+        }
+        Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(
+                highlightMatches(doc.title, tokens),
+                style = MaterialTheme.typography.titleSmall,
+                color = AndoTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (hit.snippet.isNotBlank()) {
+                Text(
+                    highlightMatches(hit.snippet, tokens),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AndoTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        val age = searchAge(doc.timestamp)
+        if (age.isNotEmpty()) {
+            Text(age, style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
