@@ -919,10 +919,30 @@ class RealContentRepository(private val context: Context) {
         return banks.maxByOrNull { used[it]?.totalTimeInForeground ?: 0L }
     }
 
+    /** Runs a quick action in exactly [pkg]: the action itself where it has one, else the app. */
+    private fun openInApp(id: String, pkg: String): Boolean {
+        val specific = when (id) {
+            "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            "calendar_add" -> Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+            "phone_dial" -> Intent(Intent.ACTION_DIAL)
+            "sms_new" -> Intent(Intent.ACTION_VIEW, Uri.parse("smsto:"))
+            else -> null
+        }
+        if (specific != null && runCatching {
+                context.startActivity(specific.setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+        ) {
+            return true
+        }
+        return launchFirst(pkg)
+    }
+
     /** Which app a quick action opens: the phone's default for it where there is one. */
     private fun appBehind(id: String): String? {
+        // The default app for this; with no default chosen, the first app that can do it.
         fun resolve(intent: Intent): String? = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
             ?.activityInfo?.packageName?.takeUnless { it == "android" || "resolver" in it }
+            ?: packageManager.queryIntentActivities(intent, 0).firstOrNull()?.activityInfo?.packageName
         fun installed(vararg packages: String): String? = packages.firstOrNull { isInstalled(it) }
         return when (id) {
             "camera" -> resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
@@ -935,7 +955,7 @@ class RealContentRepository(private val context: Context) {
             "mail" -> resolve(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")))
                 ?: installed("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
             "youtube" -> installed("com.google.android.youtube")
-            "music" -> resolve(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
+            "music" -> resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC))
                 ?: installed("com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music")
             "bank" -> bankApp()
             "files_browse" -> installed("com.google.android.apps.nbu.files", "com.sec.android.app.myfiles", "com.google.android.documentsui")
@@ -1301,10 +1321,14 @@ class RealContentRepository(private val context: Context) {
             }.isSuccess
             if (!opened) safeStart(Intent("android.intent.action.VIEW_DOWNLOADS"))
         }
-        // The icons of the apps behind each action, for the "Uygulama" icon set.
+        // Each action opens one known app, and shows that same app's icon in the "Uygulama" set.
         return actions.map { action ->
-            val pkg = runCatching { appBehind(action.id) }.getOrNull()
-            if (pkg == null) action else action.copy(appIcon = realAppIdentity(pkg, "").second)
+            val pkg = runCatching { appBehind(action.id) }.getOrNull() ?: return@map action
+            val fallback = action.onClick
+            action.copy(
+                appIcon = realAppIdentity(pkg, "").second,
+                onClick = { if (!openInApp(action.id, pkg)) fallback() },
+            )
         }
     }
 
