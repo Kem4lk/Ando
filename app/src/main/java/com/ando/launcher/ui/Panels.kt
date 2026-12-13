@@ -111,7 +111,7 @@ fun TopBar(settingsOpen: Boolean, onToggleSettings: () -> Unit, onClearAll: (() 
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) Color.White else AndoTextPrimary, modifier = Modifier.size(24.dp))
+            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) AndoBackground else AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -152,9 +152,9 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
                 .clickable { onOpen(SettingsShortcut.ALL) }
                 .padding(horizontal = 16.dp, vertical = 13.dp),
         ) {
-            Icon(Icons.Filled.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
-            Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.padding(start = 10.dp).weight(1f))
-            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(Icons.Filled.Settings, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(21.dp))
+            Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = AndoBackground, modifier = Modifier.padding(start = 10.dp).weight(1f))
+            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -262,7 +262,7 @@ fun PermissionCenter(
                             )
                         }
                         if (granted < items.size) {
-                            Pill("Sırayla hepsini aç", Icons.Filled.Bolt, background = AndoTextPrimary, content = Color.White, onClick = onGrantAll)
+                            Pill("Sırayla hepsini aç", Icons.Filled.Bolt, background = AndoTextPrimary, content = AndoBackground, onClick = onGrantAll)
                         }
                     }
                     Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(AndoSoft)) {

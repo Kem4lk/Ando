@@ -95,8 +95,8 @@ import kotlinx.coroutines.delay
 
 val CardShape = RoundedCornerShape(26.dp)
 
-/** The colour mixed into white — the pastel washes used all over the cards. */
-fun Color.wash(amount: Float): Color = lerp(Color.White, this, amount)
+/** The colour mixed into the card colour — the soft washes used all over the cards (light or dark). */
+fun Color.wash(amount: Float): Color = lerp(AndoCard, this, amount)
 
 fun Color.deep(amount: Float): Color = lerp(this, Color.Black, amount)
 

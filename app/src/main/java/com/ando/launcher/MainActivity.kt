@@ -1,5 +1,6 @@
 package com.ando.launcher
 
+import com.ando.launcher.ui.theme.AndoCard
 import androidx.compose.runtime.mutableStateListOf
 import com.ando.launcher.data.DismissStore
 import com.ando.launcher.ui.SwipeAway
@@ -199,8 +200,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         hideStatusBar()
         repository = RealContentRepository(applicationContext)
@@ -718,7 +719,7 @@ private fun AllAppsDrawer(
                         .weight(1f)
                         .height(52.dp)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color.White)
+                        .background(AndoCard)
                         .padding(horizontal = 16.dp),
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
@@ -826,7 +827,7 @@ private fun AllAppsDrawer(
                                 .padding(top = 8.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White)
+                                .background(AndoCard)
                                 .clickable { onWebSearch(query.trim()) }
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                         ) {
@@ -901,7 +902,7 @@ private fun SearchHitRow(hit: SearchHit, tokens: List<String>, search: Universal
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White)
+            .background(AndoCard)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {

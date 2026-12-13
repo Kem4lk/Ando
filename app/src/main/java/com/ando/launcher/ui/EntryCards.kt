@@ -1,5 +1,6 @@
 package com.ando.launcher.ui
 
+import com.ando.launcher.ui.theme.AndoPalette
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.Canvas
@@ -361,7 +362,7 @@ private fun ScreenshotBody(c: EntryContent.Photo, entry: TimelineEntry) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFFEDEBFF))
+            .background(AndoSoft)
             .padding(16.dp),
     ) {
         Box(
@@ -372,7 +373,7 @@ private fun ScreenshotBody(c: EntryContent.Photo, entry: TimelineEntry) {
                 .background(Color(0xFF16161B))
                 .padding(3.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color.White),
+                .background(AndoCard),
         ) {
             if (c.image != null) {
                 Image(bitmap = c.image, contentDescription = c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -382,7 +383,7 @@ private fun ScreenshotBody(c: EntryContent.Photo, entry: TimelineEntry) {
             CardTitle("Ekran görüntüsü")
             CardText(c.name, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
             if (entry.onShare != null) {
-                Pill("Paylaş", Icons.Filled.Share, background = Color.White, modifier = Modifier.padding(top = 10.dp), onClick = entry.onShare)
+                Pill("Paylaş", Icons.Filled.Share, background = AndoCard, modifier = Modifier.padding(top = 10.dp), onClick = entry.onShare)
             }
         }
     }
@@ -534,12 +535,12 @@ private fun MapStrip() {
             .fillMaxWidth()
             .height(104.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFFE6EFE2)),
+            .background(if (AndoPalette.dark) Color(0xFF1E2A22) else Color(0xFFE6EFE2)),
     ) {
         val w = size.width
         val h = size.height
-        drawRect(Color(0xFFBFDCF2), topLeft = Offset(w * 0.78f, 0f), size = Size(w * 0.22f, h))
-        val road = Color.White
+        drawRect(if (AndoPalette.dark) Color(0xFF1D3346) else Color(0xFFBFDCF2), topLeft = Offset(w * 0.78f, 0f), size = Size(w * 0.22f, h))
+        val road = if (AndoPalette.dark) Color(0xFF3A3A42) else Color.White
         val roadWidth = 9.dp.toPx()
         drawLine(road, Offset(-10f, h * 0.3f), Offset(w * 0.8f, h * 0.56f), roadWidth, StrokeCap.Round)
         drawLine(road, Offset(w * 0.17f, -10f), Offset(w * 0.3f, h + 10f), roadWidth, StrokeCap.Round)
