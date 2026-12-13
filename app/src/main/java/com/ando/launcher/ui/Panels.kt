@@ -315,8 +315,8 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                             style = ActionIconStyleStore.current.value,
                             enabled = missing == null,
                             contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
-                            box = 44.dp,
-                            glyph = 36.dp,
+                            box = 50.dp,
+                            glyph = 40.dp,
                             appIcon = action.appIcon,
                         )
                     }
