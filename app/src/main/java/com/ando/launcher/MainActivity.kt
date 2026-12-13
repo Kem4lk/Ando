@@ -939,13 +939,18 @@ private fun AppDrawerItem(app: LauncherApp, onLaunch: (LauncherApp) -> Unit) {
             contentDescription = app.label,
             modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
         )
-        Text(
-            text = app.label,
-            style = MaterialTheme.typography.labelSmall,
-            color = AndoTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            if (app.isNew) {
+                // Freshly installed, not opened yet.
+                Box(Modifier.padding(end = 4.dp).size(6.dp).clip(CircleShape).background(Color(0xFF2470F0)))
+            }
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = AndoTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
