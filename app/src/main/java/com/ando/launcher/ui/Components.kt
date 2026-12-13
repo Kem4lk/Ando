@@ -50,6 +50,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.ando.launcher.model.ReplySpec
 import com.ando.launcher.ui.theme.AndoCard
+import com.ando.launcher.ui.theme.AndoGreen
 import com.ando.launcher.ui.theme.AndoRed
 import com.ando.launcher.ui.theme.AndoSoft
 import com.ando.launcher.ui.theme.AndoTextPrimary
@@ -327,7 +329,11 @@ private class Dictation(
     private val context: Context,
     private val onPartial: (String) -> Unit,
     private val onEnd: (String?) -> Unit,
+    /** How loud the microphone hears it, 0..1, many times a second while listening. */
+    private val onLevel: (Float) -> Unit = {},
 ) {
+    /** Bumped by every start: a delayed finish from an earlier recording must not end this one. */
+    private var session = 0
     private var recognizer: SpeechRecognizer? = null
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -349,7 +355,9 @@ private class Dictation(
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) {
+            if (holding && !cancelled) onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+        }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -406,6 +414,7 @@ private class Dictation(
     private fun finish() {
         if (ended) return
         ended = true
+        onLevel(0f)
         onEnd(joined(last).takeIf { it.isNotBlank() })
     }
 
@@ -457,6 +466,7 @@ private class Dictation(
         holding = true
         restarts = 0
         ended = false
+        session++
         if (recognizer == null) create()
         listen()
         true
@@ -467,12 +477,15 @@ private class Dictation(
         runCatching { recognizer?.stopListening() }
         // The final words usually land within a moment; past that, send what was already heard
         // rather than keep the finger's release waiting.
-        handler.postDelayed({ if (!holding && !cancelled) finish() }, if (joined(last).isNotBlank()) 450L else 1200L)
+        // Always ends: what was heard goes out at the latest a moment after letting go.
+        val mine = session
+        handler.postDelayed({ if (mine == session && !holding && !cancelled) finish() }, if (joined(last).isNotBlank()) 350L else 1000L)
     }
 
     fun cancel() {
         holding = false
         cancelled = true
+        onLevel(0f)
         runCatching { recognizer?.cancel() }
     }
 
@@ -483,13 +496,13 @@ private class Dictation(
 }
 
 @Composable
-private fun Waveform(color: Color) {
-    val transition = rememberInfiniteTransition(label = "wave")
+private fun Waveform(color: Color, level: Float) {
+    // The bars follow the microphone: flat in silence, tall when you speak; the middle ones most.
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(22.dp)) {
-        listOf(0, 150, 300, 100, 250).forEachIndexed { index, delay ->
-            val h by transition.animateFloat(
-                6f, 22f,
-                infiniteRepeatable(tween(durationMillis = 420 + delay, delayMillis = delay / 3), RepeatMode.Reverse),
+        listOf(0.55f, 0.85f, 1f, 0.75f, 0.5f).forEachIndexed { index, weight ->
+            val h by androidx.compose.animation.core.animateFloatAsState(
+                4f + 18f * (level * weight).coerceIn(0f, 1f),
+                tween(durationMillis = 90),
                 label = "bar$index",
             )
             Box(Modifier.width(3.dp).height(h.dp).clip(RoundedCornerShape(2.dp)).background(color))
@@ -508,6 +521,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
     var recording by remember { mutableStateOf(false) }
     var cancelArmed by remember { mutableStateOf(false) }
     var live by remember { mutableStateOf("") }
+    var level by remember { mutableStateOf(0f) }
     var hint by remember { mutableStateOf("") }
     /** Released, waiting for the last words before sending. */
     var sending by remember { mutableStateOf(false) }
@@ -541,6 +555,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
         Dictation(
             context = context,
             onPartial = { live = it },
+            onLevel = { level = it },
             onEnd = { result ->
                 recording = false
                 sending = false
@@ -558,7 +573,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
     var releases by remember { mutableStateOf(0) }
     LaunchedEffect(releases) {
         if (releases > 0) {
-            delay(4000)
+            delay(2500)
             recording = false
             sending = false
         }
@@ -598,7 +613,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                                 modifier = Modifier.size(18.dp),
                             )
                         } else {
-                            Waveform(AndoRed)
+                            Waveform(AndoRed, level)
                         }
                         Text(
                             text = when {
@@ -712,7 +727,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                 hint,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (done) FontWeight.Bold else null,
-                color = if (done) accent else AndoTextTertiary,
+                color = if (done) AndoGreen else AndoTextTertiary,
                 modifier = Modifier.padding(start = 16.dp, top = 6.dp),
             )
         }
@@ -762,6 +777,7 @@ class TalkState {
     var sending by mutableStateOf(false)
     var cancelArmed by mutableStateOf(false)
     var live by mutableStateOf("")
+    var level by mutableStateOf(0f)
     var note by mutableStateOf("")
 
     /** The panel has something to show (listening, sending, or a short note after). */
@@ -783,21 +799,27 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier) {
         if (state.recording && state.sending) {
             androidx.compose.material3.CircularProgressIndicator(color = AndoRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
         } else if (state.recording) {
-            Waveform(AndoRed)
+            Waveform(AndoRed, state.level)
+        } else if (state.note.startsWith("✓")) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = AndoGreen, modifier = Modifier.size(20.dp))
         }
         Text(
             text = when {
                 state.cancelArmed -> "Bırak: sil"
                 state.recording && state.sending -> "Gönderiliyor · $label: " + state.live.ifBlank { "…" }
                 state.recording -> state.live.ifBlank { "Dinliyor · bırakınca yeni $label sohbeti" }
-                else -> state.note
+                else -> state.note.removePrefix("✓").trim()
             },
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (state.cancelArmed) AndoRed else AndoTextPrimary,
+            color = when {
+                state.cancelArmed -> AndoRed
+                !state.recording && state.note.startsWith("✓") -> AndoGreen
+                else -> AndoTextPrimary
+            },
             // Long dictation wraps; past four lines the newest words stay in view.
             modifier = Modifier
-                .padding(start = if (state.recording) 10.dp else 0.dp)
+                .padding(start = if (state.recording || state.note.startsWith("✓")) 10.dp else 0.dp)
                 .weight(1f)
                 .heightIn(max = 88.dp)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState(), enabled = false, reverseScrolling = true),
@@ -827,10 +849,16 @@ fun HoldToTalkButton(
         Dictation(
             context = context,
             onPartial = { state.live = it },
+            onLevel = { state.level = it },
             onEnd = { result ->
                 state.recording = false
                 state.sending = false
-                if (!result.isNullOrBlank()) currentOnSpoken(result) else state.note = "Bir şey duyamadım"
+                if (!result.isNullOrBlank()) {
+                    currentOnSpoken(result)
+                    state.note = "✓ Gönderildi"
+                } else {
+                    state.note = "Bir şey duyamadım"
+                }
             },
         )
     }
@@ -838,7 +866,7 @@ fun HoldToTalkButton(
     var releases by remember { mutableStateOf(0) }
     LaunchedEffect(releases) {
         if (releases > 0) {
-            delay(4000)
+            delay(2500)
             state.recording = false
             state.sending = false
         }
