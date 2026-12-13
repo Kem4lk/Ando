@@ -179,6 +179,7 @@ private fun <T> inBackground(initial: T, vararg keys: Any?, compute: () -> T): S
     }
 
 private const val REQUEST_WIDGET_CONFIGURE = 0x5741
+private const val SHOW_CONTACTS = false
 
 class MainActivity : ComponentActivity() {
 
@@ -799,7 +800,8 @@ fun LauncherScreen(
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }
         }
         // The people you talk to most, right under the clock.
-        if (whatsAppContacts.isNotEmpty()) {
+        // Hidden for now (asked for); flip to bring the people strip back.
+        if (SHOW_CONTACTS && whatsAppContacts.isNotEmpty()) {
             item(key = "contacts") { ContactsStrip(contacts = whatsAppContacts) }
         }
         if (missingPermissions.isNotEmpty()) {
