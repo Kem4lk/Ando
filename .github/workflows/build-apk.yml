@@ -30,7 +30,7 @@ jobs:
         run: |
           set -e
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -maxdepth 2 -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -maxdepth 4 -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager not found under $SDK_ROOT/cmdline-tools" >&2
             find "$SDK_ROOT" -maxdepth 4 -iname "sdkmanager*" 2>/dev/null >&2 || true
