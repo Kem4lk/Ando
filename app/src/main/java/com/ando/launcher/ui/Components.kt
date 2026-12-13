@@ -575,10 +575,10 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
                     .clip(CircleShape)
                     .background(if (recording && !sending) AndoRed.wash(0.1f) else AndoSoft)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (recording) {
@@ -631,7 +631,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
             val hasText = text.isNotBlank()
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(40.dp)
                     .scale(if (recording && !sending) 1.25f else 1f)
                     .clip(CircleShape)
                     .background(if (recording && !sending) AndoRed else accent)
@@ -694,7 +694,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                         else -> "Basılı tut ve konuş, bırakınca gider"
                     },
                     tint = Color.White,
-                    modifier = Modifier.size(23.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
