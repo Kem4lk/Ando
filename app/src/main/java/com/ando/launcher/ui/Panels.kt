@@ -1,5 +1,6 @@
 package com.ando.launcher.ui
 
+import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,10 +85,23 @@ enum class SettingsShortcut(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun TopBar(settingsOpen: Boolean, onToggleSettings: () -> Unit) {
+fun TopBar(settingsOpen: Boolean, onToggleSettings: () -> Unit, onClearAll: (() -> Unit)? = null) {
     val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
         Text("Bugün", style = MaterialTheme.typography.headlineSmall, color = AndoTextPrimary, modifier = Modifier.weight(1f))
+        if (onClearAll != null) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(AndoCard)
+                    .clickable { onClearAll() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.ClearAll, contentDescription = "Tümünü temizle", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
+            }
+        }
         Box(
             modifier = Modifier
                 .size(46.dp)

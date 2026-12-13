@@ -1,5 +1,7 @@
 package com.ando.launcher
 
+import com.ando.launcher.data.DismissStore
+import com.ando.launcher.ui.SwipeAway
 import androidx.compose.runtime.State
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -205,6 +207,7 @@ class MainActivity : ComponentActivity() {
         universalSearch = UniversalSearch(applicationContext, repository)
         NotificationStore.loadFromDisk(applicationContext)
         MediaHistoryStore.loadFromDisk(applicationContext)
+        DismissStore.load(applicationContext)
         AiChatStore.load(applicationContext)
 
         setContent {
@@ -216,7 +219,9 @@ class MainActivity : ComponentActivity() {
                 val nowPlaying by NowPlayingStore.current.collectAsState()
 
                 val aiChatSnapshot by AiChatStore.byPackage.collectAsState()
-                val timeline by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot) { repository.buildTimeline() }
+                val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot) { repository.buildTimeline() }
+                val dismissed by DismissStore.state.collectAsState()
+                val timeline = remember(timelineAll, dismissed) { timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) } }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
                 val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
@@ -262,8 +267,8 @@ class MainActivity : ComponentActivity() {
 
                 Box(modifier = Modifier.fillMaxSize().background(AndoBackground)) {
                     LauncherScreen(
-                        timeline = timeline.orEmpty(),
-                        loading = timeline == null,
+                        timeline = timeline,
+                        loading = timelineAll == null,
                         live = live,
                         nowPlaying = nowPlayingUi,
                         quickActions = quickActions,
@@ -276,6 +281,10 @@ class MainActivity : ComponentActivity() {
                             if (shortcut == SettingsShortcut.PERMISSIONS) permissionsOpen = true else openSettings(shortcut)
                         },
                         onOpenPermissions = { permissionsOpen = true },
+                        onDismiss = { entry -> DismissStore.dismiss(applicationContext, entry) },
+                        onClearAll = {
+                            DismissStore.clearAll(applicationContext, timelineAll.orEmpty().maxOfOrNull { it.timestampMillis } ?: System.currentTimeMillis())
+                        },
                         onPullDown = {
                             drawerFromTop = true
                             drawerOpen = true
@@ -515,6 +524,8 @@ fun LauncherScreen(
     onSettingsShortcut: (SettingsShortcut) -> Unit,
     onOpenPermissions: () -> Unit,
     onPullDown: () -> Unit,
+    onDismiss: (TimelineEntry) -> Unit,
+    onClearAll: () -> Unit,
     onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
@@ -554,7 +565,7 @@ fun LauncherScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings) }
+        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings, onClearAll = if (timeline.isNotEmpty()) onClearAll else null) }
         if (settingsOpen) {
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }
         }
@@ -582,7 +593,9 @@ fun LauncherScreen(
             }
         } else {
             items(timeline, key = { it.key }) { entry ->
-                EntryCard(entry, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+                SwipeAway(onDismissed = { onDismiss(entry) }) {
+                    EntryCard(entry, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+                }
             }
         }
         item(key = "version") {

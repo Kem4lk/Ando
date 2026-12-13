@@ -1,5 +1,10 @@
 package com.ando.launcher.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.draggable
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -592,5 +597,42 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
         if (hint.isNotEmpty()) {
             Text(hint, style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
         }
+    }
+}
+
+/**
+ * Drag a card to the left to throw it away: past a third of its width (or with a quick fling)
+ * it slides off and [onDismissed] runs; otherwise it springs back.
+ */
+@Composable
+fun SwipeAway(onDismissed: () -> Unit, content: @Composable () -> Unit) {
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    var width by remember { mutableStateOf(1) }
+    val currentOnDismissed by androidx.compose.runtime.rememberUpdatedState(onDismissed)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .graphicsLayer {
+                translationX = offset.value
+                alpha = 1f - (kotlin.math.abs(offset.value) / width).coerceIn(0f, 1f) * 0.7f
+            }
+            .draggable(
+                orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
+                state = androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+                    scope.launch { offset.snapTo((offset.value + delta).coerceAtMost(0f)) }
+                },
+                onDragStopped = { velocity ->
+                    if (offset.value < -width / 3f || velocity < -1800f) {
+                        offset.animateTo(-width.toFloat() * 1.1f, androidx.compose.animation.core.tween(180))
+                        currentOnDismissed()
+                    } else {
+                        offset.animateTo(0f, androidx.compose.animation.core.spring())
+                    }
+                },
+            ),
+    ) {
+        content()
     }
 }
