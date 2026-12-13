@@ -303,7 +303,7 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                             .clip(RoundedCornerShape(20.dp))
                             .background(AndoCard)
                             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                            .padding(vertical = 16.dp, horizontal = 4.dp),
                     ) {
                         // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
                         ActionIcon(
@@ -312,8 +312,8 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                             style = ActionIconStyleStore.current.value,
                             enabled = missing == null,
                             contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
-                            box = 36.dp,
-                            glyph = 30.dp,
+                            box = 44.dp,
+                            glyph = 36.dp,
                             appIcon = action.appIcon,
                         )
                     }
