@@ -187,6 +187,17 @@ class RealContentRepository(private val context: Context) {
     }
 
     /** AI apps accept no inline reply, so the dictated question is handed to the app itself. */
+    /**
+     * Sends [text] inside the conversation called [title] when the screen reader is on: the app
+     * is opened, the conversation found, the message typed and sent, then the phone returns home.
+     * Without it (or without a title) the app gets the text as a new chat, as before.
+     */
+    private fun askAiInChat(packageName: String, title: String?, text: String, opener: (() -> Unit)? = null): Boolean {
+        if (title.isNullOrBlank() || !AndoScreenReaderService.isRunning()) return askAi(packageName, text)
+        if (opener != null) opener() else launchPackage(packageName)
+        return AndoScreenReaderService.sendInConversation(packageName, title, text)
+    }
+
     private fun askAi(packageName: String, text: String): Boolean {
         val shared = runCatching {
             context.startActivity(
@@ -337,7 +348,9 @@ class RealContentRepository(private val context: Context) {
                     if (!opened) openApp()
                 },
                 reply = when {
-                    entry.id in AI_APP_IDS -> ReplySpec("$name uygulamasına sor…", emptyList(), "$name açılıyor") { askAi(installedPackage, it) }
+                    entry.id in AI_APP_IDS -> ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") {
+                        askAiInChat(installedPackage, title, it) { if (n.contentIntent?.let { pi -> runCatching { pi.send() }.isSuccess } != true) openApp() }
+                    }
                     n.replyAction != null -> ReplySpec(
                         placeholder = "Yanıtla…",
                         chips = if (entry.id in CHAT_APP_IDS) listOf("Tamam 👍", "Birazdan dönerim") else emptyList(),
@@ -385,7 +398,7 @@ class RealContentRepository(private val context: Context) {
                         hasArtifacts = chat.hasArtifacts,
                     ),
                     onClick = { launchPackage(pkg) },
-                    reply = ReplySpec("$name uygulamasına sor…", emptyList(), "$name açılıyor") { askAi(pkg, it) },
+                    reply = ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") { askAiInChat(pkg, chat.title, it) },
                 )
             }
         }

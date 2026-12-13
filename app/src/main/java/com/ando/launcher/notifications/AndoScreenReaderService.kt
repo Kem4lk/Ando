@@ -3,6 +3,7 @@ package com.ando.launcher.notifications
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -11,7 +12,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 /**
  * Reads the conversation on screen while Claude, ChatGPT or Gemini is open (the manifest limits
  * it to those packages) and keeps its title, last question, last answer and whether a reply is
- * still being written in [AiChatStore]. It never clicks, types or sends anything anywhere.
+ * still being written in [AiChatStore]. When you answer from an AI card it also opens that
+ * conversation, types your message and sends it (see [sendInConversation]); nothing else.
  *
  * None of these apps publish their layout, so the screen is read by position: the short text in
  * the top bar is the title, text bubbles pushed to the right are the user's, full-width text is
@@ -49,18 +51,24 @@ class AndoScreenReaderService : AccessibilityService() {
 
     private fun capture() {
         val root = rootInActiveWindow ?: return
-        val packageName = root.packageName?.toString() ?: return
-        if (packageName !in AI_PACKAGES) return
+        val seen = read(root) ?: return
+        AiChatStore.record(applicationContext, root.packageName.toString(), seen)
+    }
+
+    /** The conversation on screen, or null when this is not a conversation screen. */
+    private fun read(root: AccessibilityNodeInfo): AiChatSnapshot? {
+        val packageName = root.packageName?.toString() ?: return null
+        if (packageName !in AI_PACKAGES) return null
         val screen = Rect()
         root.getBoundsInScreen(screen)
         val height = screen.height()
         val width = screen.width()
-        if (height <= 0 || width <= 0) return
+        if (height <= 0 || width <= 0) return null
 
         val scan = Scan()
         walk(root, scan, 0)
         // No message box means this is a menu, the chat list or settings, not a conversation.
-        if (!scan.hasComposer) return
+        if (!scan.hasComposer) return null
 
         val topBarEnd = screen.top + (height * 0.15f).toInt()
         val bodyEnd = minOf(scan.composerTop, screen.top + (height * 0.92f).toInt())
@@ -77,13 +85,10 @@ class AndoScreenReaderService : AccessibilityService() {
         val rightEdge = screen.left + (width * 0.18f).toInt()
         val lastPrompt = body.lastOrNull { it.bounds.left > rightEdge && it.text.length >= 4 }?.text.orEmpty()
         val lastAnswer = body.lastOrNull { it.bounds.left <= rightEdge && it.text.length >= 20 }?.text.orEmpty()
-        if (lastPrompt.isBlank() && lastAnswer.isBlank()) return
+        if (lastPrompt.isBlank() && lastAnswer.isBlank()) return null
 
         val title = titlePiece?.text ?: firstWords(lastPrompt.ifBlank { lastAnswer }, 6)
-        AiChatStore.record(
-            applicationContext,
-            packageName,
-            AiChatSnapshot(
+        return AiChatSnapshot(
                 title = title,
                 titleDerived = titlePiece == null,
                 lastPrompt = lastPrompt.take(400),
@@ -92,9 +97,159 @@ class AndoScreenReaderService : AccessibilityService() {
                 draft = scan.draft.take(200),
                 updatedMillis = System.currentTimeMillis(),
                 hasArtifacts = scan.artifacts,
-            ),
         )
     }
+
+    // ---- answering inside an existing conversation ----
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    private class SendRequest(val packageName: String, val title: String, val text: String) {
+        val startedAt = System.currentTimeMillis()
+        var lastAction = 0L
+        var textSet = false
+        var scrolls = 0
+    }
+
+    private var request: SendRequest? = null
+
+    private fun begin(req: SendRequest) {
+        request = req
+        handler.removeCallbacks(sendTick)
+        handler.postDelayed(sendTick, 600)
+    }
+
+    private val sendTick = object : Runnable {
+        override fun run() {
+            val req = request ?: return
+            val done = runCatching { step(req) }.getOrDefault(false)
+            if (done) {
+                request = null
+            } else if (System.currentTimeMillis() - req.startedAt > SEND_TIMEOUT_MS) {
+                request = null
+                fail(req)
+            } else {
+                handler.postDelayed(this, 450)
+            }
+        }
+    }
+
+    /** One look at the screen and at most one action. True when the message has been sent. */
+    private fun step(req: SendRequest): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != req.packageName) return false
+        val now = System.currentTimeMillis()
+        if (now - req.lastAction < 900) return false
+        val nodes = flatten(root)
+        val composer = nodes.firstOrNull { it.isEditable && it.isVisibleToUser }
+        val here = read(root)
+
+        if (composer != null && here != null && sameTitle(here.title, req.title)) {
+            if (!req.textSet) {
+                composer.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, req.text) }
+                req.textSet = composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                req.lastAction = now
+                return false
+            }
+            val composerBounds = Rect().also { composer.getBoundsInScreen(it) }
+            val send = nodes
+                .filter { it.isVisibleToUser && it.isEnabled && !it.isEditable && SEND_BUTTON.containsMatchIn(labelOf(it)) }
+                .filter { Rect().also { r -> it.getBoundsInScreen(r) }.centerY() >= composerBounds.top - 250 }
+                .maxByOrNull { Rect().also { r -> it.getBoundsInScreen(r) }.right }
+                ?.let { clickable(it) }
+                ?: return false
+            send.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            // Sent: back to the home screen, as if the app had never been opened.
+            handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 900)
+            return true
+        }
+
+        // Not in the right conversation yet: tap it if it is listed, else open the list.
+        val target = nodes.firstOrNull { node ->
+            !node.isEditable && node.isVisibleToUser && sameTitle(labelOf(node), req.title) &&
+                (here == null || !sameTitle(here.title, labelOf(node)))
+        }?.let { clickable(it) }
+        if (target != null) {
+            target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            req.lastAction = now
+            req.textSet = false
+            return false
+        }
+        if (composer != null) {
+            val menu = nodes.firstOrNull { it.isVisibleToUser && MENU_BUTTON.containsMatchIn(labelOf(it)) }?.let { clickable(it) }
+            if (menu != null) {
+                menu.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                req.lastAction = now
+            }
+            return false
+        }
+        // The list is open but the chat is further down.
+        if (req.scrolls < 8) {
+            val list = nodes.firstOrNull { it.isScrollable && it.isVisibleToUser }
+            if (list != null && list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+                req.scrolls++
+                req.lastAction = now
+            }
+        }
+        return false
+    }
+
+    private fun fail(req: SendRequest) {
+        runCatching {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Ando", req.text))
+        }
+        android.widget.Toast.makeText(
+            applicationContext,
+            "Sohbet bulunamadı, mesaj gönderilmedi. Metin panoya kopyalandı.",
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    private fun labelOf(node: AccessibilityNodeInfo): String =
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: node.contentDescription?.toString()?.trim().orEmpty()
+
+    /** The node itself if it takes taps, else the nearest ancestor that does. */
+    private fun clickable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth++ < 8) {
+            if (current.isClickable) return current
+            current = current.parent
+        }
+        return null
+    }
+
+    private fun flatten(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        val stack = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        while (stack.isNotEmpty() && out.size < 3000) {
+            val node = stack.removeLast()
+            out += node
+            for (i in node.childCount - 1 downTo 0) runCatching { node.getChild(i) }.getOrNull()?.let { stack.add(it) }
+        }
+        return out
+    }
+
+    private fun sameTitle(a: String, b: String): Boolean {
+        val x = normTitle(a)
+        val y = normTitle(b)
+        if (x.isEmpty() || y.isEmpty()) return false
+        // A list row may cut a long title short, and a derived title is only its first words.
+        return x == y || (minOf(x.length, y.length) >= 12 && (x.startsWith(y) || y.startsWith(x)))
+    }
+
+    private fun normTitle(text: String): String =
+        text.trim().trimEnd('…', '.').trim().lowercase(java.util.Locale("tr")).replace(Regex("\\s+"), " ")
 
     private fun walk(node: AccessibilityNodeInfo, scan: Scan, depth: Int) {
         if (depth > 70 || scan.visited++ > 2500 || !node.isVisibleToUser) return
@@ -131,6 +286,26 @@ class AndoScreenReaderService : AccessibilityService() {
     }
 
     companion object {
+        private const val SEND_TIMEOUT_MS = 20_000L
+        private val SEND_BUTTON = Regex("(?i)(gönder|send|submit)")
+        private val MENU_BUTTON = Regex("(?i)^(menü|menu|open menu|menüyü aç|sohbetler|chats|recents|geçmiş|history|sidebar|kenar çubuğu|open sidebar|navigation drawer|gezinme)")
+
+        @Volatile
+        private var instance: AndoScreenReaderService? = null
+
+        /** True when the service is on and able to answer inside a conversation. */
+        fun isRunning(): Boolean = instance != null
+
+        /**
+         * Opens [title] in [packageName] (already being launched by the caller), types [text] and
+         * sends it there. Returns false when the service is not running.
+         */
+        fun sendInConversation(packageName: String, title: String, text: String): Boolean {
+            val service = instance ?: return false
+            service.handler.post { service.begin(SendRequest(packageName, title, text)) }
+            return true
+        }
+
         /** Buttons that sit in the top bar next to (or instead of) the conversation title. */
         val ARTIFACTS_LABEL = Regex("(?i)(yapıtlar|yapıt|artifacts|artifact|artefaktlar)")
         val UI_LABELS = setOf(
