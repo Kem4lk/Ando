@@ -22,6 +22,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -369,7 +370,7 @@ private class Dictation(
     private fun listenAgain() {
         handler.postDelayed({
             if (holding && !cancelled) runCatching { listen() }
-        }, 150)
+        }, 30)
     }
 
     private fun listen() {
@@ -512,13 +513,18 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                             text = when {
                                 cancelArmed -> "Bırak: sil"
                                 live.isBlank() -> "Dinliyor…"
-                                else -> live.takeLast(60)
+                                else -> live
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = if (cancelArmed) AndoRed else AndoTextPrimary,
                             maxLines = 1,
-                            modifier = Modifier.padding(start = 10.dp),
+                            softWrap = false,
+                            // Pinned to its end: the word just spoken is always the one in view.
+                            modifier = Modifier
+                                .padding(start = 10.dp)
+                                .weight(1f)
+                                .horizontalScroll(androidx.compose.foundation.rememberScrollState(), enabled = false, reverseScrolling = true),
                         )
                     }
                 } else {
