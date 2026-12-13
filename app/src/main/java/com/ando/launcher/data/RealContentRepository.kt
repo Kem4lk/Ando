@@ -171,6 +171,14 @@ class RealContentRepository(private val context: Context) {
     fun launchApp(packageName: String) = launchPackage(packageName)
 
     /** The AI app used most recently (Claude, ChatGPT, Gemini): its package, name and icon. */
+    /** WhatsApp (or WhatsApp Business), for its button at the bottom left. */
+    fun whatsAppApp(): Triple<String, String, ImageBitmap?>? {
+        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { isInstalled(it) && packageManager.getLaunchIntentForPackage(it) != null }
+            ?: return null
+        val (name, icon) = realAppIdentity(pkg, "WhatsApp")
+        return Triple(pkg, name, icon)
+    }
+
     fun lastAiApp(): Triple<String, String, ImageBitmap?>? {
         val installed = AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }
             .mapNotNull { e -> e.packageCandidates.firstOrNull { isInstalled(it) && packageManager.getLaunchIntentForPackage(it) != null } }
@@ -1022,7 +1030,6 @@ class RealContentRepository(private val context: Context) {
             "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             "calendar_add" -> Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
             "phone_dial" -> Intent(Intent.ACTION_DIAL)
-            "sms_new" -> if (pkg == Telephony.Sms.getDefaultSmsPackage(context)) Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")) else null
             else -> null
         }
         if (specific != null && runCatching {
@@ -1059,7 +1066,8 @@ class RealContentRepository(private val context: Context) {
             "phone_dial" -> resolve(Intent(Intent.ACTION_DIAL))
                 ?: runCatching { (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage }.getOrNull()
             // Messaging means WhatsApp where it is installed; plain SMS otherwise.
-            "sms_new" -> installed("com.whatsapp", "com.whatsapp.w4b") ?: Telephony.Sms.getDefaultSmsPackage(context)
+            // The phone's own messages app (WhatsApp has its own button at the bottom).
+            "sms_new" -> Telephony.Sms.getDefaultSmsPackage(context)
             "mail" -> resolve(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")))
                 ?: installed("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
             "youtube" -> installed("com.google.android.youtube")
@@ -1401,8 +1409,8 @@ class RealContentRepository(private val context: Context) {
         actions += QuickAction("phone_dial", "Ara", Icons.Filled.Call, Color(0xFF18A058)) {
             safeStart(Intent(Intent.ACTION_DIAL))
         }
-        actions += QuickAction("sms_new", "Mesaj", Icons.Rounded.Sms, Color(0xFF2470F0)) {
-            safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")))
+        actions += QuickAction("sms_new", "Mesajlar", Icons.Rounded.Sms, Color(0xFF2470F0)) {
+            Telephony.Sms.getDefaultSmsPackage(context)?.let { launchPackage(it) } ?: safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")))
         }
         // The phone's own mail and music apps, whichever they are.
         actions += QuickAction("mail", "Posta", Icons.Filled.Public, Color(0xFF4263EB)) {

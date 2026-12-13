@@ -332,6 +332,7 @@ class MainActivity : ComponentActivity() {
                 val timeline = remember(timelineAll, dismissed) { timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) } }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
                 val lastAi by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick, aiChatSnapshot) { repository.lastAiApp() }
+                val whatsApp by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick) { repository.whatsAppApp() }
                 val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot, sentSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
                 val updateStatus by Updater.status.collectAsState()
@@ -419,6 +420,7 @@ class MainActivity : ComponentActivity() {
                         onRestoreLive = { key -> DismissStore.restoreLive(applicationContext, key) },
                         quickActions = quickActions,
                         lastAi = lastAi,
+                        whatsApp = whatsApp,
                         onOpenApp = { pkg -> repository.launchApp(pkg) },
                         onAskAi = { pkg, text -> repository.askAiNewChat(pkg, text) },
                         whatsAppContacts = whatsAppContacts,
@@ -739,6 +741,7 @@ fun LauncherScreen(
     onRestoreLive: (String) -> Unit,
     quickActions: List<QuickAction>,
     lastAi: Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?,
+    whatsApp: Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?,
     onOpenApp: (String) -> Unit,
     onAskAi: (String, String) -> Unit,
     whatsAppContacts: List<ContactAvatar>,
@@ -880,6 +883,32 @@ fun LauncherScreen(
     ) {
         Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextSecondary, modifier = Modifier.size(20.dp))
         Text("Ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextPrimary)
+    }
+    // WhatsApp, bottom left, opposite the AI button (hidden while that one is listening).
+    if (whatsApp != null && !talk.active) {
+        val (pkg, name, icon) = whatsApp
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp)
+                .size(50.dp)
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(AndoCard)
+                .clickable { onOpenApp(pkg) },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (icon != null) {
+                androidx.compose.foundation.Image(
+                    icon,
+                    contentDescription = name,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().scale(1.12f),
+                )
+            } else {
+                Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
+            }
+        }
     }
     // The AI app used last, bottom right, on the same line as search: a tap opens it; held, it
     // listens, and letting go sends what was said there as a new chat.
