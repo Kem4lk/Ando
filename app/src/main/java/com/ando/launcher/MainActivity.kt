@@ -86,6 +86,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -881,7 +882,13 @@ fun LauncherScreen(
                 .padding(end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp),
         ) {
             if (icon != null) {
-                androidx.compose.foundation.Image(icon, contentDescription = name, modifier = Modifier.size(30.dp).clip(CircleShape))
+                // The icon fills the whole circle (app icons carry a transparent margin, hence the zoom).
+                androidx.compose.foundation.Image(
+                    icon,
+                    contentDescription = name,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().scale(1.3f),
+                )
             } else {
                 Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
             }
