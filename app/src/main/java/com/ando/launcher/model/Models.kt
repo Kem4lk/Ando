@@ -107,6 +107,8 @@ data class QuickAction(
     /** Set when the action needs a permission that isn't granted yet — tapping should request
      *  it instead of running [onClick]. */
     val missingPermission: String? = null,
+    /** The icon of the app this action opens, for the "Uygulama" icon set. */
+    val appIcon: ImageBitmap? = null,
     val onClick: () -> Unit,
 )
 

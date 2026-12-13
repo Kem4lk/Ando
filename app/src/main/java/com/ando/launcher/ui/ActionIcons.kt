@@ -32,6 +32,7 @@ import com.ando.launcher.ui.theme.AndoTextPrimary
 enum class ActionIconStyle(val label: String) {
     COLOR("Renkli"),
     LINE("Çizgi"),
+    APP("Uygulama"),
 }
 
 object ActionIconStyleStore {
@@ -71,6 +72,7 @@ fun ActionIcon(
     contentDescription: String?,
     box: Dp = 52.dp,
     glyph: Dp = 44.dp,
+    appIcon: androidx.compose.ui.graphics.ImageBitmap? = null,
 ) {
     Box(
         modifier = Modifier
@@ -79,9 +81,12 @@ fun ActionIcon(
             .alpha(if (enabled) 1f else 0.4f),
         contentAlignment = Alignment.Center,
     ) {
-        when (style) {
-            ActionIconStyle.COLOR -> FilledIcon(id, accent, AndoCard, Modifier.size(glyph))
-            ActionIconStyle.LINE -> LineIcon(id, AndoTextPrimary, Modifier.size(glyph))
+        when {
+            // The real app's own icon; drawn icons stand in where there is none.
+            style == ActionIconStyle.APP && appIcon != null ->
+                androidx.compose.foundation.Image(appIcon, contentDescription = null, modifier = Modifier.size(glyph * 0.9f))
+            style == ActionIconStyle.LINE -> LineIcon(id, AndoTextPrimary, Modifier.size(glyph))
+            else -> FilledIcon(id, accent, AndoCard, Modifier.size(glyph))
         }
     }
 }

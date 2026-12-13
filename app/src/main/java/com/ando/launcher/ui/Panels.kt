@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.ando.launcher.model.ContactAvatar
 import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
+import com.ando.launcher.util.toImageBitmap
 import com.ando.launcher.ui.theme.AndoBackground
 import com.ando.launcher.ui.theme.AndoCard
 import com.ando.launcher.ui.theme.AndoGreen
@@ -242,6 +243,15 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
 private fun ActionIconStylePicker() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val selected = ActionIconStyleStore.current.value
+    // The phone's camera app, to show what the "Uygulama" set looks like.
+    val cameraIcon = androidx.compose.runtime.remember {
+        runCatching {
+            val pm = context.packageManager
+            val pkg = pm.resolveActivity(android.content.Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName?.takeUnless { it == "android" } ?: return@runCatching null
+            pm.getApplicationIcon(pkg).toImageBitmap()
+        }.getOrNull()
+    }
     Text(
         "Aksiyon ikonları",
         style = MaterialTheme.typography.labelLarge,
@@ -260,7 +270,7 @@ private fun ActionIconStylePicker() {
                     .clickable { ActionIconStyleStore.set(context, style) }
                     .padding(vertical = 8.dp),
             ) {
-                ActionIcon("camera", Color(0xFF7B5CFA), style, enabled = true, contentDescription = null, box = 40.dp, glyph = 34.dp)
+                ActionIcon("camera", Color(0xFF7B5CFA), style, enabled = true, contentDescription = null, box = 40.dp, glyph = 34.dp, appIcon = cameraIcon)
                 Text(
                     style.label,
                     style = MaterialTheme.typography.labelSmall,
@@ -301,6 +311,7 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                             contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
                             box = 36.dp,
                             glyph = 30.dp,
+                            appIcon = action.appIcon,
                         )
                     }
                 }

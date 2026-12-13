@@ -867,6 +867,30 @@ class RealContentRepository(private val context: Context) {
         return banks.maxByOrNull { used[it]?.totalTimeInForeground ?: 0L }
     }
 
+    /** Which app a quick action opens: the phone's default for it where there is one. */
+    private fun appBehind(id: String): String? {
+        fun resolve(intent: Intent): String? = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName?.takeUnless { it == "android" || "resolver" in it }
+        fun installed(vararg packages: String): String? = packages.firstOrNull { isInstalled(it) }
+        return when (id) {
+            "camera" -> resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+            "web" -> resolve(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+            "calendar_add" -> resolve(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
+                ?: installed("com.google.android.calendar", "com.samsung.android.calendar")
+            "phone_dial" -> resolve(Intent(Intent.ACTION_DIAL))
+                ?: runCatching { (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage }.getOrNull()
+            "sms_new" -> Telephony.Sms.getDefaultSmsPackage(context)
+            "mail" -> resolve(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")))
+                ?: installed("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
+            "youtube" -> installed("com.google.android.youtube")
+            "music" -> resolve(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
+                ?: installed("com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music")
+            "bank" -> bankApp()
+            "files_browse" -> installed("com.google.android.apps.nbu.files", "com.sec.android.app.myfiles", "com.google.android.documentsui")
+            else -> null
+        }
+    }
+
     /** Opens the default app of a kind (mail, music); false when the phone has none. */
     private fun openAppCategory(category: String): Boolean = runCatching {
         context.startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, category).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1225,7 +1249,11 @@ class RealContentRepository(private val context: Context) {
             }.isSuccess
             if (!opened) safeStart(Intent("android.intent.action.VIEW_DOWNLOADS"))
         }
-        return actions
+        // The icons of the apps behind each action, for the "Uygulama" icon set.
+        return actions.map { action ->
+            val pkg = runCatching { appBehind(action.id) }.getOrNull()
+            if (pkg == null) action else action.copy(appIcon = realAppIdentity(pkg, "").second)
+        }
     }
 
     private fun relativeTime(millis: Long): String {
