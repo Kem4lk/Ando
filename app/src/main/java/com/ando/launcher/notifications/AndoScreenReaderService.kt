@@ -331,6 +331,9 @@ class AndoScreenReaderService : AccessibilityService() {
             "geçici sohbet", "temporary chat", "yükselt", "upgrade", "oturum aç", "sign in",
         )
 
+        /** The app's "1 tanesi hâlâ çalışıyor" line; it is a task count, never a message. */
+        fun isRunningTasksLine(text: String): Boolean = text.length < 80 && RUNNING_TASKS.containsMatchIn(text)
+
         fun isUiLabel(text: String): Boolean = text.trim().lowercase(java.util.Locale("tr")) in UI_LABELS
 
         val APP_NAMES = mapOf(

@@ -52,6 +52,8 @@ object AiChatStore {
         val newest = list.firstOrNull()
         // Without a real title the "title" changes as the chat goes on; treat it as the same chat for a while.
         val previous = list.firstOrNull { it.title == seen.title }
+            // The same chat seen first without its title (or with it): same last question.
+            ?: list.firstOrNull { seen.lastPrompt.length >= 8 && it.lastPrompt == seen.lastPrompt }
             ?: newest?.takeIf { seen.titleDerived && it.titleDerived && seen.updatedMillis - it.updatedMillis < 10 * 60_000 }
         val merged = if (previous == null) {
             seen

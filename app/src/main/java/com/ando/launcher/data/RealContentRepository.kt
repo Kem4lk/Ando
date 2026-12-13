@@ -288,8 +288,8 @@ class RealContentRepository(private val context: Context) {
     private fun threadKey(entry: TimelineEntry): String = when (val c = entry.content) {
         is EntryContent.Chat -> "chat|${entry.appName}|${c.groupName ?: c.sender}"
         is EntryContent.Sms -> if (c.otpCode != null) entry.key else "sms|${c.sender}"
-        is EntryContent.AiChat -> "ai|${entry.appName}|${c.title}"
-        is EntryContent.AiConversation -> "ai|${entry.appName}|${c.title}"
+        is EntryContent.AiChat -> "ai|${entry.appName}|${normTitle(c.title)}"
+        is EntryContent.AiConversation -> "ai|${entry.appName}|${normTitle(c.title)}"
         is EntryContent.AiUsage -> "aiusage|${entry.appName}"
         is EntryContent.Email -> "mail|${c.sender}|${c.subject}"
         is EntryContent.Call -> "call|${c.name}"
@@ -306,9 +306,23 @@ class RealContentRepository(private val context: Context) {
      * activity was, and (for chats and SMS) carries the last few messages so nothing is lost by
      * folding them together. [sorted] is newest first.
      */
-    private fun collapseThreads(sorted: List<TimelineEntry>): List<TimelineEntry> =
-        sorted.groupBy { threadKey(it) }.map { (thread, group) ->
-            val newest = group.first()
+    private fun collapseThreads(sorted: List<TimelineEntry>): List<TimelineEntry> {
+        // A notification may carry a shortened chat title; fold it into the conversation it starts.
+        val conversations = sorted.mapNotNull { e -> (e.content as? EntryContent.AiConversation)?.let { e.appName to normTitle(it.title) } }
+        fun keyOf(e: TimelineEntry): String {
+            val key = threadKey(e)
+            val c = e.content as? EntryContent.AiChat ?: return key
+            val t = normTitle(c.title)
+            val match = conversations.firstOrNull { (app, title) ->
+                app == e.appName && (title == t || (minOf(title.length, t.length) >= 12 && (title.startsWith(t) || t.startsWith(title))))
+            }
+            return match?.let { "ai|${it.first}|${it.second}" } ?: key
+        }
+        return sorted.groupBy { keyOf(it) }.map { (thread, group) ->
+            // For an AI chat the conversation card (title, status, summary) stands for the thread.
+            val newest = group.firstOrNull { it.content is EntryContent.AiConversation }
+                ?.copy(timestampMillis = group.first().timestampMillis, meta = group.first().meta)
+                ?: group.first()
             val recent = group.take(4).reversed()
             val content = when (val c = newest.content) {
                 is EntryContent.Chat -> if (group.size == 1) c else c.copy(
@@ -328,6 +342,10 @@ class RealContentRepository(private val context: Context) {
                 ownReplies = group.reversed().flatMap { it.ownReplies },
             )
         }.sortedByDescending { it.timestampMillis }
+    }
+
+    private fun normTitle(text: String): String =
+        text.trim().trimEnd('…', '.').trim().lowercase(java.util.Locale("tr")).replace(Regex("\\s+"), " ")
 
     private fun buildNotificationEntries(entry: CatalogEntry, notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
         val installedPackage = entry.packageCandidates.firstOrNull { isInstalled(it) } ?: return emptyList()
@@ -404,7 +422,18 @@ class RealContentRepository(private val context: Context) {
             if (!isInstalled(pkg)) return@flatMap emptyList<TimelineEntry>()
             val (name, iconBitmap) = realAppIdentity(pkg, entry.fallbackName)
             // Cards saved by an earlier version could carry a button's name as their title.
-            chats.filterNot { AndoScreenReaderService.isUiLabel(it.title) }.take(8).map { chat ->
+            chats
+                .filterNot { AndoScreenReaderService.isUiLabel(it.title) || AndoScreenReaderService.isRunningTasksLine(it.title) }
+                // Saved by an earlier version: the task-count line was taken for a message.
+                .map { c ->
+                    c.copy(
+                        lastPrompt = c.lastPrompt.takeUnless { AndoScreenReaderService.isRunningTasksLine(it) }.orEmpty(),
+                        lastAnswer = c.lastAnswer.takeUnless { AndoScreenReaderService.isRunningTasksLine(it) }.orEmpty(),
+                    )
+                }
+                .distinctBy { normTitle(it.title) }
+                .distinctBy { it.lastPrompt.ifBlank { it.title } }
+                .take(8).map { chat ->
                 val fresh = now - chat.updatedMillis < 90_000
                 val base = when {
                     chat.generating && fresh -> "Çalışıyor"
