@@ -784,7 +784,7 @@ fun LauncherScreen(
             start = 16.dp,
             end = 16.dp,
             // The top bar sits right at the top edge, where the (hidden) status bar would be.
-            top = 6.dp,
+            top = 18.dp,
             bottom = bars.calculateBottomPadding() + 84.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
