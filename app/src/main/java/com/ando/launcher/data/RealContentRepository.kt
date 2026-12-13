@@ -724,19 +724,19 @@ class RealContentRepository(private val context: Context) {
 
     fun buildQuickActions(): List<QuickAction> {
         val actions = mutableListOf<QuickAction>()
-        actions += QuickAction("camera_photo", "Fotoğraf", Icons.Filled.CameraAlt, Color(0xFF6B5CF5)) {
+        actions += QuickAction("camera_photo", "Fotoğraf", Icons.Filled.CameraAlt, Color(0xFF7B5CFA)) {
             openCameraCapture(video = false)
         }
-        actions += QuickAction("camera_video", "Video", Icons.Filled.Videocam, Color(0xFFF2542D)) {
+        actions += QuickAction("camera_video", "Video", Icons.Filled.Videocam, Color(0xFFE0382B)) {
             openCameraCapture(video = true)
         }
-        actions += QuickAction("calendar_add", "Etkinlik", Icons.Filled.Event, AppCatalog.calendar.accent) {
+        actions += QuickAction("calendar_add", "Etkinlik", Icons.Filled.Event, Color(0xFF0E9AA7)) {
             safeStart(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
         }
-        actions += QuickAction("phone_dial", "Ara", Icons.Filled.Call, AppCatalog.phone.accent) {
+        actions += QuickAction("phone_dial", "Ara", Icons.Filled.Call, Color(0xFF18A058)) {
             safeStart(Intent(Intent.ACTION_DIAL))
         }
-        actions += QuickAction("sms_new", "Mesaj", Icons.Filled.Sms, AppCatalog.messages.accent) {
+        actions += QuickAction("sms_new", "Mesaj", Icons.Filled.Sms, Color(0xFF2470F0)) {
             safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")))
         }
         val hasFiles = hasFilesAccess()

@@ -158,7 +158,7 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(24.dp))
-                            .background(if (missing != null) Color(0xFFE6E6EC) else action.accent.wash(0.15f))
+                            .background(AndoCard)
                             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
                             .padding(top = 16.dp, bottom = 14.dp, start = 6.dp, end = 6.dp),
                     ) {
