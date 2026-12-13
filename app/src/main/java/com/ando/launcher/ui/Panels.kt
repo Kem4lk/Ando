@@ -116,7 +116,7 @@ fun TopBar(
             }
         }
         val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-        Box(Modifier.weight(1f)) {
+        Box {
             Text(
                 java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
                 style = MaterialTheme.typography.titleMedium,
@@ -141,6 +141,20 @@ fun TopBar(
                     .padding(horizontal = 16.dp, vertical = 11.dp),
             )
         }
+        // Settings, right beside the time.
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .rotate(rotation)
+                .clip(CircleShape)
+                .background(if (settingsOpen) AndoTextPrimary else AndoCard)
+                .clickable { onToggleSettings() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) AndoBackground else AndoTextPrimary, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.weight(1f))
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         minimized.take(4).forEach { item ->
             Box(
@@ -164,7 +178,6 @@ fun TopBar(
         // The widget page (it also slides in from the right edge).
         Box(
             modifier = Modifier
-                .padding(end = 8.dp)
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(AndoCard)
@@ -172,17 +185,6 @@ fun TopBar(
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
-        }
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .rotate(rotation)
-                .clip(CircleShape)
-                .background(if (settingsOpen) AndoTextPrimary else AndoCard)
-                .clickable { onToggleSettings() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) AndoBackground else AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
     }
 }

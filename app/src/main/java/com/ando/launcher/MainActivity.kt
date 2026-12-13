@@ -107,6 +107,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -443,14 +444,6 @@ class MainActivity : ComponentActivity() {
                         onGrantPermission = { permission -> requestPermission(permission) },
                     )
 
-                    // Keeps the feed from scrolling underneath the status bar / camera cutout.
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .windowInsetsTopHeight(WindowInsets.displayCutout)
-                            .background(AndoBackground.copy(alpha = 0.96f)),
-                    )
 
                     // Edge-swipe zone: drag right from the left edge to reveal the all-apps drawer.
                     if (!drawerOpen && !permissionsOpen) {
@@ -790,7 +783,8 @@ fun LauncherScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = bars.calculateTopPadding() + 10.dp,
+            // The top bar sits right at the top edge, where the (hidden) status bar would be.
+            top = 6.dp,
             bottom = bars.calculateBottomPadding() + 84.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -839,6 +833,17 @@ fun LauncherScreen(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onCheckUpdate() }.padding(vertical = 10.dp),
             )
         }
+    }
+    // Once the feed scrolls, the camera cutout gets a backing so cards do not run under it.
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
+    if (scrolled) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.displayCutout)
+                .background(AndoBackground.copy(alpha = 0.96f)),
+        )
     }
     // The same everything-search as pulling down from the top, always within reach of the thumb.
     Row(
