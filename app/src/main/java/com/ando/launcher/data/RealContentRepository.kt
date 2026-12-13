@@ -608,7 +608,12 @@ class RealContentRepository(private val context: Context) {
                         title = chat.title,
                         status = status,
                         live = (chat.generating && fresh) || tasks != null,
-                        summary = fewWords(chat.lastPrompt.ifBlank { chat.lastAnswer }, 14),
+                        // Already-saved chats may hold a button's label ("Yapıtlar") as their last message.
+                        summary = fewWords(
+                            chat.lastPrompt.takeUnless { AndoScreenReaderService.isUiLabel(it) }.orEmpty()
+                                .ifBlank { chat.lastAnswer.takeUnless { AndoScreenReaderService.isUiLabel(it) }.orEmpty() },
+                            14,
+                        ),
                         draft = fewWords(chat.draft, 10),
                         hasArtifacts = chat.hasArtifacts,
                     ),

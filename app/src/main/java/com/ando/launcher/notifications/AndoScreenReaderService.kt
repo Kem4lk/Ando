@@ -100,6 +100,8 @@ class AndoScreenReaderService : AccessibilityService() {
 
         val body = scan.pieces
             .filter { it.bounds.centerY() in topBarEnd until bodyEnd }
+            // Buttons ("Yapıtlar", "Paylaş", ...) are not messages.
+            .filterNot { isUiLabel(it.text) }
             .sortedBy { it.bounds.top }
         val rightEdge = screen.left + (width * 0.18f).toInt()
         val lastPrompt = body.lastOrNull { it.bounds.left > rightEdge && it.text.length >= 4 }?.text.orEmpty()
