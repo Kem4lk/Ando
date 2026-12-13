@@ -352,7 +352,7 @@ class RealContentRepository(private val context: Context) {
                 in CHAT_APP_IDS -> EntryContent.Chat(
                     sender = title,
                     text = n.text,
-                    avatar = n.avatar,
+                    avatar = n.avatar ?: if (n.isGroup) null else AvatarCache.get(context, title),
                     groupName = n.conversationTitle?.takeIf { n.isGroup || it != title },
                 )
                 in AI_APP_IDS -> EntryContent.AiChat(title, n.text)
@@ -501,22 +501,25 @@ class RealContentRepository(private val context: Context) {
 
     /** "En sık yazışılanlar" — built from how often each sender has shown up in captured
      *  WhatsApp notifications, since WhatsApp exposes no contact-frequency API of its own. */
+    /** "En sık yazışılanlar" — people who show up most in WhatsApp / Telegram notifications,
+     *  with their profile picture (from those notifications, or else the phone's contacts). */
     fun buildWhatsAppContacts(): List<ContactAvatar> {
         if (!isNotificationAccessEnabled()) return emptyList()
-        val installedPackage = AppCatalog.whatsapp.packageCandidates.firstOrNull { isInstalled(it) } ?: return emptyList()
-        val (name, _) = realAppIdentity(installedPackage, AppCatalog.whatsapp.fallbackName)
-        val openApp = { launchPackage(installedPackage) }
-        val captured = NotificationStore.byPackage.value[installedPackage].orEmpty().filterNot { it.isGroup }
-        return captured.groupBy { it.title.ifBlank { name } }
-            .map { (contactName, notificationsForContact) ->
-                val latest = notificationsForContact.maxByOrNull { it.whenMillis }
+        val chatApps = AppCatalog.notificationApps.filter { it.id in CHAT_APP_IDS }
+            .mapNotNull { e -> e.packageCandidates.firstOrNull { isInstalled(it) } }
+        data class Seen(val pkg: String, val n: CapturedNotification)
+        val captured = chatApps.flatMap { pkg -> NotificationStore.byPackage.value[pkg].orEmpty().filterNot { it.isGroup }.map { Seen(pkg, it) } }
+            .filter { it.n.title.isNotBlank() }
+        return captured.groupBy { it.n.title }
+            .map { (contactName, seen) ->
+                val latest = seen.maxByOrNull { it.n.whenMillis }!!
                 ContactAvatar(
                     name = contactName,
-                    avatar = notificationsForContact.firstNotNullOfOrNull { it.avatar },
-                    count = notificationsForContact.size,
+                    avatar = seen.firstNotNullOfOrNull { it.n.avatar } ?: AvatarCache.get(context, contactName),
+                    count = seen.size,
                     onClick = {
-                        val opened = latest?.contentIntent?.let { runCatching { it.send() }.isSuccess } ?: false
-                        if (!opened) openApp()
+                        val opened = latest.n.contentIntent?.let { runCatching { it.send() }.isSuccess } ?: false
+                        if (!opened && !openShortcut(latest.pkg, latest.n.shortcutId)) launchPackage(latest.pkg)
                     },
                 )
             }

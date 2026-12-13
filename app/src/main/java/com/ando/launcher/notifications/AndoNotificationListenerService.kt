@@ -116,6 +116,11 @@ class AndoNotificationListenerService : NotificationListenerService() {
         val replyAction = allActions.firstOrNull { it.hasFreeFormInput() }
             ?: runCatching { Notification.WearableExtender(notification).actions.firstOrNull { it.hasFreeFormInput() } }.getOrNull()
 
+        val avatar = largeIconOf(notification, 96)
+        // One-to-one chats carry the person's profile picture; keep it for the contacts strip.
+        if (avatar != null && !isGroup && title.isNotBlank()) {
+            com.ando.launcher.data.AvatarCache.save(applicationContext, title, avatar)
+        }
         NotificationStore.record(
             applicationContext,
             packageName,
@@ -126,7 +131,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 conversationTitle = conversationTitle,
                 isGroup = isGroup,
                 contentIntent = notification.contentIntent,
-                avatar = largeIconOf(notification, 96),
+                avatar = avatar,
                 key = sbn.key,
                 replyAction = replyAction,
                 actions = allActions.toButtons(),
