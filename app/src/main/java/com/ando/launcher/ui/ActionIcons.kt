@@ -96,9 +96,10 @@ fun ActionIcon(
 private class FilledGlyph(val solid: List<String>, val cuts: List<Pair<String, Float>>)
 
 private fun filledGlyph(id: String): FilledGlyph? = when (id) {
+    // A lens: the barrel, its glass ring, the inner element and a glint.
     "camera" -> FilledGlyph(
-        listOf("M22 30h10l5-9a6 6 0 0 1 5-3h16a6 6 0 0 1 5 3l5 9h10a12 12 0 0 1 12 12v30a12 12 0 0 1-12 12h-56a12 12 0 0 1-12-12v-30a12 12 0 0 1 12-12z"),
-        listOf("M50 43a13 13 0 1 0 0.01 0z" to 7f),
+        listOf("M50 8a42 42 0 1 0 0.01 0z"),
+        listOf("M50 24a26 26 0 1 0 0.01 0z" to 6f, "M50 39a11 11 0 1 0 0.01 0z" to 5f, "M38 36h.1" to 8f),
     )
     "web" -> FilledGlyph(
         listOf("M50 10a40 40 0 1 0 0.01 0z"),
@@ -175,9 +176,9 @@ private fun FilledIcon(id: String, color: Color, cutColor: Color, modifier: Modi
 
 private fun linePaths(id: String): List<String> = when (id) {
     "camera" -> listOf(
-        "M19 30h62a9 9 0 0 1 9 9v34a9 9 0 0 1-9 9h-62a9 9 0 0 1-9-9v-34a9 9 0 0 1 9-9z",
-        "M36 30v-6a5 5 0 0 1 5-5h18a5 5 0 0 1 5 5v6",
-        "M50 41a15 15 0 1 0 0.01 0z",
+        "M50 12a38 38 0 1 0 0.01 0z",
+        "M50 26a24 24 0 1 0 0.01 0z",
+        "M50 41a9 9 0 1 0 0.01 0z",
     )
     "web" -> listOf("M50 12a38 38 0 1 0 0.01 0z", "M50 12c-20 20-20 56 0 76c20-20 20-56 0-76z", "M12 50H88")
     "calendar_add" -> listOf(
