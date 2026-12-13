@@ -149,6 +149,8 @@ import com.ando.launcher.ui.NowPlayingUi
 import com.ando.launcher.ui.PermissionBanner
 import com.ando.launcher.ui.PermissionCenter
 import com.ando.launcher.ui.QuickActionsGrid
+import com.ando.launcher.widgets.WidgetStore
+import com.ando.launcher.widgets.WidgetsPage
 import com.ando.launcher.ui.SettingsSheet
 import com.ando.launcher.ui.SettingsShortcut
 import com.ando.launcher.ui.TopBar
@@ -176,6 +178,8 @@ private fun <T> inBackground(initial: T, vararg keys: Any?, compute: () -> T): S
         value = withContext(Dispatchers.IO) { runCatching(compute).getOrDefault(value) }
     }
 
+private const val REQUEST_WIDGET_CONFIGURE = 0x5741
+
 class MainActivity : ComponentActivity() {
 
     private lateinit var repository: RealContentRepository
@@ -187,6 +191,77 @@ class MainActivity : ComponentActivity() {
     /** Set by the home gesture so the search screen closes without its exit animation. */
     private val closeInstantly = mutableStateOf(false)
     private val settingsOpenState = mutableStateOf(false)
+    private val widgetsOpenState = mutableStateOf(false)
+
+    // ---- widgets: Ando hosts the phone's own app widgets on its widget page ----
+    private lateinit var widgetHost: android.appwidget.AppWidgetHost
+    private var pendingWidgetId = -1
+
+    /** Android's "allow Ando to place widgets" prompt, asked the first time. */
+    private val widgetBindLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) configureOrPlaceWidget() else discardPendingWidget()
+        }
+
+    /** A widget's own setup screen (pick a city, an account, ...), if it has one. */
+    private val widgetConfigureLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) placePendingWidget() else discardPendingWidget()
+        }
+
+    private fun addWidget(info: android.appwidget.AppWidgetProviderInfo) {
+        val id = widgetHost.allocateAppWidgetId()
+        pendingWidgetId = id
+        val manager = android.appwidget.AppWidgetManager.getInstance(this)
+        if (manager.bindAppWidgetIdIfAllowed(id, info.provider)) {
+            configureOrPlaceWidget()
+        } else {
+            val ask = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+            if (runCatching { widgetBindLauncher.launch(ask) }.isFailure) discardPendingWidget()
+        }
+    }
+
+    private fun configureOrPlaceWidget() {
+        val id = pendingWidgetId
+        val info = android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
+        val configure = info?.configure
+        val optional = Build.VERSION.SDK_INT >= 31 &&
+            (info?.widgetFeatures ?: 0) and android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        if (configure == null || optional) {
+            placePendingWidget()
+            return
+        }
+        val setup = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .setComponent(configure)
+            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        val launched = runCatching { widgetConfigureLauncher.launch(setup) }.isSuccess
+        // A setup screen Ando may not open directly: the system opens it on Ando's behalf.
+        if (!launched) {
+            val viaHost = runCatching { widgetHost.startAppWidgetConfigureActivityForResult(this, id, 0, REQUEST_WIDGET_CONFIGURE, null) }.isSuccess
+            if (!viaHost) placePendingWidget()
+        }
+    }
+
+    @Deprecated("Only for the widget setup screens the system opens for Ando.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_WIDGET_CONFIGURE) {
+            if (resultCode == RESULT_OK) placePendingWidget() else discardPendingWidget()
+        }
+    }
+
+    private fun placePendingWidget() {
+        if (pendingWidgetId != -1) WidgetStore.add(applicationContext, pendingWidgetId)
+        pendingWidgetId = -1
+    }
+
+    private fun discardPendingWidget() {
+        if (pendingWidgetId != -1) runCatching { widgetHost.deleteAppWidgetId(pendingWidgetId) }
+        pendingWidgetId = -1
+    }
 
     /** Permission ids still to walk through in "grant all in order" mode. */
     private var grantQueue: MutableList<String>? = null
@@ -225,6 +300,8 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.ActionIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.ChatSentStore.load(applicationContext)
         com.ando.launcher.notifications.WebVisitStore.load(applicationContext)
+        widgetHost = android.appwidget.AppWidgetHost(applicationContext, WidgetStore.HOST_ID)
+        WidgetStore.load(applicationContext)
 
         setContent {
             AndoTheme {
@@ -285,10 +362,12 @@ class MainActivity : ComponentActivity() {
                 var drawerFromTop by remember { mutableStateOf(false) }
                 var settingsOpen by settingsOpenState
                 var permissionsOpen by permissionCenterOpen
+                var widgetsOpen by widgetsOpenState
 
-                BackHandler(enabled = drawerOpen || settingsOpen || permissionsOpen) {
+                BackHandler(enabled = drawerOpen || settingsOpen || permissionsOpen || widgetsOpen) {
                     when {
                         permissionsOpen -> permissionsOpen = false
+                        widgetsOpen -> widgetsOpen = false
                         drawerOpen -> drawerOpen = false
                         else -> settingsOpen = false
                     }
@@ -351,9 +430,7 @@ class MainActivity : ComponentActivity() {
                                 DismissStore.dismiss(applicationContext, entry)
                             }
                         },
-                        onClearAll = {
-                            DismissStore.clearAll(applicationContext, timeline)
-                        },
+                        onOpenWidgets = { widgetsOpen = true },
                         onPullDown = {
                             drawerFromTop = true
                             drawerOpen = true
@@ -388,6 +465,27 @@ class MainActivity : ComponentActivity() {
                                                 drawerFromTop = false
                                                 drawerOpen = true
                                             }
+                                            change.consume()
+                                        },
+                                    )
+                                },
+                        )
+                    }
+
+                    // And from the right edge, dragged left: the widget page.
+                    if (!drawerOpen && !permissionsOpen && !widgetsOpen) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(24.dp)
+                                .pointerInput(Unit) {
+                                    var totalDrag = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDrag = 0f },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            totalDrag += dragAmount
+                                            if (totalDrag < -80f) widgetsOpen = true
                                             change.consume()
                                         },
                                     )
@@ -431,6 +529,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // The widget page comes in from the right.
+                    AnimatedVisibility(
+                        visible = widgetsOpen,
+                        enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { it },
+                        exit = if (closeInstantly.value) {
+                            androidx.compose.animation.ExitTransition.None
+                        } else {
+                            androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { it }
+                        },
+                    ) {
+                        WidgetsPage(host = widgetHost, onAdd = { info -> addWidget(info) }, onClose = { widgetsOpen = false })
+                    }
+
                     AnimatedVisibility(
                         visible = permissionsOpen,
                         enter = slideInVertically(initialOffsetY = { it }),
@@ -471,6 +582,7 @@ class MainActivity : ComponentActivity() {
             drawerOpenState.value = false
             settingsOpenState.value = false
             permissionCenterOpen.value = false
+            widgetsOpenState.value = false
         }
     }
 
@@ -494,10 +606,12 @@ class MainActivity : ComponentActivity() {
             addDataScheme("package")
         }
         runCatching { registerReceiver(packageReceiver, filter) }
+        runCatching { widgetHost.startListening() }
     }
 
     override fun onStop() {
         runCatching { unregisterReceiver(packageReceiver) }
+        runCatching { widgetHost.stopListening() }
         super.onStop()
     }
 
@@ -634,7 +748,7 @@ fun LauncherScreen(
     onOpenPermissions: () -> Unit,
     onPullDown: () -> Unit,
     onDismiss: (TimelineEntry) -> Unit,
-    onClearAll: () -> Unit,
+    onOpenWidgets: () -> Unit,
     onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
@@ -675,7 +789,7 @@ fun LauncherScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings, onClearAll = if (timeline.isNotEmpty()) onClearAll else null, minimized = minimized, onRestore = onRestoreLive) }
+        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive) }
         if (settingsOpen) {
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }
         }

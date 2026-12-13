@@ -2,7 +2,7 @@ package com.ando.launcher.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
 import androidx.compose.animation.core.animateFloatAsState
@@ -95,7 +95,7 @@ data class MinimizedLive(val key: String, val icon: ImageBitmap?, val accent: Co
 fun TopBar(
     settingsOpen: Boolean,
     onToggleSettings: () -> Unit,
-    onClearAll: (() -> Unit)? = null,
+    onOpenWidgets: () -> Unit = {},
     minimized: List<MinimizedLive> = emptyList(),
     onRestore: (String) -> Unit = {},
 ) {
@@ -156,18 +156,17 @@ fun TopBar(
                 }
             }
         }
-        if (onClearAll != null) {
-            Box(
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(AndoCard)
-                    .clickable { onClearAll() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.ClearAll, contentDescription = "Tümünü temizle", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
-            }
+        // The widget page (it also slides in from the right edge).
+        Box(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(AndoCard)
+                .clickable { onOpenWidgets() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
         }
         Box(
             modifier = Modifier
