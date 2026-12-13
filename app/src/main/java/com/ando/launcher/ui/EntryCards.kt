@@ -378,7 +378,6 @@ private fun ScreenshotBody(c: EntryContent.Photo, entry: TimelineEntry) {
         }
         Column(Modifier.padding(start = 16.dp).weight(1f)) {
             CardTitle("Ekran görüntüsü")
-            CardText(c.name, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
             if (entry.onShare != null) {
                 Pill("Paylaş", Icons.Filled.Share, background = AndoCard, modifier = Modifier.padding(top = 10.dp), onClick = entry.onShare)
             }
