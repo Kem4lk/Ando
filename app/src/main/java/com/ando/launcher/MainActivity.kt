@@ -928,7 +928,7 @@ fun LauncherScreen(
                     icon,
                     contentDescription = name,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().scale(1.12f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
@@ -954,7 +954,7 @@ fun LauncherScreen(
                     icon,
                     contentDescription = name,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().scale(1.12f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
