@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.ando.launcher.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
@@ -9,6 +11,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
@@ -453,13 +456,23 @@ fun PermissionCenter(
 @Composable
 fun ContactsStrip(contacts: List<ContactAvatar>) {
     Column {
+        val context = androidx.compose.ui.platform.LocalContext.current
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(contacts, key = { it.name }) { contact ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(64.dp).clip(RoundedCornerShape(12.dp)).clickable { contact.onClick() },
+                    modifier = Modifier
+                        .width(76.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(
+                            onClick = { contact.onClick() },
+                            // Long press: where this picture came from, or why there is none.
+                            onLongClick = {
+                                android.widget.Toast.makeText(context, "${contact.name}: ${contact.pictureSource}", android.widget.Toast.LENGTH_LONG).show()
+                            },
+                        ),
                 ) {
-                    Avatar(contact.avatar, contact.name, Color(0xFF1FB655), size = 54.dp)
+                    Avatar(contact.avatar, contact.name, Color(0xFF1FB655), size = 68.dp)
                     Text(
                         contact.name,
                         style = MaterialTheme.typography.labelSmall,

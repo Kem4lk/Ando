@@ -813,15 +813,23 @@ class RealContentRepository(private val context: Context) {
             .sortedByDescending { it.score }
             .take(10)
             .map { p ->
-                val shortcut = shortcuts[p.name.lowercase(tr)]
+                val shortcut = shortcuts[nameKey(p.name)]
                 if (p.open == null && shortcut != null) p.open = { openShortcut(shortcut.first, shortcut.second.id) }
-                val picture = p.avatar
-                    ?: shortcut?.let { shortcutIcon(it.second) }?.also { AvatarCache.save(context, p.name, it) }
-                    ?: AvatarCache.get(context, p.name)
-                    ?: p.number?.let { AvatarCache.forNumber(context, it) }
+                var source = ""
+                val picture = p.avatar?.also { source = "bildirim" }
+                    ?: shortcut?.let { shortcutIcon(it.second) }?.also { source = "sohbet kısayolu"; AvatarCache.save(context, p.name, it) }
+                    ?: AvatarCache.get(context, p.name)?.also { source = "kayıtlı / rehber" }
+                    ?: p.number?.let { AvatarCache.forNumber(context, it) }?.also { source = "rehber (numara)" }
+                if (picture == null) {
+                    source = "yok: " + listOf(
+                        if (shortcuts.isEmpty()) "sohbet kısayolu okunamadı" else "sohbet kısayolu yok (${shortcuts.size} kısayol var)",
+                        if (hasPermission(Manifest.permission.READ_CONTACTS)) "rehberde fotoğraf yok" else "rehber izni yok",
+                    ).joinToString(", ")
+                }
                 ContactAvatar(
                     name = p.name,
                     avatar = picture,
+                    pictureSource = source,
                     count = p.score.toInt(),
                     onClick = p.open ?: { openContact(p.name, p.number) },
                 )
@@ -841,10 +849,13 @@ class RealContentRepository(private val context: Context) {
                 val query = android.content.pm.LauncherApps.ShortcutQuery().setPackage(pkg).setQueryFlags(flags)
                 launcherApps.getShortcuts(query, Process.myUserHandle()).orEmpty().mapNotNull { info ->
                     val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    label.lowercase(tr) to (pkg to info)
+                nameKey(label) to (pkg to info)
                 }
             }.toMap()
     }.getOrDefault(emptyMap())
+
+    /** A name reduced to its letters and digits, lowercased: emoji, spacing and case do not matter. */
+    private fun nameKey(name: String): String = name.lowercase(java.util.Locale("tr")).filter { it.isLetterOrDigit() }
 
     private fun shortcutIcon(info: android.content.pm.ShortcutInfo): ImageBitmap? = runCatching {
         val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java)

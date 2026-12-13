@@ -117,5 +117,7 @@ data class ContactAvatar(
     val name: String,
     val avatar: ImageBitmap?,
     val count: Int,
+    /** Where the picture came from, or why there is none (shown on a long press). */
+    val pictureSource: String = "",
     val onClick: () -> Unit,
 )

@@ -84,7 +84,7 @@ fun ActionIcon(
         when {
             // The real app's own icon; drawn icons stand in where there is none.
             style == ActionIconStyle.APP && appIcon != null ->
-                androidx.compose.foundation.Image(appIcon, contentDescription = null, modifier = Modifier.size(glyph * 0.9f))
+                androidx.compose.foundation.Image(appIcon, contentDescription = null, modifier = Modifier.size(glyph * 1.12f))
             style == ActionIconStyle.LINE -> LineIcon(id, AndoTextPrimary, Modifier.size(glyph))
             else -> FilledIcon(id, accent, AndoCard, Modifier.size(glyph))
         }
