@@ -91,6 +91,7 @@ const val PERM_SMS = "perm_sms"
 private val AI_APP_IDS = setOf("chatgpt", "claude", "gemini")
 private val SELF_NAMES = setOf("siz", "sen", "ben", "you", "me")
 private val CHAT_APP_IDS = setOf("whatsapp", "telegram")
+private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
 
 private val OTP_HINT = Regex("(?i)(kod|code|şifre|sifre|doğrulama|dogrulama|otp|verification|parola|pin)")
@@ -415,7 +416,10 @@ class RealContentRepository(private val context: Context) {
             }
         }
 
-        return notifications[installedPackage].orEmpty().map { n ->
+        return notifications[installedPackage].orEmpty()
+            // Chrome's own "Sayfa görüntülenmeye hazır" (an offline page finished) is not something you did.
+            .filterNot { entry.id == "chrome" && CHROME_STATUS.containsMatchIn(it.title + " " + it.text) }
+            .map { n ->
             val title = n.title.ifBlank { name }
             val content: EntryContent = when (entry.id) {
                 in CHAT_APP_IDS -> EntryContent.Chat(
