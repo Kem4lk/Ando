@@ -91,6 +91,8 @@ const val PERM_SMS = "perm_sms"
 
 private val AI_APP_IDS = setOf("chatgpt", "claude", "gemini")
 private val SELF_NAMES = setOf("siz", "sen", "ben", "you", "me")
+private const val YOUTUBE = "com.google.android.youtube"
+
 private val KNOWN_BANKS = setOf(
     "com.garanti.cepsubesi", "com.ziraat.ziraatmobil", "com.ykb.android", "com.akbank.android.apps.akbank_direkt",
     "com.pozitron.iscep", "com.vakifbank.mobile", "com.finansbank.mobile.cepsube", "com.teb", "com.denizbank.mobildeniz",
@@ -247,6 +249,10 @@ class RealContentRepository(private val context: Context) {
 
     /** The track itself in Spotify (its search, which lists the song first), else the app. */
     private fun openTrack(packageName: String, title: String, artist: String) {
+        if (packageName == YOUTUBE) {
+            resumeYouTube(title)
+            return
+        }
         val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
         val opened = packageName == "com.spotify.music" && runCatching {
             context.startActivity(
@@ -256,6 +262,37 @@ class RealContentRepository(private val context: Context) {
             )
         }.isSuccess
         if (!opened) launchPackage(packageName)
+    }
+
+    /**
+     * Back to the video you were watching: while YouTube still holds it (paused, in the
+     * background) it simply plays on in the app; otherwise YouTube searches for it, and
+     * opening it there continues where you left off.
+     */
+    private fun resumeYouTube(title: String) {
+        val session = runCatching {
+            val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+            manager.getActiveSessions(ComponentName(context, com.ando.launcher.notifications.AndoNotificationListenerService::class.java))
+                .firstOrNull { it.packageName == YOUTUBE && it.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) == title }
+        }.getOrNull()
+        if (session != null) {
+            runCatching { session.transportControls.play() }
+            launchPackage(YOUTUBE)
+            return
+        }
+        val searched = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_SEARCH).setPackage(YOUTUBE)
+                    .putExtra(android.app.SearchManager.QUERY, title)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess || runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(title)))
+                    .setPackage(YOUTUBE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+        if (!searched) launchPackage(YOUTUBE)
     }
 
     private fun askAi(packageName: String, text: String): Boolean {

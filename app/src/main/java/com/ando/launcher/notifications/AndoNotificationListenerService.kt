@@ -249,7 +249,12 @@ class AndoNotificationListenerService : NotificationListenerService() {
         val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        bitmap?.let { Bitmap.createScaledBitmap(it, sizePx, sizePx, true).asImageBitmap() }
+        // Square, cut from the middle: a video's 16:9 thumbnail is cropped, not squashed.
+        bitmap?.let {
+            val side = minOf(it.width, it.height)
+            val square = Bitmap.createBitmap(it, (it.width - side) / 2, (it.height - side) / 2, side, side)
+            Bitmap.createScaledBitmap(square, sizePx, sizePx, true).asImageBitmap()
+        }
     }.getOrNull()
 
     private fun artistOf(metadata: MediaMetadata): String =

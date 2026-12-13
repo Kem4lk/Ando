@@ -21,6 +21,7 @@ object AppCatalog {
         CatalogEntry("whatsapp", "WhatsApp", R.drawable.icon_whatsapp, Color(0xFF25D366), listOf("com.whatsapp")),
         CatalogEntry("chrome", "Chrome", R.drawable.icon_chrome, Color(0xFF4285F4), listOf("com.android.chrome")),
         CatalogEntry("spotify", "Spotify", R.drawable.icon_spotify, Color(0xFF1ED760), listOf("com.spotify.music")),
+        CatalogEntry("youtube", "YouTube", R.drawable.icon_orange, Color(0xFFE5202A), listOf("com.google.android.youtube")),
         CatalogEntry("mail", "Gmail", R.drawable.icon_mail, Color(0xFF1E88E5), listOf("com.google.android.gm")),
         CatalogEntry("maps", "Maps", R.drawable.icon_maps, Color(0xFF34A853), listOf("com.google.android.apps.maps")),
         CatalogEntry("chatgpt", "ChatGPT", R.drawable.icon_chatgpt, Color(0xFF10A37F), listOf("com.openai.chatgpt")),
@@ -35,7 +36,7 @@ object AppCatalog {
         notificationApps.flatMap { it.packageCandidates }.toSet()
 
     /** Packages whose MediaSession playback we track for a real "recently played" history. */
-    val trackedMediaPackages: Set<String> = setOf("com.spotify.music")
+    val trackedMediaPackages: Set<String> = setOf("com.spotify.music", "com.google.android.youtube")
 
     private val byId = notificationApps.associateBy { it.id }
 
