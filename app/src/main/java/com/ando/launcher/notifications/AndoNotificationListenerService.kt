@@ -245,6 +245,17 @@ class AndoNotificationListenerService : NotificationListenerService() {
         publishNowPlaying()
     }
 
+    /** A video's thumbnail as it is (16:9), [widthPx] wide. */
+    private fun thumbnailOf(metadata: MediaMetadata, widthPx: Int): ImageBitmap? = runCatching {
+        val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        bitmap?.let {
+            val height = (it.height * widthPx.toFloat() / it.width).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(it, widthPx, height, true).asImageBitmap()
+        }
+    }.getOrNull()
+
     private fun artOf(metadata: MediaMetadata, sizePx: Int): ImageBitmap? = runCatching {
         val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
@@ -266,7 +277,8 @@ class AndoNotificationListenerService : NotificationListenerService() {
         if (packageName !in AppCatalog.trackedMediaPackages || metadata == null) return
         val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: return
         MediaHistoryStore.record(
-            applicationContext, packageName, title, artistOf(metadata), System.currentTimeMillis(), artOf(metadata, 192),
+            applicationContext, packageName, title, artistOf(metadata), System.currentTimeMillis(),
+            if (packageName == "com.google.android.youtube") thumbnailOf(metadata, 480) else artOf(metadata, 192),
         )
     }
 

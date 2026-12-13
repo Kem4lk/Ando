@@ -2,6 +2,8 @@ package com.ando.launcher.notifications
 
 import android.content.Context
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +15,7 @@ data class PlayedTrack(
     val title: String,
     val artist: String,
     val whenMillis: Long,
-    /** Album art, when the media session exposed it — in-memory only, never persisted. */
+    /** Album art / video thumbnail, when the media session exposed it; kept in app storage. */
     val art: ImageBitmap? = null,
 )
 
@@ -41,7 +43,7 @@ object MediaHistoryStore {
         val result = mutableMapOf<String, List<PlayedTrack>>()
         for ((key, value) in prefs.all) {
             if (value !is String) continue
-            result[key] = decode(value)
+            result[key] = decode(value).map { it.copy(art = loadArt(context, key, it.title)) }
         }
         _byPackage.value = result + _byPackage.value
     }
@@ -54,16 +56,37 @@ object MediaHistoryStore {
         // arriving late, ...); only log it once per play, but pick up the art if it shows up later.
         if (current?.title == title && current.artist == artist) {
             if (art != null && current.art == null) {
+                saveArt(context, packageName, title, art)
                 _byPackage.update { it + (packageName to listOf(current.copy(art = art)) + existing.drop(1)) }
             }
             return
         }
+        if (art != null) saveArt(context, packageName, title, art)
         val updated = (listOf(PlayedTrack(title, artist, whenMillis, art)) + existing).take(MAX_PER_PACKAGE)
         _byPackage.update { it + (packageName to updated) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(packageName, encode(updated))
         }
     }
+
+    private fun artFile(context: Context, packageName: String, title: String): java.io.File {
+        val hash = java.security.MessageDigest.getInstance("SHA-1").digest("$packageName|$title".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        return java.io.File(java.io.File(context.filesDir, "media_art").apply { mkdirs() }, "$hash.jpg")
+    }
+
+    private fun saveArt(context: Context, packageName: String, title: String, art: ImageBitmap) {
+        runCatching {
+            artFile(context, packageName, title).outputStream().use {
+                art.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+            }
+        }
+    }
+
+    private fun loadArt(context: Context, packageName: String, title: String): ImageBitmap? = runCatching {
+        val file = artFile(context, packageName, title)
+        if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() else null
+    }.getOrNull()
 
     private fun encode(items: List<PlayedTrack>): String {
         val array = JSONArray()

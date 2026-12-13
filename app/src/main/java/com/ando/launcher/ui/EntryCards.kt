@@ -472,6 +472,10 @@ private fun FileBody(c: EntryContent.FileItem, entry: TimelineEntry) {
 
 @Composable
 private fun TrackBody(c: EntryContent.Track, entry: TimelineEntry) {
+    if (c.video) {
+        VideoBody(c, entry)
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         AlbumArt(c.art, entry.accent, 72)
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
@@ -479,6 +483,32 @@ private fun TrackBody(c: EntryContent.Track, entry: TimelineEntry) {
             CardText(c.artist, maxLines = 1, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.padding(top = 2.dp))
         }
         RoundButton(Icons.Filled.PlayArrow, Color.White, tint = Color(0xFF16161B), size = 50.dp, description = "Çal", onClick = entry.onClick)
+    }
+}
+
+/** A video: its thumbnail across the card with a play button on it, then its name and channel. */
+@Composable
+private fun VideoBody(c: EntryContent.Track, entry: TimelineEntry) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black.copy(alpha = 0.35f))
+            .clickable { entry.onClick?.invoke() },
+        contentAlignment = Alignment.Center,
+    ) {
+        c.art?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        Box(
+            modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = "Devam et", tint = Color.White, modifier = Modifier.size(32.dp))
+        }
+    }
+    CardTitle(c.title, maxLines = 2, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+    if (c.artist.isNotBlank()) {
+        CardText(c.artist, maxLines = 1, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.padding(top = 2.dp))
     }
 }
 

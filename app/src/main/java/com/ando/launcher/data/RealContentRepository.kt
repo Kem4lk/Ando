@@ -548,7 +548,7 @@ class RealContentRepository(private val context: Context) {
                     key = "${entry.id}-${track.whenMillis}-${track.title}",
                     appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
                     meta = relativeTime(track.whenMillis), timestampMillis = track.whenMillis,
-                    content = EntryContent.Track(track.title, track.artist, track.art),
+                    content = EntryContent.Track(track.title, track.artist, track.art, video = installedPackage == YOUTUBE),
                     onClick = { openTrack(installedPackage, track.title, track.artist) },
                 )
             }

@@ -86,7 +86,8 @@ sealed interface EntryContent {
 
     /** An app that was open from [startMillis] to [endMillis], with nothing else known about it. */
     data class AppOpened(val startMillis: Long, val endMillis: Long) : EntryContent
-    data class Track(val title: String, val artist: String, val art: ImageBitmap?) : EntryContent
+    /** A song, or with [video] a video (YouTube): shown with its wide thumbnail. */
+    data class Track(val title: String, val artist: String, val art: ImageBitmap?, val video: Boolean = false) : EntryContent
 
     data class Web(val title: String, val text: String) : EntryContent
 
