@@ -300,3 +300,95 @@ fun WeatherGlyph(code: Int, isDay: Boolean, color: Color, modifier: Modifier) {
         }
     }
 }
+
+/**
+ * The weather as a small coloured picture: a glowing sun or a pale moon, soft clouds, blue rain,
+ * snow or a yellow bolt. Drawn on a 48-unit grid.
+ */
+@Composable
+fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
+    Canvas(modifier) {
+        val u = size.width / 48f
+        fun o(x: Float, y: Float) = Offset(x * u, y * u)
+        fun sun(cx: Float, cy: Float, r: Float) {
+            drawCircle(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(Color(0x66FFC83D), Color(0x00FFC83D)), center = o(cx, cy), radius = r * 1.9f * u,
+                ),
+                r * 1.9f * u, o(cx, cy),
+            )
+            drawCircle(
+                androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFD84D), Color(0xFFFF9F1C)), o(cx - r, cy - r), o(cx + r, cy + r)),
+                r * u, o(cx, cy),
+            )
+        }
+        fun moon(cx: Float, cy: Float, r: Float) {
+            val p = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(o(cx, cy), r * u)) }
+            val bite = androidx.compose.ui.graphics.Path().apply {
+                addOval(androidx.compose.ui.geometry.Rect(o(cx + r * 0.5f, cy - r * 0.4f), r * 0.82f * u))
+            }
+            val crescent = androidx.compose.ui.graphics.Path().apply { op(p, bite, androidx.compose.ui.graphics.PathOperation.Difference) }
+            drawCircle(Color(0x33C9D4FF), r * 1.6f * u, o(cx, cy))
+            drawPath(crescent, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF4F1D0), Color(0xFFC9C2A0)), o(cx - r, cy - r), o(cx + r, cy + r)))
+        }
+        fun cloud(dx: Float, dy: Float, scale: Float, top: Color, bottom: Color) {
+            fun c(x: Float, y: Float, r: Float) = Triple(dx + x * scale, dy + y * scale, r * scale)
+            val parts = listOf(c(15f, 30f, 7f), c(23f, 24f, 9.5f), c(32f, 28f, 7.5f))
+            val body = androidx.compose.ui.graphics.Path().apply {
+                parts.forEach { (x, y, r) -> addOval(androidx.compose.ui.geometry.Rect(o(x, y), r * u)) }
+                addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                        (dx + 15f * scale) * u, (dy + 28f * scale) * u, (dx + 32f * scale) * u, (dy + 37f * scale) * u,
+                        androidx.compose.ui.geometry.CornerRadius(4f * u),
+                    ),
+                )
+            }
+            // A soft shadow under it, then the cloud lit from above.
+            translate(0f, 1.5f * u) { drawPath(body, Color(0x22000000)) }
+            drawPath(body, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom), (dy + 14f * scale) * u, (dy + 37f * scale) * u))
+        }
+        val white = Color(0xFFFFFFFF) to Color(0xFFDCE3EC)
+        val grey = Color(0xFFE3E7ED) to Color(0xFFA9B3C0)
+        val storm = Color(0xFFB9C1CC) to Color(0xFF6E7886)
+        fun drops(color: Color) {
+            listOf(17f to 40f, 24f to 43f, 31f to 40f).forEach { (x, y) ->
+                drawLine(color, o(x + 1.2f, y - 3f), o(x - 0.6f, y + 1.5f), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+            }
+        }
+        when (code) {
+            0, 1 -> if (isDay) sun(24f, 24f, if (code == 0) 11f else 10f) else moon(24f, 24f, 12f)
+            2 -> {
+                if (isDay) sun(30f, 16f, 8f) else moon(30f, 16f, 8f)
+                cloud(-2f, 4f, 1f, white.first, white.second)
+            }
+            3 -> {
+                cloud(6f, -6f, 0.8f, grey.first, grey.second)
+                cloud(-2f, 4f, 1f, white.first, white.second)
+            }
+            45, 48 -> {
+                cloud(0f, -4f, 1f, grey.first, grey.second)
+                listOf(36f to 0f, 41f to 3f).forEach { (y, x) ->
+                    drawLine(Color(0xFFB4BCC8), o(9f + x, y), o(39f + x, y), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+                }
+            }
+            51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> {
+                if (code in 80..82 && isDay) sun(32f, 12f, 7f)
+                cloud(0f, -4f, 1f, grey.first, grey.second)
+                drops(Color(0xFF3D8BFF))
+            }
+            71, 73, 75, 77, 85, 86 -> {
+                cloud(0f, -4f, 1f, white.first, white.second)
+                listOf(17f to 40f, 24f to 44f, 31f to 40f).forEach { (x, y) -> drawCircle(Color(0xFF9EC9FF), 2.2f * u, o(x, y)) }
+            }
+            95, 96, 99 -> {
+                cloud(0f, -4f, 1f, storm.first, storm.second)
+                val bolt = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(26f * u, 31f * u); lineTo(19f * u, 40f * u); lineTo(24f * u, 40f * u); lineTo(20f * u, 47f * u)
+                    lineTo(30f * u, 37f * u); lineTo(25f * u, 37f * u); close()
+                }
+                drawPath(bolt, Color(0xFFFFC21A))
+            }
+            else -> cloud(-2f, 4f, 1f, white.first, white.second)
+        }
+    }
+}

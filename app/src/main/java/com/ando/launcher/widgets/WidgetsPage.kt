@@ -138,7 +138,11 @@ fun WidgetsPage(host: AppWidgetHost, onAdd: (AppWidgetProviderInfo) -> Unit, onC
                     java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale("tr")).format(java.util.Date())
                         .replaceFirstChar { it.titlecase(java.util.Locale("tr")) }
                 }
-                androidx.compose.foundation.layout.Column(Modifier.padding(start = 4.dp).weight(1f)) {
+                // A big picture of the weather left of the words.
+                if (weather != null) {
+                    com.ando.launcher.ui.WeatherIllustration(weather.code, weather.isDay, Modifier.size(60.dp))
+                }
+                androidx.compose.foundation.layout.Column(Modifier.padding(start = if (weather != null) 10.dp else 4.dp).weight(1f)) {
                     Text(
                         if (weather != null) "${weather.temperature}° · ${weather.condition}" else today,
                         style = MaterialTheme.typography.headlineSmall,
