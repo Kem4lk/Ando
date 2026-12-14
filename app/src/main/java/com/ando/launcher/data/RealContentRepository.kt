@@ -756,9 +756,9 @@ class RealContentRepository(private val context: Context) {
         val openApp = { launchPackage(installedPackage) }
 
         if (installedPackage in AppCatalog.trackedMediaPackages) {
-            // Spotify: one card, the song played last (songs do not pile up); YouTube keeps its recent videos.
+            // Spotify and YouTube: one card, the song or video played last (they do not pile up).
             val history = MediaHistoryStore.byPackage.value[installedPackage].orEmpty()
-            return (if (installedPackage == YOUTUBE) history else history.take(1)).map { track ->
+            return history.take(1).map { track ->
                 TimelineEntry(
                     key = "${entry.id}-${track.whenMillis}-${track.title}",
                     appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,

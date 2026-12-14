@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object VideoIds {
     private val cache = ConcurrentHashMap<String, String>()
+    private val VIDEO_ID = Regex("""videoId(?:\\x22|")\s*:\s*(?:\\x22|")([A-Za-z0-9_-]{11})""")
 
     fun cached(title: String): String? = cache[title]
 
@@ -30,12 +31,13 @@ object VideoIds {
             val connection = URL("https://www.youtube.com/results?search_query=$query").openConnection() as HttpURLConnection
             connection.connectTimeout = 6000
             connection.readTimeout = 8000
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36")
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
             connection.setRequestProperty("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.8")
             // Skips the cookie-consent page some regions get first.
             connection.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
             val html = connection.inputStream.bufferedReader().use { it.readText() }
-            Regex("\"videoId\":\"([A-Za-z0-9_-]{11})\"").find(html)?.groupValues?.get(1)
+            // The desktop page writes "videoId":"…"; the mobile one (after a redirect) escapes the quotes as \x22.
+            VIDEO_ID.find(html)?.groupValues?.get(1)
         }.getOrNull()?.also { cache[title] = it }
     }
 }
