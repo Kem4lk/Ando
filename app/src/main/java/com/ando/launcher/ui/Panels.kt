@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,14 +123,28 @@ fun liveProgress(progress: Int, progressMax: Int, vararg texts: String): Triple<
     return Triple(0, 0, null)
 }
 
+/** The phone's weather app (the first whose name says weather); a web forecast when there is none. */
+private fun openWeatherApp(context: android.content.Context) {
+    val pm = context.packageManager
+    val launcher = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+    val app = runCatching { pm.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList()).firstOrNull { info ->
+        val pkg = info.activityInfo.packageName
+        val text = (pkg + " " + info.loadLabel(pm)).lowercase(java.util.Locale("tr"))
+        "weather" in text || "hava" in text || "meteo" in text || "forecast" in text || pkg == "com.sec.android.daemonapp"
+    }
+    val intent = app?.let { pm.getLaunchIntentForPackage(it.activityInfo.packageName) }
+        ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=hava+durumu"))
+    runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
 /** A round, monochrome shortcut in the top bar (camera, messages, music). */
 @Composable
 private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit) {
     val missing = action.missingPermission
     Box(
         modifier = Modifier
-            .padding(end = 6.dp)
-            .size(42.dp)
+            .padding(end = 4.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(AndoCard)
             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
@@ -142,8 +157,8 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
             style = ActionIconStyle.LINE,
             enabled = missing == null,
             contentDescription = action.label,
-            box = 42.dp,
-            glyph = 22.dp,
+            box = 40.dp,
+            glyph = 21.dp,
         )
     }
 }
@@ -176,8 +191,8 @@ fun TopBar(
         // The widget page (it also slides in from the left edge).
         Box(
             modifier = Modifier
-                .padding(end = 8.dp)
-                .size(46.dp)
+                .padding(end = 6.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(AndoCard)
                 .clickable { onOpenWidgets() },
@@ -211,8 +226,8 @@ fun TopBar(
             val ringed = item.steps > 0 || item.fraction != null
             Box(
                 modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(46.dp)
+                    .padding(end = 6.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(AndoCard)
                     .clickable { onRestore(item.key) },
@@ -254,7 +269,7 @@ fun TopBar(
                         colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
                             androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) },
                         ),
-                        modifier = Modifier.size(if (ringed) 34.dp else 46.dp).clip(CircleShape),
+                        modifier = Modifier.size(if (ringed) 30.dp else 40.dp).clip(CircleShape),
                     )
                 } else {
                     Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = AndoTextPrimary)
@@ -263,10 +278,26 @@ fun TopBar(
         }
         Spacer(Modifier.weight(1f))
         endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
+        // The weather now, as its icon; a tap opens the weather app.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
+        val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
+        Box(
+            modifier = Modifier
+                .padding(end = 4.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(AndoCard)
+                .clickable { openWeatherApp(context) }
+                .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
+            contentAlignment = Alignment.Center,
+        ) {
+            WeatherGlyph(weather?.code ?: -1, weather?.isDay ?: true, AndoTextPrimary, Modifier.size(22.dp))
+        }
         // Settings, then the time at the far right.
         Box(
             modifier = Modifier
-                .size(46.dp)
+                .size(42.dp)
                 .rotate(rotation)
                 .clip(CircleShape)
                 .background(if (settingsOpen) AndoTextPrimary else AndoCard)

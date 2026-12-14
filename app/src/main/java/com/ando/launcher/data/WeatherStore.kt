@@ -11,7 +11,15 @@ import java.net.URL
 
 /** Current weather where the phone is (Open-Meteo, no key), for the weather app's card. */
 object WeatherStore {
-    data class Now(val temperature: Int, val condition: String, val high: Int?, val low: Int?)
+    data class Now(
+        val temperature: Int,
+        val condition: String,
+        val high: Int?,
+        val low: Int?,
+        /** WMO weather code (0 clear … 99 storm), for the icon. */
+        val code: Int = -1,
+        val isDay: Boolean = true,
+    )
 
     /** Bumped when new weather arrives, so the feed is rebuilt. */
     val version = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -52,7 +60,7 @@ object WeatherStore {
     private fun fetch(lat: Double, lon: Double): Now {
         val url = URL(
             "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f".format(java.util.Locale.US, lat, lon) +
-                "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+                "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
         )
         val conn = url.openConnection() as HttpURLConnection
         conn.connectTimeout = 6000
@@ -68,6 +76,8 @@ object WeatherStore {
                 condition = conditionOf(cur.optInt("weather_code", -1)),
                 high = high?.let { Math.round(it).toInt() },
                 low = low?.let { Math.round(it).toInt() },
+                code = cur.optInt("weather_code", -1),
+                isDay = cur.optInt("is_day", 1) == 1,
             )
         } finally {
             conn.disconnect()
