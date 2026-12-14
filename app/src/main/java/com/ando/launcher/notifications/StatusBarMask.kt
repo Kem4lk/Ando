@@ -33,6 +33,9 @@ class StatusBarMask(private val service: AccessibilityService) {
     private var running = false
     private var shotAt = 0L
     private var shooting = false
+    /** The app in front, and the colour each app last had under the bar: a returning app gets its colour at once. */
+    private var frontPackage: String? = null
+    private val colorByPackage = HashMap<String, Int>()
 
     private val tick = object : Runnable {
         override fun run() {
@@ -86,8 +89,16 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         val found = bar
         if (found == null || shadeOpen) return hide()
+        // Another app came to the front: its known colour right away, and a fresh reading as soon as allowed.
+        val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        if (pkg != null && pkg != frontPackage) {
+            frontPackage = pkg
+            colorByPackage[pkg]?.let { setColor(it) }
+            shotAt = 0L
+        }
         show(found.bottom)
-        if (now - shotAt > 350) sampleColor(found.bottom, screen.width())
+        // Android allows about three screenshots a second; read the colour as often as that.
+        if (now - shotAt > 340) sampleColor(found.bottom, screen.width())
     }
 
     /** Reads the app's colour a little below the status bar and paints the strip with it. */
@@ -105,17 +116,15 @@ class StatusBarMask(private val service: AccessibilityService) {
                         val buffer = result.hardwareBuffer
                         runCatching {
                             val full = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: return@runCatching
-                            val y = (barBottom + 3).coerceAtMost(full.height - 1)
+                            val y = (barBottom + 1).coerceAtMost(full.height - 1)
                             val line = Bitmap.createBitmap(full, 0, y, minOf(width, full.width), 1)
                             val soft = line.copy(Bitmap.Config.ARGB_8888, false)
-                            val picks = listOf(0.08f, 0.3f, 0.5f, 0.7f, 0.92f).map { soft.getPixel((it * (soft.width - 1)).toInt(), 0) or 0xFF000000.toInt() }
+                            val picks = listOf(0.04f, 0.2f, 0.35f, 0.5f, 0.65f, 0.8f, 0.96f).map { soft.getPixel((it * (soft.width - 1)).toInt(), 0) or 0xFF000000.toInt() }
                             // The colour most of the row agrees on; else the middle one.
-                            val chosen = picks.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key ?: picks[2]
+                            val chosen = picks.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key ?: picks[3]
                             soft.recycle(); line.recycle(); full.recycle()
-                            if (chosen != color) {
-                                color = chosen
-                                view?.setBackgroundColor(color)
-                            }
+                            frontPackage?.let { colorByPackage[it] = chosen }
+                            setColor(chosen)
                         }
                         buffer.close()
                     }
@@ -126,6 +135,12 @@ class StatusBarMask(private val service: AccessibilityService) {
                 },
             )
         }.onFailure { shooting = false }
+    }
+
+    private fun setColor(value: Int) {
+        if (value == color) return
+        color = value
+        view?.setBackgroundColor(value)
     }
 
     private fun show(height: Int) {
