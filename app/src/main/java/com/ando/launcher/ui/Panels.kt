@@ -444,8 +444,6 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
             Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
         }
         DockEverywherePicker()
-        LockScreenPicker()
-        ShadePicker()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier

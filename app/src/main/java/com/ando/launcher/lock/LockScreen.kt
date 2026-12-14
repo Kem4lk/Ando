@@ -70,7 +70,8 @@ object LockScreenSettings {
     val enabled = mutableStateOf(true)
 
     fun load(context: Context) {
-        enabled.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+        // Always ours: the phone's own lock screen is not offered.
+        enabled.value = true
     }
 
     fun set(context: Context, value: Boolean) {

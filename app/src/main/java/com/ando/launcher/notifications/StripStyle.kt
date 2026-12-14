@@ -168,7 +168,8 @@ object ShadeBlock {
     val enabled = mutableStateOf(true)
 
     fun load(context: Context) {
-        enabled.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+        // Always shut: the phone's own shade is not offered.
+        enabled.value = true
     }
 
     fun set(context: Context, value: Boolean) {
