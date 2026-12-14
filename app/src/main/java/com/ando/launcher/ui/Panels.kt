@@ -686,10 +686,9 @@ fun LookSettings() {
                     .background(AndoCard)
                     .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
             ) {
-                DockMatchPicker()
-                BottomIconStylePicker()
+                ActionIconStylePicker()
                 Text(
-                    "Dock ana ekranda ve uygulamaların içinde aynı görünür.",
+                    "Dock, ana ekrandaki ikinci sıra (kısayollar) ile aynı boy ve aynı ikon setindedir; ana ekranda ve uygulamaların içinde aynı görünür.",
                     style = MaterialTheme.typography.labelSmall,
                     color = AndoTextTertiary,
                     modifier = Modifier.padding(start = 4.dp, top = 10.dp),
@@ -1141,6 +1140,12 @@ fun QuickActionsGrid(
         // A little smaller than the full width allows, with more room between them.
         val gap = 18.dp
         val box = minOf(56.dp, (maxWidth - gap * (n - 1)) / n)
+        // The dock below takes on the same size and spacing.
+        val spread = if (n > 1) (maxWidth - box * n) / (n - 1) else gap
+        androidx.compose.runtime.SideEffect {
+            if (DockShared.rowBox.value != box) DockShared.rowBox.value = box
+            if (DockShared.rowGap.value != spread) DockShared.rowGap.value = spread
+        }
         Row(
             horizontalArrangement = if (n > 1) Arrangement.SpaceBetween else Arrangement.Center,
             modifier = Modifier.fillMaxWidth(),

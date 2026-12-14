@@ -1270,26 +1270,34 @@ fun LauncherScreen(
                 .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
         )
     }
+    // The dock's buttons: browser and WhatsApp left of the middle, the AI app and the phone right of it.
+    fun actionItem(a: QuickAction): com.ando.launcher.ui.DockShared.Item {
+        val missing = a.missingPermission
+        return com.ando.launcher.ui.DockShared.Item(
+            a.id, a.label, a.appIcon, a.accent, actionIcon = true, enabled = missing == null,
+        ) { if (missing != null) onGrantPermission(missing) else a.onClick() }
+    }
+    fun dockLeft() = listOfNotNull(
+        browserAction?.let { actionItem(it) },
+        whatsApp?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon, androidx.compose.ui.graphics.Color(0xFF25D366)) { onOpenApp(pkg) } },
+    )
+    fun dockRight(withTalk: Boolean) = listOfNotNull(
+        lastAi?.let { (pkg, name, icon) ->
+            com.ando.launcher.ui.DockShared.Item(
+                pkg, name, icon, androidx.compose.ui.graphics.Color(0xFFD97757),
+                onSpoken = { text -> onAskAi(pkg, text); null },
+                talk = if (withTalk) talk else null,
+            ) { onOpenApp(pkg) }
+        },
+        phoneAction?.let { actionItem(it) },
+    )
     // The same buttons, for the dock over other apps (Ayarlar → Alt dock).
     androidx.compose.runtime.SideEffect {
         val dock = com.ando.launcher.ui.DockShared
-        dock.left.value = listOfNotNull(
-            browserAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, actionIcon = true, onClick = a.onClick) },
-            whatsApp?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon, androidx.compose.ui.graphics.Color(0xFF25D366)) { onOpenApp(pkg) } },
-        )
-        dock.right.value = listOfNotNull(
-            lastAi?.let { (pkg, name, icon) ->
-                com.ando.launcher.ui.DockShared.Item(
-                    pkg, name, icon, androidx.compose.ui.graphics.Color(0xFFD97757),
-                    onSpoken = { text -> onAskAi(pkg, text); null },
-                ) { onOpenApp(pkg) }
-            },
-            phoneAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, actionIcon = true, onClick = a.onClick) },
-        )
+        dock.left.value = dockLeft()
+        dock.right.value = dockRight(withTalk = false)
         dock.voice = { text -> onVoiceCommand(text) }
     }
-    // WhatsApp and the AI button sit right beside the middle one: 40dp half of it + 12dp gap + 28dp half of theirs.
-    val besideMiddle = 40.dp + 12.dp + 28.dp
     if (lastAi != null && talk.active) {
         com.ando.launcher.ui.TalkPanel(
             talk,
@@ -1300,119 +1308,37 @@ fun LauncherScreen(
                 .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
         )
     }
-    // The middle button: a tap is the everything-search; held, it listens, and what is said is
-    // done right on the phone when it is a known kind of request, else asked of Claude.
-    com.ando.launcher.ui.HoldToTalkButton(
-        state = command,
-        onTap = { currentOnPullDown() },
+    // Behind the dock, home's ground fading in from clear: the header's fade turned upside down.
+    val dockBox = com.ando.launcher.ui.DockShared.rowBox.value
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(bars.calculateBottomPadding() + 22.dp + dockBox + 18.dp + HEADER_FADE)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to AndoBackground.copy(alpha = 0f),
+                    0.14f to AndoBackground.copy(alpha = 0.6f),
+                    0.28f to AndoBackground,
+                    1f to AndoBackground,
+                ),
+            ),
+    )
+    // The dock: the shortcut row's size and icons. The middle button: a tap is the everything-search;
+    // held, it listens, and what is said is done right on the phone when it is a known kind of
+    // request, else asked of Claude. The AI app's button, held, sends what is said there as a new chat.
+    com.ando.launcher.ui.DockRow(
+        left = dockLeft(),
+        right = dockRight(withTalk = true),
+        middle = command,
+        onMiddleTap = { currentOnPullDown() },
+        onMiddleSpoken = { text -> onVoiceCommand(text) },
         onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
-        onSpoken = { text -> onVoiceCommand(text) },
-        size = 80.dp,
-        crystal = true,
-        backdrop = backdrop,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            // 80dp, its middle on the same line as the 50dp buttons beside it.
-            .padding(bottom = bars.calculateBottomPadding() + 22.dp)
-            .semantics { contentDescription = "Ara; basılı tut ve söyle" },
-    ) {
-        // The crystal draws its own ring and dot.
-    }
-    // The browser and the phone close the row on either side, one step further out, all five together in the middle.
-    val outerBeside = besideMiddle + 28.dp + 12.dp + 28.dp
-    listOfNotNull(browserAction?.let { it to -outerBeside }, phoneAction?.let { it to outerBeside }).forEach { (action, dx) ->
-        val missing = action.missingPermission
-        // Glass, like the middle button, with the icon set inside it.
-        com.ando.launcher.ui.DockSideButton(
-            onClick = { if (missing != null) onGrantPermission(missing) else action.onClick() },
-            backdrop = backdrop,
-            accent = action.accent,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
-                .offset(x = dx),
-            size = SIDE_BUTTON,
-        ) {
-            // The real app's own icon (Chrome, Telefon...), or a line icon (Ayarlar → Alt bar ikonları).
-            val appIcon = action.appIcon
-            if (com.ando.launcher.ui.BottomIconStyleStore.current.value == com.ando.launcher.ui.BottomIconStyle.ORIGINAL && appIcon != null) {
-                androidx.compose.foundation.Image(
-                    appIcon,
-                    contentDescription = action.label,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (missing == null) 1f else 0.4f },
-                )
-            } else {
-                com.ando.launcher.ui.ActionIcon(
-                    id = action.id,
-                    accent = action.accent,
-                    style = if (com.ando.launcher.ui.BottomIconStyleStore.current.value == com.ando.launcher.ui.BottomIconStyle.LINE) com.ando.launcher.ui.ActionIconStyle.LINE else com.ando.launcher.ui.ActionIconStyle.COLOR,
-                    enabled = missing == null,
-                    contentDescription = action.label,
-                    box = SIDE_BUTTON * 0.7f,
-                    glyph = SIDE_BUTTON * 0.5f,
-                )
-            }
-        }
-    }
-    // WhatsApp, just left of the middle button.
-    if (whatsApp != null) {
-        val (pkg, name, icon) = whatsApp
-        com.ando.launcher.ui.DockSideButton(
-            onClick = { onOpenApp(pkg) },
-            backdrop = backdrop,
-            accent = androidx.compose.ui.graphics.Color(0xFF25D366),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
-                .offset(x = -besideMiddle),
-            size = SIDE_BUTTON,
-            description = name,
-        ) {
-            if (icon != null) {
-                androidx.compose.foundation.Image(
-                    icon,
-                    contentDescription = name,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
-            }
-        }
-    }
-    // The AI app used last, just right of the middle button: a tap opens it; held, it
-    // listens, and letting go sends what was said there as a new chat.
-    if (lastAi != null) {
-        val (pkg, name, icon) = lastAi
-        com.ando.launcher.ui.HoldToTalkButton(
-            state = talk,
-            onTap = { onOpenApp(pkg) },
-            onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
-            onSpoken = { text -> onAskAi(pkg, text); null },
-            size = SIDE_BUTTON,
-            crystal = !com.ando.launcher.ui.DockShared.matchTop.value,
-            crystalIcon = true,
-            frame = if (com.ando.launcher.ui.DockShared.matchTop.value) com.ando.launcher.ui.barFrame(androidx.compose.ui.graphics.Color(0xFFD97757)) else null,
-            backdrop = backdrop,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
-                .offset(x = besideMiddle),
-        ) {
-            if (icon != null) {
-                // The icon fills the whole circle (app icons carry a transparent margin, hence the zoom).
-                androidx.compose.foundation.Image(
-                    icon,
-                    contentDescription = name,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(name.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
-            }
-        }
-    }
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 22.dp),
+    )
     }
 }
 

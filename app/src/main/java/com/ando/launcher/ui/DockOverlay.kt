@@ -86,8 +86,16 @@ object DockShared {
         val accent: Color = Color(0xFF8E8E93),
         val actionIcon: Boolean = false,
         val onSpoken: ((String) -> String?)? = null,
+        /** Faded: still needs a permission (a tap asks for it). */
+        val enabled: Boolean = true,
+        /** Home's own listening state for this button, so its words show there. */
+        val talk: TalkState? = null,
         val onClick: () -> Unit,
     )
+
+    /** The shortcut row's button size and spacing on home, which the dock takes on. */
+    val rowBox = mutableStateOf(56.dp)
+    val rowGap = mutableStateOf(18.dp)
 
     /** What the middle button does with what is said while held (home's voice command). */
     @Volatile
@@ -267,12 +275,16 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             } else {
                 var drag by androidx.compose.runtime.remember { mutableStateOf(0f) }
                 val command = androidx.compose.runtime.remember { TalkState() }
-                val besideMiddle = 40.dp + 12.dp + 28.dp
-                val outerBeside = besideMiddle + 28.dp + 12.dp + 28.dp
-                Box(
-                    Modifier
+                DockRow(
+                    left = DockShared.left.value,
+                    right = DockShared.right.value,
+                    middle = command,
+                    onMiddleTap = ::goHome,
+                    onMiddleSpoken = { text -> DockShared.voice?.invoke(text) },
+                    onRequestMic = {},
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .height(MIDDLE_BOTTOM + MIDDLE)
+                        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = MIDDLE_BOTTOM)
                         .pointerInput(Unit) {
                             detectVerticalDragGestures(
                                 onDragStart = { drag = 0f },
@@ -283,80 +295,8 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
                                 },
                             )
                         },
-                ) {
-                    val left = DockShared.left.value
-                    val right = DockShared.right.value
-                    // Home's order: the outer two (browser, phone) one step further out than the inner two.
-                    fun offsets(items: List<DockShared.Item>, sign: Int) = items.mapIndexed { i, item ->
-                        val outer = (items.size == 2 && ((i == 0) == (sign < 0))) || (items.size == 1 && item.actionIcon)
-                        item to (if (outer) outerBeside else besideMiddle) * sign.toFloat()
-                    }
-                    (offsets(left, -1) + offsets(right, 1)).forEach { (item, dx) ->
-                        DockButton(
-                            item,
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = SIDE_BOTTOM)
-                                .offset(x = dx),
-                        )
-                    }
-                    HoldToTalkButton(
-                        state = command,
-                        onTap = ::goHome,
-                        onRequestMic = {},
-                        onSpoken = { text -> DockShared.voice?.invoke(text) },
-                        size = MIDDLE,
-                        crystal = true,
-                        backdrop = null,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = MIDDLE_BOTTOM),
-                    ) {}
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun DockButton(item: DockShared.Item, modifier: Modifier) {
-        val content: @Composable () -> Unit = {
-            val icon = item.icon
-            val style = AppDockLook.bottomStyle.value
-            if (item.actionIcon && !(style == BottomIconStyle.ORIGINAL && icon != null)) {
-                ActionIcon(
-                    id = item.key,
-                    accent = item.accent,
-                    style = if (style == BottomIconStyle.LINE) ActionIconStyle.LINE else ActionIconStyle.COLOR,
-                    enabled = true,
-                    contentDescription = item.label,
-                    box = SIDE * 0.7f,
-                    glyph = SIDE * 0.5f,
                 )
-            } else if (icon != null) {
-                Image(icon, contentDescription = item.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                Text(item.label.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
             }
-        }
-        val spoken = item.onSpoken
-        if (spoken != null) {
-            val talk = androidx.compose.runtime.remember(item.key) { TalkState() }
-            val match = AppDockLook.matchTop.value
-            HoldToTalkButton(
-                state = talk,
-                onTap = item.onClick,
-                onRequestMic = {},
-                onSpoken = spoken,
-                size = SIDE,
-                crystal = !match,
-                crystalIcon = true,
-                frame = if (match) barFrame(item.accent) else null,
-                backdrop = null,
-                modifier = modifier,
-                content = content,
-            )
-        } else {
-            DockSideButton(onClick = item.onClick, backdrop = null, accent = item.accent, modifier = modifier, size = SIDE, description = item.label, content = content)
         }
     }
 
@@ -383,7 +323,14 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
                     Modifier
                         .fillMaxWidth()
                         .height(28.dp)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground))),
+                        .background(
+                            // Home's header fade turned upside down: clear, then quickly solid.
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to ground.copy(alpha = 0f),
+                                0.5f to ground.copy(alpha = 0.6f),
+                                1f to ground,
+                            ),
+                        ),
                 )
             }
             Box(

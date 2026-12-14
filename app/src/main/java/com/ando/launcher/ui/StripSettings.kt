@@ -570,73 +570,37 @@ private fun DockPreview() {
             }
         }
     }
-    val talk = androidx.compose.runtime.remember { TalkState() }
     val middleTalk = androidx.compose.runtime.remember { TalkState() }
     val left = DockShared.left.value
     val right = DockShared.right.value
-    val match = DockShared.matchTop.value
-    val style = BottomIconStyleStore.current.value
-    val besideMiddle = 40.dp + 12.dp + 28.dp
-    val outerBeside = besideMiddle + 28.dp + 12.dp + 28.dp
-    val side = 56.dp
-    val sideBottom = 22.dp + 40.dp - 28.dp
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
         PreviewLabel("Dock")
         Box(
-            Modifier
+            contentAlignment = Alignment.BottomCenter,
+            modifier = Modifier
                 .fillMaxWidth()
-                .height(22.dp + 80.dp + 22.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .border(1.dp, com.ando.launcher.ui.theme.AndoDivider, RoundedCornerShape(18.dp))
                 .background(com.ando.launcher.ui.theme.AndoBackground)
-                .then(inert),
+                .then(inert)
+                .padding(top = 18.dp, bottom = 18.dp),
         ) {
-            fun outer(items: List<DockShared.Item>, i: Int, sign: Int, item: DockShared.Item) =
-                (items.size == 2 && ((i == 0) == (sign < 0))) || (items.size == 1 && item.actionIcon)
-            val placed = left.mapIndexed { i, x -> x to -(if (outer(left, i, -1, x)) outerBeside else besideMiddle) } +
-                right.mapIndexed { i, x -> x to (if (outer(right, i, 1, x)) outerBeside else besideMiddle) }
-            placed.forEach { (item, dx) ->
-                val content: @androidx.compose.runtime.Composable () -> Unit = {
-                    val icon = item.icon
-                    if (item.actionIcon && !(style == BottomIconStyle.ORIGINAL && icon != null)) {
-                        ActionIcon(
-                            id = item.key,
-                            accent = item.accent,
-                            style = if (style == BottomIconStyle.LINE) ActionIconStyle.LINE else ActionIconStyle.COLOR,
-                            enabled = true,
-                            contentDescription = null,
-                            box = side * 0.7f,
-                            glyph = side * 0.5f,
-                        )
-                    } else if (icon != null) {
-                        androidx.compose.foundation.Image(icon, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-                    } else {
-                        Text(item.label.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
-                    }
-                }
-                val m = Modifier.align(Alignment.BottomCenter).padding(bottom = sideBottom + 12.dp).offset(x = dx)
-                if (item.onSpoken != null) {
-                    HoldToTalkButton(
-                        state = talk, onTap = {}, onRequestMic = {}, onSpoken = { null },
-                        size = side, crystal = !match, crystalIcon = true,
-                        frame = if (match) barFrame(item.accent) else null,
-                        modifier = m, content = content,
-                    )
-                } else {
-                    DockSideButton(onClick = {}, backdrop = null, accent = item.accent, modifier = m, size = side, content = content)
-                }
-            }
-            HoldToTalkButton(
-                state = middleTalk, onTap = {}, onRequestMic = {}, onSpoken = { null },
-                size = 80.dp, crystal = true,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp + 12.dp),
-            ) {}
             if (left.isEmpty() && right.isEmpty()) {
                 Text(
                     "Dock ana ekrana bir kez dönünce burada görünür.",
                     style = MaterialTheme.typography.labelSmall,
                     color = AndoTextTertiary,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                )
+            } else {
+                // The preview is narrower than the screen: the same row, a touch smaller if it must.
+                DockRow(
+                    left = left,
+                    right = right,
+                    middle = middleTalk,
+                    onMiddleTap = {},
+                    onMiddleSpoken = { null },
+                    onRequestMic = {},
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
