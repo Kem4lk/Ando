@@ -134,16 +134,21 @@ class AndoScreenReaderService : AccessibilityService() {
 
     /** Keeps the status bar out of sight in every app while this is the home app. */
     private var statusBarMask: StatusBarMask? = null
+    /** Brings Agentic Launcher's lock screen up as the screen goes off. */
+    private var lockTrigger: com.ando.launcher.lock.LockScreenTrigger? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         statusBarMask = StatusBarMask(this).also { it.start() }
+        lockTrigger = com.ando.launcher.lock.LockScreenTrigger(this).also { it.start() }
     }
 
     override fun onDestroy() {
         statusBarMask?.stop()
         statusBarMask = null
+        lockTrigger?.stop()
+        lockTrigger = null
         hideCover()
         if (instance === this) instance = null
         super.onDestroy()

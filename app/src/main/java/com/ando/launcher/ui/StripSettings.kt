@@ -287,3 +287,51 @@ fun StripStylePicker() {
         }
     }
 }
+
+
+/** A phone's whole screen, small: the phone's own lock screen, or Agentic Launcher's. */
+private fun DrawScope.drawLockPreview(ours: Boolean) {
+    val u = size.width / 60f
+    val frame = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(9 * u))) }
+    clipPath(frame) {
+        if (!ours) {
+            // A dark wallpaper, a thin clock, the padlock.
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B3550), Color(0xFF151A28))))
+            drawRoundRect(Color.White.copy(alpha = 0.85f), Offset(18 * u, 22 * u), Size(24 * u, 7 * u), CornerRadius(3.5f * u))
+            drawRoundRect(Color.White.copy(alpha = 0.5f), Offset(22 * u, 33 * u), Size(16 * u, 2.6f * u), CornerRadius(1.3f * u))
+            drawCircle(Color.White.copy(alpha = 0.7f), 3 * u, Offset(30 * u, size.height - 12 * u))
+        } else {
+            // Home's ground, a bold clock, the weather, two cards and the glass button.
+            drawRect(Color(0xFFEDEEF3))
+            drawRoundRect(Color(0xFF16161B), Offset(13 * u, 16 * u), Size(34 * u, 10 * u), CornerRadius(4 * u))
+            drawRoundRect(Color(0xFF8A8D98), Offset(19 * u, 30 * u), Size(22 * u, 2.6f * u), CornerRadius(1.3f * u))
+            drawCircle(Color(0xFFFFB627), 2.6f * u, Offset(24 * u, 37 * u))
+            drawRoundRect(Color(0xFF8A8D98), Offset(28.5f * u, 36 * u), Size(9 * u, 2.2f * u), CornerRadius(1.1f * u))
+            for (i in 0 until 2) drawRoundRect(Color.White, Offset(6 * u, (46 + i * 12) * u), Size(48 * u, 9 * u), CornerRadius(3.5f * u))
+            drawCircle(Color.White, 6 * u, Offset(30 * u, size.height - 13 * u))
+            drawCircle(Color(0xFF16161B).copy(alpha = 0.18f), 6 * u, Offset(30 * u, size.height - 13 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(0.8f * u))
+            drawCircle(Color.White, 4 * u, Offset(10 * u, size.height - 13 * u))
+            drawCircle(Color.White, 4 * u, Offset(50 * u, size.height - 13 * u))
+        }
+    }
+}
+
+/** "Kilit ekranı": the phone's own, or Agentic Launcher's, each shown as a small screen. */
+@Composable
+fun LockScreenPicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val enabled = com.ando.launcher.lock.LockScreenSettings.enabled.value
+    Text(
+        "Kilit ekranı",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+    )
+    OptionRow {
+        listOf(false, true).forEach { ours ->
+            OptionCard(ours == enabled, if (ours) "Agentic Launcher" else "Telefonun kendi", { com.ando.launcher.lock.LockScreenSettings.set(context, ours) }) {
+                Canvas(Modifier.fillMaxWidth().aspectRatio(0.62f)) { drawLockPreview(ours) }
+            }
+        }
+    }
+}

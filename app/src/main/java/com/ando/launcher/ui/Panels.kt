@@ -408,6 +408,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
         BarIconStylePicker()
         BottomIconStylePicker()
         StripStylePicker()
+        LockScreenPicker()
         ActionIconStylePicker()
         Row(
             verticalAlignment = Alignment.CenterVertically,

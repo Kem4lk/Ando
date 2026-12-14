@@ -128,6 +128,8 @@ class StatusBarMask(private val service: AccessibilityService) {
         stripBg?.plain = false
         // Another app came to the front: its known colour right away, and a fresh reading as soon as allowed.
         val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        // Our own lock screen hides the bar itself.
+        if (pkg == service.packageName) return hide()
         if (pkg != null && pkg != frontPackage) {
             frontPackage = pkg
             colorByPackage[pkg]?.let { setColor(it) }
