@@ -145,6 +145,7 @@ import com.ando.launcher.data.USAGE_ACCESS
 import com.ando.launcher.model.ContactAvatar
 import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
 import androidx.compose.ui.layout.layout
 import com.ando.launcher.model.TimelineEntry
@@ -707,8 +708,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // The status bar cover steps aside at once: home has no status bar of its own to hide.
-        com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(true)
+        // The status bar cover turns home's colour while the last app's bar is still on its way out,
+        // then steps aside: home has no status bar of its own.
+        com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(true, com.ando.launcher.ui.theme.AndoBackground.toArgb())
         hideStatusBar()
         val filter = android.content.IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)

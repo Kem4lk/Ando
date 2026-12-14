@@ -86,7 +86,10 @@ class StatusBarMask(private val service: AccessibilityService) {
                 )?.activityInfo?.packageName == service.packageName
             }.getOrDefault(false)
         }
-        if (!isHome || launcherInFront) return hide()
+        if (!isHome) return hide()
+        // Coming home: the bar the last app had can linger through the transition, until home has
+        // hidden it. Until then (and at most a moment) it is covered in home's own colour, blank.
+        if (launcherInFront && now - frontSince > 1_200) return hide()
         val screen = screenBounds()
         val bounds = Rect()
         var bar: Rect? = null
@@ -99,6 +102,12 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         val found = bar
         if (found == null || shadeOpen) return hide()
+        if (launcherInFront) {
+            setColor(homeColor)
+            show(found.bottom)
+            blankLabels()
+            return
+        }
         // Another app came to the front: its known colour right away, and a fresh reading as soon as allowed.
         val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
         if (pkg != null && pkg != frontPackage) {
@@ -180,6 +189,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (state == rightState) return
         rightState = state
         clock.text = time
+        clock.visibility = View.VISIBLE
         if (weather == null) {
             icon.visibility = View.GONE
             return
@@ -325,6 +335,18 @@ class StatusBarMask(private val service: AccessibilityService) {
         shownHeight = height
     }
 
+    /** Home's cover shows no app name, time or weather. */
+    private fun blankLabels() {
+        labelText?.visibility = View.GONE
+        labelIcon?.visibility = View.GONE
+        clockText?.visibility = View.GONE
+        weatherIcon?.visibility = View.GONE
+        // Whatever comes next fills them in again.
+        labelPackage = "\u0000home"
+        rightState = ""
+        frontPackage = null
+    }
+
     private fun hide() {
         val current = view ?: return
         runCatching { windowManager.removeView(current) }
@@ -340,12 +362,18 @@ class StatusBarMask(private val service: AccessibilityService) {
     companion object {
         @Volatile private var launcherInFront = false
         @Volatile private var active: StatusBarMask? = null
+        @Volatile private var frontSince = 0L
+        @Volatile private var homeColor = Color.BLACK
 
         /** Home is coming up (or going away): the cover follows right away, not at the next tick. */
-        fun setLauncherInFront(front: Boolean) {
+        fun setLauncherInFront(front: Boolean, color: Int = homeColor) {
             launcherInFront = front
+            if (front) {
+                frontSince = System.currentTimeMillis()
+                homeColor = color
+            }
             val mask = active ?: return
-            mask.handler.post { if (front) mask.hide() else mask.poke() }
+            mask.handler.post { mask.poke() }
         }
     }
 
