@@ -164,6 +164,7 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
 private val WIDGETS_ACCENT = Color(0xFF4285F4)
 private val WEATHER_ACCENT = Color(0xFF3D9BE9)
 private val SETTINGS_ACCENT = Color(0xFF8E8E93)
+private val CLOCK_ACCENT = Color(0xFFFF8A00)
 
 @Composable
 fun TopBar(
@@ -350,14 +351,20 @@ fun TopBar(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Box {
+        // The time, in the same frame as the buttons beside it (round or rounded, plain, glass or
+        // coloured, or none), the same height.
+        val clockFramed = BarFrameStore.shape.value != BarFrameShape.NONE
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .height(40.dp)
+                .then(barFrame(CLOCK_ACCENT)),
+        ) {
             Text(
                 java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
                 style = MaterialTheme.typography.titleMedium,
-                color = AndoTextPrimary,
+                color = if (BarFrameStore.tile(CLOCK_ACCENT) != null) Color.White else AndoTextPrimary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(AndoCard)
                     .clickable {
                         val opened = runCatching {
                             context.startActivity(
@@ -372,7 +379,7 @@ fun TopBar(
                                 ?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                         }
                     }
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                    .padding(horizontal = if (clockFramed) 14.dp else 4.dp, vertical = 9.dp),
             )
         }
     }
