@@ -180,10 +180,10 @@ private fun FilledIcon(id: String, color: Color, cutColor: Color, modifier: Modi
 // ---- "Çizgi": thick strokes with round ends and corners ----
 
 private fun linePaths(id: String): List<String> = when (id) {
+    // A plain camera: the body with its top bump, and the lens.
     "camera" -> listOf(
-        "M50 12a38 38 0 1 0 0.01 0z",
-        "M50 26a24 24 0 1 0 0.01 0z",
-        "M50 41a9 9 0 1 0 0.01 0z",
+        "M20 32h12l7-11h22l7 11h12a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8h-60a8 8 0 0 1-8-8v-36a8 8 0 0 1 8-8z",
+        "M50 43a14 14 0 1 0 0.01 0z",
     )
     "web" -> listOf("M50 12a38 38 0 1 0 0.01 0z", "M50 12c-20 20-20 56 0 76c20-20 20-56 0-76z", "M12 50H88")
     "calendar_add" -> listOf(
