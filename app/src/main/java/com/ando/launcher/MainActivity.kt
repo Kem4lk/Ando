@@ -877,6 +877,10 @@ fun LauncherScreen(
     val currentOnWidgetsDragEnd by rememberUpdatedState(onWidgetsDragEnd)
     val slop = with(LocalDensity.current) { 18.dp.toPx() }
     val listState = rememberLazyListState()
+    // The browser and the phone sit at the ends of the bottom row; the rest stay up top in one row.
+    val browserAction = quickActions.firstOrNull { it.id == "web" }
+    val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
+    val topActions = remember(quickActions) { quickActions.filter { it.id != "web" && it.id != "phone_dial" } }
     val pullModifier = Modifier.pointerInput(threshold) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -940,8 +944,8 @@ fun LauncherScreen(
         if (missingPermissions.isNotEmpty()) {
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onOpenPermissions) }
         }
-        if (quickActions.isNotEmpty()) {
-            item(key = "quick-actions") { QuickActionsGrid(actions = quickActions, onGrantPermission = onGrantPermission) }
+        if (topActions.isNotEmpty()) {
+            item(key = "quick-actions") { QuickActionsGrid(actions = topActions, onGrantPermission = onGrantPermission) }
         }
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
             item(key = "empty") {
@@ -1047,6 +1051,32 @@ fun LauncherScreen(
             .semantics { contentDescription = "Ara; basılı tut ve söyle" },
     ) {
         // The crystal draws its own ring and dot.
+    }
+    // The browser at the far left of the bottom row, the phone at the far right.
+    listOfNotNull(browserAction?.let { it to Alignment.BottomStart }, phoneAction?.let { it to Alignment.BottomEnd }).forEach { (action, side) ->
+        val missing = action.missingPermission
+        Box(
+            modifier = Modifier
+                .align(side)
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
+                .size(50.dp)
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(AndoCard)
+                .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
+            contentAlignment = Alignment.Center,
+        ) {
+            com.ando.launcher.ui.ActionIcon(
+                id = action.id,
+                accent = action.accent,
+                style = com.ando.launcher.ui.ActionIconStyleStore.current.value,
+                enabled = missing == null,
+                contentDescription = action.label,
+                box = 50.dp,
+                glyph = 40.dp,
+                appIcon = action.appIcon,
+            )
+        }
     }
     // WhatsApp, just left of the middle button.
     if (whatsApp != null) {

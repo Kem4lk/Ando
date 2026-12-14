@@ -350,35 +350,36 @@ private fun ActionIconStylePicker() {
 /** Things you'd *do* (take a photo, add an event…) as a 3-column grid of tiles. */
 @Composable
 fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
-    // Five across, two rows.
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        actions.take(10).chunked(5).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { action ->
-                    val missing = action.missingPermission
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(AndoCard)
-                            .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
-                            .padding(vertical = 16.dp, horizontal = 4.dp),
-                    ) {
-                        // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
-                        ActionIcon(
-                            id = action.id,
-                            accent = action.accent,
-                            style = ActionIconStyleStore.current.value,
-                            enabled = missing == null,
-                            contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
-                            box = 50.dp,
-                            glyph = 40.dp,
-                            appIcon = action.appIcon,
-                        )
-                    }
+    // All in one row across; the tiles share the width, the icons shrink to fit when there are many.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val row = actions.take(8)
+        val gap = 8.dp
+        val tile = (maxWidth - gap * (row.size - 1).coerceAtLeast(0)) / row.size.coerceAtLeast(1)
+        val box = minOf(50.dp, tile - 8.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+            row.forEach { action ->
+                val missing = action.missingPermission
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(AndoCard)
+                        .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
+                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                ) {
+                    // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
+                    ActionIcon(
+                        id = action.id,
+                        accent = action.accent,
+                        style = ActionIconStyleStore.current.value,
+                        enabled = missing == null,
+                        contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
+                        box = box,
+                        glyph = box * 0.8f,
+                        appIcon = action.appIcon,
+                    )
                 }
-                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
