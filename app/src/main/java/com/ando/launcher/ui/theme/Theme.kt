@@ -33,6 +33,8 @@ object ThemeStore {
     private const val PREFS = "ando_settings"
     private const val KEY = "theme_mode"
     var mode by mutableStateOf(ThemeMode.AUTO)
+    /** While Görünüm edits one theme's look, that theme is shown whatever the time. */
+    var previewDark by mutableStateOf<Boolean?>(null)
 
     fun load(context: android.content.Context) {
         val name = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, null)
@@ -46,7 +48,7 @@ object ThemeStore {
         refresh(context)
     }
 
-    fun isDark(context: android.content.Context): Boolean = when (mode) {
+    fun isDark(context: android.content.Context): Boolean = previewDark ?: when (mode) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
         ThemeMode.AUTO -> {
@@ -93,8 +95,10 @@ fun AndoTheme(content: @Composable () -> Unit) {
             minute++
         }
     }
-    val dark = androidx.compose.runtime.remember(ThemeStore.mode, weatherVersion, minute) { ThemeStore.isDark(context) }
+    val dark = androidx.compose.runtime.remember(ThemeStore.mode, ThemeStore.previewDark, weatherVersion, minute) { ThemeStore.isDark(context) }
     if (AndoPalette.dark != dark) AndoPalette.dark = dark
+    // Each theme keeps its own look: turning the theme brings that look back.
+    androidx.compose.runtime.LaunchedEffect(dark) { com.ando.launcher.ui.LookProfiles.switchTo(context, dark) }
     val scheme = if (dark) {
         darkColorScheme(
             background = AndoBackground,

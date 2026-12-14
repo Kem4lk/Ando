@@ -38,6 +38,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ArrowBack
@@ -662,9 +664,6 @@ fun LookSettings() {
     // One part open at a time, the top icons first: less to take in at once.
     var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LookSection(4, open, { open = it }, "Tema", "Açık, koyu ya da gün içinde", Color(0xFF8E8E93), Icons.Filled.BrightnessMedium) {
-            ThemePicker()
-        }
         LookSection(0, open, { open = it }, "Üst ikonlar", "Stil, zemin ve cam", Color(0xFF7B5CFA), Icons.Filled.Widgets) {
             BarIconStylePicker()
             BarFramePicker()
@@ -734,6 +733,62 @@ private fun LookSection(
             Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 16.dp)) { content() }
         }
     }
+}
+
+/**
+ * Görünüm sets two looks at once: one for the light theme, one for the dark. This switch picks
+ * which one is being set, and shows it (the whole screen turns to that theme meanwhile); the
+ * theme chosen in Ayarlar then always wears the look last set for it.
+ */
+@Composable
+fun LookThemeTarget() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val editingDark = com.ando.launcher.ui.theme.AndoPalette.dark
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(AndoCard)
+            .padding(5.dp),
+    ) {
+        listOf(false to "Açık tema", true to "Koyu tema").forEach { (dark, label) ->
+            val selected = dark == editingDark
+            val bg by androidx.compose.animation.animateColorAsState(if (selected) AndoTextPrimary else Color.Transparent, label = "lookTarget")
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(bg)
+                    .clickable {
+                        com.ando.launcher.ui.theme.ThemeStore.previewDark = dark
+                        com.ando.launcher.ui.LookProfiles.switchTo(context, dark)
+                    }
+                    .padding(vertical = 11.dp),
+            ) {
+                Icon(
+                    if (dark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                    contentDescription = null,
+                    tint = if (selected) AndoBackground else AndoTextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (selected) AndoBackground else AndoTextSecondary,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+    }
+    Text(
+        "İkisini ayrı ayrı ayarla; tema değişince seçtiğin görünüm gelir.",
+        style = MaterialTheme.typography.labelSmall,
+        color = AndoTextTertiary,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+    )
 }
 
 /** Alt dock: clear crystal glass, or the same frame as the top icons. */

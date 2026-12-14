@@ -1457,6 +1457,9 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
     // Ayarlar, and one level deeper, Görünüm (back goes up a level first).
     var look by remember { mutableStateOf(false) }
     BackHandler(enabled = look) { look = false }
+    // Leaving Görünüm: back to the theme of the moment (and its look).
+    androidx.compose.runtime.LaunchedEffect(look) { if (!look) com.ando.launcher.ui.theme.ThemeStore.previewDark = null }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.ando.launcher.ui.theme.ThemeStore.previewDark = null } }
     Column(
         Modifier
             .fillMaxSize()
@@ -1520,7 +1523,11 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
         ) { deeper ->
             Column(Modifier.fillMaxSize()) {
             // Görünüm: the top row previewed live above the choices, staying put as they scroll.
-            if (deeper) com.ando.launcher.ui.LookPreview()
+            if (deeper) {
+                // Which theme's look is being set (both are kept), then that look previewed.
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) { com.ando.launcher.ui.LookThemeTarget() }
+                com.ando.launcher.ui.LookPreview()
+            }
             Column(
                 Modifier
                     .fillMaxSize()
