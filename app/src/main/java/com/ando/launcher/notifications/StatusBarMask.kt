@@ -179,7 +179,8 @@ class StatusBarMask(private val service: AccessibilityService) {
     /** The strip: the bar's colour, with "icon  App name" at the left, clear of a camera hole there. */
     private fun buildStrip(height: Int): View {
         val density = service.resources.displayMetrics.density
-        val iconSize = minOf((25 * density).toInt(), (height - 2 * density).toInt().coerceAtLeast((12 * density).toInt()))
+        // Exactly as on the cards: a 22dp icon with rounded corners, the name in Manrope 13sp bold, 8dp apart.
+        val iconSize = minOf((22 * density).toInt(), (height - 2 * density).toInt().coerceAtLeast((12 * density).toInt()))
         var start = (9 * density).toInt()
         if (Build.VERSION.SDK_INT >= 30) {
             val cutout = windowManager.currentWindowMetrics.windowInsets.displayCutout
@@ -206,16 +207,23 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         row.addView(icon, android.widget.LinearLayout.LayoutParams(iconSize, iconSize))
         val text = android.widget.TextView(service).apply {
-            textSize = 15f
+            textSize = 13f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
             val manrope = runCatching { androidx.core.content.res.ResourcesCompat.getFont(service, com.ando.launcher.R.font.manrope) }.getOrNull()
-            typeface = if (manrope != null && Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(manrope, 800, false) else android.graphics.Typeface.create(manrope ?: android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            // Manrope is one variable font: its weight is set on the axis (a plain bold style would
+            // leave it at its default, thin weight).
+            if (manrope != null) {
+                typeface = manrope
+                fontVariationSettings = "'wght' 700"
+            } else {
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
         }
         row.addView(text, android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { marginStart = (7 * density).toInt() })
+        ).apply { marginStart = (8 * density).toInt() })
         labelIcon = icon
         labelText = text
         labelPackage = null
