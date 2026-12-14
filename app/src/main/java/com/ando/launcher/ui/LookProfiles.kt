@@ -16,6 +16,7 @@ object LookProfiles {
         "bar_icon_style", "bar_frame_shape", "bar_frame_fill", "bar_glass_dark", "bar_glass_opacity",
         "bottom_icon_style", "action_icon_style", "dock_match_top",
         "strip_tone", "strip_corners", "strip_radius", "strip_clock", "strip_on_home", "strip_home_size",
+        "strip_strength", "strip_custom_color", "strip_ink",
     )
 
     private fun name(dark: Boolean) = if (dark) "dark" else "light"

@@ -131,7 +131,7 @@ class StatusBarMask(private val service: AccessibilityService) {
             if (now - shotAt > 4_000) shoot("home")
             return hide()
         }
-        val key = "${StripStyle.tone.value}|${StripStyle.corners.value}|${StripStyle.radius.value}"
+        val key = StripStyle.signature()
         if (key != styleKey) {
             hide()
             styleKey = key
@@ -319,8 +319,7 @@ class StatusBarMask(private val service: AccessibilityService) {
 
     private fun inkColor(): Int {
         val shown = if (stripBg?.plain == true) color else StripStyle.stripColor(color)
-        val light = androidx.core.graphics.ColorUtils.calculateLuminance(shown) > 0.5
-        return if (light) 0xFF16161B.toInt() else 0xFFF2F2F5.toInt()
+        return StripStyle.inkOn(shown)
     }
 
     /** The time and the weather icon at the right, mirroring the app's name and icon at the left. */

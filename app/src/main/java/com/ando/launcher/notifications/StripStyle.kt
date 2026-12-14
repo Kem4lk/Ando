@@ -3,6 +3,7 @@ package com.ando.launcher.notifications
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
+import androidx.core.graphics.ColorUtils
 
 /**
  * How the strip over the status bar looks (Ayarlar → Üst şerit): in the app's own colour or a
@@ -10,7 +11,15 @@ import androidx.core.content.edit
  * rounded corners at its lower edge, in three sizes.
  */
 object StripStyle {
-    enum class Tone(val label: String) { SAME("Aynı"), LIGHTER("Açık"), DARKER("Koyu"), INVERSE("Zıt") }
+    enum class Tone(val label: String) { SAME("Aynı"), LIGHTER("Açık"), DARKER("Koyu"), INVERSE("Zıt"), CUSTOM("Renk") }
+    /** What the words and icons on the strip are drawn in; any choice too faint on the strip gives way to one that reads. */
+    enum class Ink(val label: String) { AUTO("Otomatik"), TINTED("Renkli"), WHITE("Beyaz"), BLACK("Siyah") }
+    /** The fixed colours offered for [Tone.CUSTOM]. */
+    val palette = listOf(
+        0xFF000000.toInt(), 0xFF2A2B31.toInt(), 0xFF6E7079.toInt(), 0xFFE4E5EA.toInt(), 0xFFFFFFFF.toInt(),
+        0xFF1C2B4F.toInt(), 0xFF3D6BF0.toInt(), 0xFF1E9BD7.toInt(), 0xFF12867A.toInt(), 0xFF3FA34D.toInt(),
+        0xFFF2B51C.toInt(), 0xFFF2702B.toInt(), 0xFFE0384B.toInt(), 0xFFE85AA0.toInt(), 0xFF7A4DE0.toInt(),
+    )
     enum class Corners(val label: String) { NONE("Düz"), INNER("İçe"), OUTER("Dışa") }
     enum class Radius(val label: String, val dp: Int) { S("S", 10), M("M", 18), L("L", 28) }
     /** What the time shows: the time alone, with the day, with the date, or with both. */
@@ -27,6 +36,10 @@ object StripStyle {
     /** The same strip, in home's colour, across the top of the home screen too. */
     val onHome = mutableStateOf(false)
     val homeSize = mutableStateOf(HomeSize.ROOMY)
+    /** How far "Açık" and "Koyu" move from the app's colour (0.04–0.6). */
+    val strength = mutableStateOf(0.16f)
+    val custom = mutableStateOf(0xFF000000.toInt())
+    val ink = mutableStateOf(Ink.AUTO)
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -36,6 +49,9 @@ object StripStyle {
         clock.value = Clock.values().firstOrNull { it.name == p.getString("strip_clock", null) } ?: Clock.TIME
         onHome.value = p.getBoolean("strip_on_home", false)
         homeSize.value = HomeSize.values().firstOrNull { it.name == p.getString("strip_home_size", null) } ?: HomeSize.ROOMY
+        strength.value = p.getFloat("strip_strength", 0.16f).coerceIn(0.04f, 0.6f)
+        custom.value = p.getInt("strip_custom_color", 0xFF000000.toInt())
+        ink.value = Ink.values().firstOrNull { it.name == p.getString("strip_ink", null) } ?: Ink.AUTO
     }
 
     fun setTone(context: Context, value: Tone) {
@@ -68,14 +84,77 @@ object StripStyle {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_home_size", value.name) }
     }
 
-    /** The strip's colour for an app coloured [app]. */
-    fun stripColor(app: Int): Int = when (tone.value) {
-        Tone.SAME -> app
-        Tone.LIGHTER -> androidx.core.graphics.ColorUtils.blendARGB(app, android.graphics.Color.WHITE, 0.16f)
-        Tone.DARKER -> androidx.core.graphics.ColorUtils.blendARGB(app, android.graphics.Color.BLACK, 0.16f)
-        Tone.INVERSE -> android.graphics.Color.rgb(
-            255 - android.graphics.Color.red(app), 255 - android.graphics.Color.green(app), 255 - android.graphics.Color.blue(app),
-        )
+    fun setStrength(context: Context, value: Float) {
+        strength.value = value.coerceIn(0.04f, 0.6f)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putFloat("strip_strength", strength.value) }
+    }
+
+    fun setCustom(context: Context, value: Int) {
+        custom.value = value
+        tone.value = Tone.CUSTOM
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putInt("strip_custom_color", value)
+            putString("strip_tone", Tone.CUSTOM.name)
+        }
+    }
+
+    fun setInk(context: Context, value: Ink) {
+        ink.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_ink", value.name) }
+    }
+
+    /** What, besides the tone, changes the strip's paint and words (for redrawing them). */
+    fun signature(): String = "${tone.value}|${corners.value}|${radius.value}|${strength.value}|${custom.value}|${ink.value}"
+
+    /** The strip's colour for an app coloured [app] (opaque, whatever the app's colour). */
+    fun stripColor(app: Int, t: Tone = tone.value, amount: Float = strength.value, fixed: Int = custom.value): Int {
+        val a = app or 0xFF000000.toInt()
+        val c = when (t) {
+            Tone.SAME -> a
+            Tone.LIGHTER -> ColorUtils.blendARGB(a, android.graphics.Color.WHITE, amount)
+            Tone.DARKER -> ColorUtils.blendARGB(a, android.graphics.Color.BLACK, amount)
+            Tone.INVERSE -> {
+                val inv = android.graphics.Color.rgb(
+                    255 - android.graphics.Color.red(a), 255 - android.graphics.Color.green(a), 255 - android.graphics.Color.blue(a),
+                )
+                // A mid tone's opposite is the same mid tone: then the far end instead.
+                if (ColorUtils.calculateContrast(inv, a) >= 1.8) inv
+                else if (ColorUtils.calculateLuminance(a) > 0.2) 0xFF111114.toInt() else 0xFFF4F4F7.toInt()
+            }
+            Tone.CUSTOM -> fixed
+        }
+        return c or 0xFF000000.toInt()
+    }
+
+    private const val LIGHT_INK = 0xFFFFFFFF.toInt()
+    private const val DARK_INK = 0xFF111114.toInt()
+
+    /**
+     * The words' and icons' colour on a strip coloured [strip]: the chosen ink when it reads well
+     * enough there (WCAG's 4.5:1 for text), otherwise whichever of
+     * white and near-black stands out more.
+     */
+    fun inkOn(strip: Int, choice: Ink = ink.value): Int {
+        val bg = strip or 0xFF000000.toInt()
+        val onLight = ColorUtils.calculateContrast(DARK_INK, bg)
+        val onDark = ColorUtils.calculateContrast(LIGHT_INK, bg)
+        val best = if (onLight >= onDark) DARK_INK else LIGHT_INK
+        return when (choice) {
+            Ink.AUTO -> best
+            Ink.WHITE -> if (onDark >= 4.5) LIGHT_INK else best
+            Ink.BLACK -> if (onLight >= 4.5) DARK_INK else best
+            Ink.TINTED -> {
+                // The strip's own hue, pushed toward the far end until it reads.
+                val pole = best
+                var amount = 0.6f
+                var c = ColorUtils.blendARGB(bg, pole, amount)
+                while (ColorUtils.calculateContrast(c, bg) < 4.5 && amount < 1f) {
+                    amount = (amount + 0.08f).coerceAtMost(1f)
+                    c = ColorUtils.blendARGB(bg, pole, amount)
+                }
+                c or 0xFF000000.toInt()
+            }
+        }
     }
 }
 

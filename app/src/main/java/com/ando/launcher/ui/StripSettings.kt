@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,8 +92,7 @@ object StripPaint {
 }
 
 /** A colour that reads on [on]: near-black on light, near-white on dark. */
-private fun ink(on: Color): Color =
-    if (androidx.core.graphics.ColorUtils.calculateLuminance(on.toArgb()) > 0.5) Color(0xFF16161B) else Color(0xFFF2F2F5)
+private fun ink(on: Color): Color = Color(StripStyle.inkOn(on.toArgb()))
 
 /** The sample app the previews show the strip over. */
 private val PreviewApp = Color(0xFF5B7CFA)
@@ -152,13 +152,43 @@ private fun DrawScope.drawPhoneTop(
     }
 }
 
-private fun stripFor(tone: StripStyle.Tone, app: Color): Int {
-    val a = app.toArgb()
-    return when (tone) {
-        StripStyle.Tone.SAME -> a
-        StripStyle.Tone.LIGHTER -> androidx.core.graphics.ColorUtils.blendARGB(a, android.graphics.Color.WHITE, 0.16f)
-        StripStyle.Tone.DARKER -> androidx.core.graphics.ColorUtils.blendARGB(a, android.graphics.Color.BLACK, 0.16f)
-        StripStyle.Tone.INVERSE -> android.graphics.Color.rgb(255 - android.graphics.Color.red(a), 255 - android.graphics.Color.green(a), 255 - android.graphics.Color.blue(a))
+private fun stripFor(tone: StripStyle.Tone, app: Color): Int = StripStyle.stripColor(app.toArgb(), tone)
+
+/** The fixed strip colours, five to a row; the chosen one ringed. */
+@Composable
+private fun StripSwatches(selected: Int, onPick: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        StripStyle.palette.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                row.forEach { c ->
+                    val on = c == selected
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .border(if (on) 2.5.dp else 1.dp, if (on) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape)
+                            .padding(if (on) 5.dp else 2.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(Color(c))
+                            .clickable { onPick(c) },
+                    ) {
+                        if (on) {
+                            Canvas(Modifier.size(14.dp)) {
+                                val ink = Color(StripStyle.inkOn(c))
+                                val w = size.width
+                                val p = Path().apply {
+                                    moveTo(w * 0.12f, w * 0.52f)
+                                    lineTo(w * 0.4f, w * 0.78f)
+                                    lineTo(w * 0.9f, w * 0.24f)
+                                }
+                                drawPath(p, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.16f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -225,10 +255,71 @@ fun StripStylePicker() {
     OptionRow {
         StripStyle.Tone.values().forEach { t ->
             OptionCard(t == tone, t.label, { s.setTone(context, t) }) {
-                Canvas(Modifier.fillMaxWidth().aspectRatio(1.25f)) { drawPhoneTop(t, corners, radius) }
+                Canvas(Modifier.fillMaxWidth().aspectRatio(1.0f)) { drawPhoneTop(t, corners, radius) }
             }
         }
     }
+    androidx.compose.animation.AnimatedVisibility(tone == StripStyle.Tone.LIGHTER || tone == StripStyle.Tone.DARKER) {
+        Column {
+            SectionTitle("Ton farkı")
+            var amount by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(s.strength.value) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text("Az", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
+                androidx.compose.material3.Slider(
+                    value = amount,
+                    onValueChange = {
+                        amount = it
+                        s.strength.value = it
+                    },
+                    onValueChangeFinished = { s.setStrength(context, amount) },
+                    valueRange = 0.04f..0.6f,
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = AndoTextPrimary,
+                        activeTrackColor = AndoTextPrimary,
+                        inactiveTrackColor = AndoSoft,
+                    ),
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                )
+                Text("Çok", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
+            }
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(tone == StripStyle.Tone.CUSTOM) {
+        Column {
+            SectionTitle("Şerit rengi")
+            StripSwatches(selected = s.custom.value) { s.setCustom(context, it) }
+        }
+    }
+    SectionTitle("Yazı ve simge rengi")
+    OptionRow {
+        val shown = StripStyle.stripColor(PreviewApp.toArgb())
+        StripStyle.Ink.values().forEach { k ->
+            OptionCard(k == s.ink.value, k.label, { s.setInk(context, k) }) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1.6f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(shown)),
+                ) {
+                    Text(
+                        "Aa 20:25",
+                        color = Color(StripStyle.inkOn(shown, k)),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        "Seçilen renk şeritte yeterince okunmazsa okunan renge geçer.",
+        style = MaterialTheme.typography.labelSmall,
+        color = AndoTextTertiary,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+    )
     SectionTitle("Köşeler")
     OptionRow {
         StripStyle.Corners.values().forEach { c ->
@@ -468,7 +559,7 @@ private fun AppStripPreview(corners: StripStyle.Corners, radius: androidx.compos
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = Color(0xFF0B5D4E)
     val strip = Color(StripStyle.stripColor(app.toArgb()))
-    val ink = if (strip.luminance() < 0.5f) Color.White else Color(0xFF111114)
+    val ink = Color(StripStyle.inkOn(strip.toArgb()))
     val weather = androidx.compose.runtime.remember { com.ando.launcher.data.WeatherStore.current(context) }
     val hm = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
     val pattern = when (StripStyle.clock.value) {
