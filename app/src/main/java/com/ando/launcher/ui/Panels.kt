@@ -279,7 +279,6 @@ fun TopBar(
         Spacer(Modifier.weight(1f))
         endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
         // The weather now, as its icon; a tap opens the weather app.
-        val context = androidx.compose.ui.platform.LocalContext.current
         val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
         val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
         Box(
