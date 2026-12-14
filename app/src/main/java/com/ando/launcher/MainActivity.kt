@@ -907,6 +907,9 @@ fun LauncherScreen(
     val currentOnWidgetsDragEnd by rememberUpdatedState(onWidgetsDragEnd)
     val slop = with(LocalDensity.current) { 18.dp.toPx() }
     val listState = rememberLazyListState()
+    // The settings sheet opens at the top of the feed; the list keeps its place on the first card,
+    // so without this the sheet would open out of sight above it.
+    androidx.compose.runtime.LaunchedEffect(settingsOpen) { if (settingsOpen) listState.scrollToItem(0) }
     // The browser and the phone sit at the ends of the bottom row; the rest stay up top in one row.
     val browserAction = quickActions.firstOrNull { it.id == "web" }
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
