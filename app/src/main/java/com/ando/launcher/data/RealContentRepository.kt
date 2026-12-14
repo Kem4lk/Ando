@@ -399,6 +399,11 @@ class RealContentRepository(private val context: Context) {
         return "Web'de aranıyor"
     }
 
+    private fun isWeatherApp(pkg: String, name: String): Boolean {
+        val l = (pkg + " " + name).lowercase(java.util.Locale("tr"))
+        return "weather" in l || "hava" in l || "meteo" in l || "accuweather" in l || "forecast" in l || pkg == "com.sec.android.daemonapp"
+    }
+
     /** A saved contact's number, by (the start of) their name. */
     private fun phoneNumberFor(name: String): String? = runCatching {
         if (name.isBlank()) return null
@@ -589,7 +594,8 @@ class RealContentRepository(private val context: Context) {
         is EntryContent.Web -> "web|${entry.appName}|${c.title}"
         is EntryContent.Place -> "place|${c.title}"
         is EntryContent.Social -> "social|${entry.appName}|${c.author}|${c.text}"
-        is EntryContent.Generic -> "generic|${entry.appName}|${c.title}"
+        // A weather app: one card, the latest forecast.
+        is EntryContent.Generic -> if (c.weather) "weather|${entry.appName}" else "generic|${entry.appName}|${c.title}"
         is EntryContent.Photo, is EntryContent.FileItem -> entry.key
     }
 
@@ -710,7 +716,7 @@ class RealContentRepository(private val context: Context) {
                                 groupName = n.conversationTitle?.takeIf { n.isGroup || it != n.title },
                             )
                         } else {
-                            EntryContent.Generic(n.title.ifBlank { name }, n.text)
+                            EntryContent.Generic(n.title.ifBlank { name }, n.text, weather = isWeatherApp(pkg, name))
                         },
                         onClick = {
                             val opened = n.contentIntent?.let { it.launch() } ?: false

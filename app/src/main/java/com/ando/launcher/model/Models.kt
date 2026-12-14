@@ -96,7 +96,8 @@ sealed interface EntryContent {
     /** X / Reddit post-style notification. */
     data class Social(val author: String, val text: String, val avatar: ImageBitmap?) : EntryContent
 
-    data class Generic(val title: String, val text: String) : EntryContent
+    /** Any other notification; [weather] when it comes from a weather app (shown with the temperature at the right). */
+    data class Generic(val title: String, val text: String, val weather: Boolean = false) : EntryContent
 }
 
 /** A pinned quick action (camera shutter, add event, ...) shown above the feed. */

@@ -78,7 +78,9 @@ class AndoNotificationListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
 
-        if (flags and Notification.FLAG_ONGOING_EVENT != 0) {
+        // Weather apps keep their forecast as a standing notification: that is a card, not a live activity.
+        val weather = sbn.packageName.lowercase().let { p -> "weather" in p || "hava" in p || "meteo" in p || p == "com.sec.android.daemonapp" }
+        if (flags and Notification.FLAG_ONGOING_EVENT != 0 && !weather) {
             handleLive(sbn, title, text)
             return
         }

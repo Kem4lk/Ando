@@ -132,7 +132,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             is EntryContent.Web -> WebBody(content, entry)
             is EntryContent.Place -> PlaceBody(content, entry)
             is EntryContent.Social -> SocialBody(content, entry)
-            is EntryContent.Generic -> GenericBody(content.title, content.text)
+            is EntryContent.Generic -> if (content.weather) WeatherBody(content) else GenericBody(content.title, content.text)
             // An opened app needs no words: its name and icon are the card.
             is EntryContent.AppOpened -> Unit
         }
@@ -629,6 +629,45 @@ private fun SocialBody(c: EntryContent.Social, entry: TimelineEntry) {
         Column(Modifier.padding(start = if (c.avatar != null) 12.dp else 0.dp).weight(1f)) {
             CardTitle(c.author)
             CardText(c.text, maxLines = 6, color = AndoTextPrimary, modifier = Modifier.padding(top = 3.dp))
+        }
+    }
+}
+
+@Composable
+private val TEMPERATURE = Regex("""(-?\d{1,2})\s?°""")
+
+/** The weather, simply: what it says on the left; the sky and the temperature on the right. */
+@Composable
+private fun WeatherBody(c: EntryContent.Generic) {
+    val all = c.title + " " + c.text
+    val temp = TEMPERATURE.find(all)?.groupValues?.get(1)
+    val l = all.lowercase(java.util.Locale("tr"))
+    val sky = when {
+        Regex("fırtına|gök gürült|thunder|storm").containsMatchIn(l) -> "⛈️"
+        Regex("kar|snow|sulu kar").containsMatchIn(l) -> "❄️"
+        Regex("yağmur|sağanak|rain|shower|drizzle|çisenti").containsMatchIn(l) -> "🌧️"
+        Regex("sis|pus|fog|mist|haze").containsMatchIn(l) -> "🌫️"
+        Regex("parçalı|az bulut|partly|few clouds").containsMatchIn(l) -> "⛅"
+        Regex("bulut|kapalı|cloud|overcast").containsMatchIn(l) -> "☁️"
+        Regex("güneş|açık|sunny|clear").containsMatchIn(l) -> "☀️"
+        else -> "🌡️"
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            CardTitle(c.title, maxLines = 2)
+            if (c.text.isNotBlank()) CardText(c.text, maxLines = 2, modifier = Modifier.padding(top = 3.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
+            Text(sky, fontSize = 30.sp)
+            if (temp != null) {
+                Text(
+                    "$temp°",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = AndoTextPrimary,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
         }
     }
 }
