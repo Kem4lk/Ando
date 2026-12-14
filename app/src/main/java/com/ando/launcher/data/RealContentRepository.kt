@@ -412,6 +412,9 @@ class RealContentRepository(private val context: Context) {
 
     /** A notification button: background ones ("Okundu", "Arşivle") fire quietly, the rest open their screen. */
     private fun notificationAction(button: com.ando.launcher.notifications.NotificationButton): EntryAction {
+        if (com.ando.launcher.notifications.isDismissLabel(button.label)) {
+            return EntryAction(button.label, dismiss = true) { button.intent.fireQuietly() }
+        }
         val done = com.ando.launcher.notifications.quietDoneLabel(button.label)
         return if (done != null) {
             EntryAction(button.label, done) { button.intent.fireQuietly() }

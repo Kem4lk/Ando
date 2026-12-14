@@ -966,12 +966,17 @@ fun LauncherScreen(
                     else -> "now-playing"
                 }
             }) { row ->
-                when (row) {
-                    is TimelineEntry -> SwipeAway(onDismissed = { onDismiss(row) }) {
-                        EntryCard(row, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+                // Cards that leave let the rest glide into place.
+                Box(Modifier.animateItem()) {
+                    when (row) {
+                        is TimelineEntry -> com.ando.launcher.ui.PoofAway(onGone = { onDismiss(row) }) {
+                            SwipeAway(onDismissed = { onDismiss(row) }) {
+                                EntryCard(row, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+                            }
+                        }
+                        is LiveUi -> SwipeAway(onDismissed = { onHideLive(row.item.key) }) { LiveCard(row) }
+                        is NowPlayingUi -> SwipeAway(onDismissed = { onHideLive("np|" + row.playing.packageName + "|" + row.playing.title) }) { NowPlayingCard(row) }
                     }
-                    is LiveUi -> SwipeAway(onDismissed = { onHideLive(row.item.key) }) { LiveCard(row) }
-                    is NowPlayingUi -> SwipeAway(onDismissed = { onHideLive("np|" + row.playing.packageName + "|" + row.playing.title) }) { NowPlayingCard(row) }
                 }
             }
         }

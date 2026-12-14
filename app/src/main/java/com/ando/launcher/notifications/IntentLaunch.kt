@@ -22,10 +22,15 @@ fun quietDoneLabel(label: String): String? {
         Regex("beğen|like|❤|👍").containsMatchIn(l) -> "Beğenildi"
         Regex("ertele|snooze|sonra hatırlat").containsMatchIn(l) -> "Ertelendi"
         Regex("spam").containsMatchIn(l) -> "Spam'e taşındı"
-        Regex("kapat|dismiss|yoksay|ignore|tamam").containsMatchIn(l) -> "Tamam"
+        Regex("^tamam").containsMatchIn(l) -> "Tamam"
         else -> null
     }
 }
+
+/** "İlgilenmiyorum", "Gösterme", "Kapat"…: buttons that say the card is not wanted. */
+fun isDismissLabel(label: String): Boolean = Regex(
+    "ilgilenm|not interested|gösterme|don.?t show|gizle|hide|kaldır|remove|yoksay|ignore|dismiss|kapat|şimdi değil|not now|hayır|no thanks",
+).containsMatchIn(label.lowercase(java.util.Locale("tr")))
 
 fun PendingIntent.launch(): Boolean = runCatching {
     if (Build.VERSION.SDK_INT >= 34) {

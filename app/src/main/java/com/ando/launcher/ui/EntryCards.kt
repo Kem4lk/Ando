@@ -165,7 +165,13 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         if (entry.actions.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                 entry.actions.take(3).forEach { action ->
-                    if (action.done != null) {
+                    if (action.dismiss) {
+                        val poof = com.ando.launcher.ui.LocalPoof.current
+                        Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = {
+                            action.onClick()
+                            poof()
+                        })
+                    } else if (action.done != null) {
                         DoneActionPill(action, Modifier.weight(1f, fill = false))
                     } else {
                         Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = action.onClick)

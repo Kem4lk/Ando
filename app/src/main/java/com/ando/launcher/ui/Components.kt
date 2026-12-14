@@ -1097,3 +1097,48 @@ fun liquidGlass(shape: androidx.compose.ui.graphics.Shape): Modifier {
             shape,
         )
 }
+
+/** Inside a card: makes the card go "puff" (see [PoofAway]). */
+val LocalPoof = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
+ * Lets a card vanish in a quiet puff: it lifts a hair, shrinks a touch, softens into a blur and
+ * fades, in about a third of a second; then [onGone] takes it out of the feed and the cards below
+ * glide up. Started from inside the card through [LocalPoof].
+ */
+@Composable
+fun PoofAway(onGone: () -> Unit, content: @Composable () -> Unit) {
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val currentOnGone by androidx.compose.runtime.rememberUpdatedState(onGone)
+    var going by remember { mutableStateOf(false) }
+    val poof: () -> Unit = {
+        if (!going) {
+            going = true
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            scope.launch {
+                progress.animateTo(1f, tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)))
+                currentOnGone()
+            }
+        }
+    }
+    Box(
+        Modifier.graphicsLayer {
+            val v = progress.value
+            if (v > 0f) {
+                alpha = (1f - v) * (1f - v)
+                val s = 1f - 0.035f * v
+                scaleX = s
+                scaleY = s
+                translationY = -5.dp.toPx() * v
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val blur = 14.dp.toPx() * v
+                    renderEffect = androidx.compose.ui.graphics.BlurEffect(blur, blur, androidx.compose.ui.graphics.TileMode.Decal)
+                }
+            }
+        },
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalPoof provides poof) { content() }
+    }
+}

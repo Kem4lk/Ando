@@ -38,7 +38,13 @@ data class ReplySpec(
 
 /** A notification's own button. [done] is set for buttons that work in the background
  * ("Okundu olarak işaretle", "Arşivle"…): they never open the app, and say what they did. */
-data class EntryAction(val label: String, val done: String? = null, val onClick: () -> Unit)
+data class EntryAction(
+    val label: String,
+    val done: String? = null,
+    /** "İlgilenmiyorum" and the like: the card goes away (puff) as the button works. */
+    val dismiss: Boolean = false,
+    val onClick: () -> Unit,
+)
 
 /** One row of the permission centre. [id] is a runtime permission name or one of the sentinels. */
 data class PermissionItem(
