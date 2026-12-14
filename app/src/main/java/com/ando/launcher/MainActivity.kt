@@ -147,6 +147,7 @@ import com.ando.launcher.data.USAGE_ACCESS
 import com.ando.launcher.model.ContactAvatar
 import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
@@ -971,7 +972,7 @@ fun LauncherScreen(
     var headerHeight by remember { mutableStateOf(110.dp) }
     // The status bar's height (hidden here, so read as if shown), for the strip on home.
     val homeStripBar = with(density) {
-        androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp()
+        WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp()
     }.let { if (it < 20.dp) 28.dp else it }
     val homeStrip = if (com.ando.launcher.notifications.StripStyle.onHome.value) homeStripBar else 0.dp
     // The shortcut row tucks away while scrolling down the feed and comes back on the way up (or at
