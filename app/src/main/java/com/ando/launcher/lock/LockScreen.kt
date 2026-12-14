@@ -89,7 +89,7 @@ object LockScreenSettings {
 private data class LockNote(val app: String, val icon: androidx.compose.ui.graphics.ImageBitmap?, val title: String, val text: String, val whenMillis: Long)
 
 @Composable
-internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androidx.compose.ui.geometry.Rect? = null, screenHeight: Float = 0f) {
+internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androidx.compose.ui.geometry.Rect? = null, screenHeight: Float = 0f, appear: Float = 1f) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -170,8 +170,11 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = lift.value * 0.6f
-                    alpha = 1f - (-lift.value / (threshold * 2.2f)).coerceIn(0f, 0.7f)
+                    translationY = lift.value * 0.6f + (1f - appear) * 32.dp.toPx()
+                    alpha = (1f - (-lift.value / (threshold * 2.2f)).coerceIn(0f, 0.7f)) * (0.25f + 0.75f * appear.coerceIn(0f, 1f))
+                    val s = 0.97f + 0.03f * appear
+                    scaleX = s
+                    scaleY = s
                 }
                 .padding(horizontal = 20.dp),
         ) {

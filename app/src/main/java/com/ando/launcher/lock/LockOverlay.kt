@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
@@ -112,6 +113,8 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     private val busy = mutableStateOf(false)
     private val holeState = mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     private val screenHeight = mutableStateOf(0f)
+    private val exiting = mutableStateOf(false)
+    private val arrivals = mutableIntStateOf(0)
 
     /** Digits waiting to be handed to the phone's PIN screen (only while it is coming up). */
     private val queue = ArrayDeque<Char>()
@@ -132,7 +135,7 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
                     if (ui == null) return
                     if (km?.isKeyguardLocked == true) reveal() else hide()
                 }
-                Intent.ACTION_USER_PRESENT -> hide()
+                Intent.ACTION_USER_PRESENT -> leave()
             }
         }
     }
@@ -205,9 +208,67 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             setContent {
                 AndoTheme {
                     val pin by pinMode
+                    // Unlocked: the whole lock screen lifts away, softening and fading, as home
+                    // springs in underneath.
+                    val leaving = exiting.value
+                    val out = remember { Animatable(0f) }
+                    LaunchedEffect(leaving) {
+                        if (leaving) {
+                            out.animateTo(1f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                            handler.post { hide() }
+                        } else {
+                            out.snapTo(0f)
+                        }
+                    }
+                    // Screen on: the clock and cards settle in from a touch lower.
+                    val appear = remember { Animatable(1f) }
+                    LaunchedEffect(arrivals.intValue) {
+                        if (arrivals.intValue > 0) {
+                            appear.snapTo(0f)
+                            appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 220f))
+                        }
+                    }
+                    val bg = AndoBackground
+                    val holeNow = holeState.value
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = out.value
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                alpha = 1f - p
+                                translationY = -p * size.height * 0.18f
+                                scaleX = 1f + 0.05f * p
+                                scaleY = 1f + 0.05f * p
+                                if (Build.VERSION.SDK_INT >= 31 && p > 0f) {
+                                    renderEffect = androidx.compose.ui.graphics.BlurEffect(24f * p, 24f * p)
+                                }
+                            }
+                            // One solid ground under both pages, so switching between them never
+                            // shows the phone's own screen through; the sensor's window stays clear.
+                            .drawWithContent {
+                                drawRect(bg)
+                                drawContent()
+                                if (holeNow != null && !pin) {
+                                    drawCircle(
+                                        Color.Transparent, holeNow.width.coerceAtLeast(holeNow.height) / 2f, holeNow.center,
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
+                                    )
+                                }
+                            },
+                    ) {
                     AnimatedContent(
                         targetState = pin,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                        transitionSpec = {
+                            if (targetState) {
+                                (fadeIn(tween(240)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f)) { it / 7 } +
+                                    androidx.compose.animation.scaleIn(tween(260), initialScale = 0.96f)) togetherWith
+                                    (fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(220), targetScale = 0.94f))
+                            } else {
+                                (fadeIn(tween(240)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), initialScale = 0.94f)) togetherWith
+                                    (fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(220)) { it / 7 })
+                            }
+                        },
                         label = "lock",
                     ) { showPin ->
                         if (showPin) {
@@ -226,8 +287,10 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
                                 onCamera = ::camera,
                                 hole = holeState.value,
                                 screenHeight = screenHeight.value,
+                                appear = appear.value,
                             )
                         }
+                    }
                     }
                 }
             }
@@ -256,8 +319,18 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     }
 
     /** The screen is on: show it, and find the fingerprint sensor to leave its window clear. */
+    /** Unlocked: let go of touches at once, and lift the lock screen away (then remove it). */
+    private fun leave() {
+        if (ui == null) return
+        layoutCatchers(touchable = false)
+        exiting.value = true
+        // In case the animation never runs (screen off again), remove it anyway.
+        handler.postDelayed({ if (exiting.value) hide() }, 900)
+    }
+
     private fun reveal() {
         ui?.visibility = View.VISIBLE
+        arrivals.intValue++
         handler.postDelayed({ findSensor() }, 250)
         handler.postDelayed({ findSensor() }, 900)
     }
@@ -272,6 +345,7 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         pinMode.value = false
         typed.intValue = 0
         busy.value = false
+        exiting.value = false
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         }
