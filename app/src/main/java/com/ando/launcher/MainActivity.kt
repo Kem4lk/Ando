@@ -1265,7 +1265,7 @@ private fun AllAppsDrawer(
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
                     Box(Modifier.padding(start = 10.dp).weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
-                            Text("Telefonda her şeyi ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextTertiary, maxLines = 1)
+                            Text("Ara", style = MaterialTheme.typography.bodyLarge, color = AndoTextTertiary, maxLines = 1)
                         }
                         BasicTextField(
                             value = query,
