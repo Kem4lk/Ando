@@ -327,20 +327,20 @@ fun DrawScope.drawClearGlass(
         val ringR = (r * 0.53f - stroke / 2f) * (1f + 0.2f * listen)
         val ringA = (1f - 0.8f * listen) * (1f - cancelAnim)
         val dotR = (1.1.dp.toPx() + (5.5.dp.toPx() + 8.dp.toPx() * level - 1.1.dp.toPx()) * listen) * (1f - 0.85f * cancelAnim)
-        val shade = Color.Black.copy(alpha = (if (dark) 0.35f else 0.12f) * (1f - listen))
-        val drop = Offset(0f, 0.6.dp.toPx())
+        // The mark is drawn as a negative of whatever lies behind it: white in difference mode
+        // turns every colour under it into its opposite, so it reads on any wallpaper or card.
+        val neg = Color.White
+        val inv = androidx.compose.ui.graphics.BlendMode.Difference
         if (ringA > 0.01f) {
-            drawCircle(shade.copy(alpha = shade.alpha * ringA), ringR, c + drop, style = Stroke(stroke))
-            drawCircle(markColor.copy(alpha = ringA), ringR, c, style = Stroke(stroke))
+            drawCircle(neg.copy(alpha = ringA), ringR, c, style = Stroke(stroke), blendMode = inv)
         }
-        drawCircle(shade, dotR, c + drop)
-        drawCircle(markColor, dotR, c)
+        drawCircle(neg, dotR, c, blendMode = inv)
         if (cancelAnim > 0.01f) {
             val arm = 8.dp.toPx() * cancelAnim
             rotate(degrees = 90f * (1f - cancelAnim), pivot = c) {
                 val w = 2.dp.toPx()
-                drawLine(markColor.copy(alpha = cancelAnim), c + Offset(-arm, -arm), c + Offset(arm, arm), w, androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(markColor.copy(alpha = cancelAnim), c + Offset(-arm, arm), c + Offset(arm, -arm), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(neg.copy(alpha = cancelAnim), c + Offset(-arm, -arm), c + Offset(arm, arm), w, androidx.compose.ui.graphics.StrokeCap.Round, blendMode = inv)
+                drawLine(neg.copy(alpha = cancelAnim), c + Offset(-arm, arm), c + Offset(arm, -arm), w, androidx.compose.ui.graphics.StrokeCap.Round, blendMode = inv)
             }
         }
     }
