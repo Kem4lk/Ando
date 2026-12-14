@@ -1,5 +1,7 @@
 package com.ando.launcher.notifications
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.ando.launcher.ui.drawWeatherGlyph
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Bitmap
@@ -29,6 +31,10 @@ class StatusBarMask(private val service: AccessibilityService) {
     /** The app's icon and name at the top left, as on the cards. */
     private var labelIcon: android.widget.ImageView? = null
     private var labelText: android.widget.TextView? = null
+    private var clockText: android.widget.TextView? = null
+    private var weatherIcon: android.widget.ImageView? = null
+    /** What the right side shows now ("20:25" + weather + colour), so it is redrawn only on a change. */
+    private var rightState = ""
     private var labelPackage: String? = null
     private var shownHeight = 0
     private var color = Color.BLACK
@@ -102,6 +108,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         show(found.bottom)
         updateLabel()
+        updateRight()
         // Android allows about three screenshots a second; read the colour as often as that.
         if (now - shotAt > 340) sampleColor(found.bottom, screen.width())
     }
@@ -151,8 +158,44 @@ class StatusBarMask(private val service: AccessibilityService) {
 
     /** Light words on a dark bar, dark ones on a light bar (the card colours). */
     private fun tintLabel() {
+        labelText?.setTextColor(inkColor())
+        clockText?.setTextColor(inkColor())
+        updateRight()
+    }
+
+    private fun inkColor(): Int {
         val light = androidx.core.graphics.ColorUtils.calculateLuminance(color) > 0.5
-        labelText?.setTextColor(if (light) 0xFF16161B.toInt() else 0xFFF2F2F5.toInt())
+        return if (light) 0xFF16161B.toInt() else 0xFFF2F2F5.toInt()
+    }
+
+    /** The time and the weather icon at the right, mirroring the app's name and icon at the left. */
+    private fun updateRight() {
+        val clock = clockText ?: return
+        val icon = weatherIcon ?: return
+        val pattern = if (android.text.format.DateFormat.is24HourFormat(service)) "HH:mm" else "h:mm"
+        val time = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date())
+        val weather = com.ando.launcher.data.WeatherStore.current(service)
+        val ink = inkColor()
+        val state = "$time|${weather?.code}|${weather?.isDay}|$ink"
+        if (state == rightState) return
+        rightState = state
+        clock.text = time
+        if (weather == null) {
+            icon.visibility = View.GONE
+            return
+        }
+        val px = icon.layoutParams?.width?.takeIf { it > 0 } ?: (20 * service.resources.displayMetrics.density).toInt()
+        val bitmap = androidx.compose.ui.graphics.ImageBitmap(px, px)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            androidx.compose.ui.unit.Density(service.resources.displayMetrics.density),
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(bitmap),
+            androidx.compose.ui.geometry.Size(px.toFloat(), px.toFloat()),
+        ) {
+            drawWeatherGlyph(weather.code, weather.isDay, androidx.compose.ui.graphics.Color(ink))
+        }
+        icon.setImageBitmap(bitmap.asAndroidBitmap())
+        icon.visibility = View.VISIBLE
     }
 
     private val labels = HashMap<String, Pair<CharSequence, android.graphics.drawable.Drawable?>>()
@@ -184,16 +227,18 @@ class StatusBarMask(private val service: AccessibilityService) {
         // The icon sits as far from the left edge as from the top edge (a little below the bar's middle).
         val iconTop = ((height - iconSize) / 2 + (2 * density).toInt()).coerceAtLeast(0)
         var start = iconTop
+        var end = iconTop
         if (Build.VERSION.SDK_INT >= 30) {
             val cutout = windowManager.currentWindowMetrics.windowInsets.displayCutout
             val hole = cutout?.boundingRectTop
             val width = windowManager.currentWindowMetrics.bounds.width()
             if (hole != null && !hole.isEmpty && hole.centerX() < width / 3) start = maxOf(start, hole.right + (6 * density).toInt())
+            if (hole != null && !hole.isEmpty && hole.centerX() > width * 2 / 3) end = maxOf(end, width - hole.left + (6 * density).toInt())
         }
         val row = android.widget.LinearLayout(service).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
-            setPadding(start, iconTop, (16 * density).toInt(), 0)
+            setPadding(start, iconTop, end, 0)
             setBackgroundColor(color)
         }
         val icon = android.widget.ImageView(service).apply {
@@ -227,6 +272,22 @@ class StatusBarMask(private val service: AccessibilityService) {
         ).apply { marginStart = (8 * density).toInt() })
         // The name centred on the icon.
         text.gravity = Gravity.CENTER_VERTICAL
+        // Across from them: the time, then the weather icon at the edge, in the same type and size.
+        row.addView(View(service), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+        val clock = android.widget.TextView(service).apply {
+            textSize = 13f
+            maxLines = 1
+            includeFontPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+            typeface = text.typeface
+            if (Build.VERSION.SDK_INT >= 26) fontVariationSettings = text.fontVariationSettings
+        }
+        row.addView(clock, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize))
+        val weather = android.widget.ImageView(service).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+        row.addView(weather, android.widget.LinearLayout.LayoutParams(iconSize, iconSize).apply { marginStart = (8 * density).toInt() })
+        clockText = clock
+        weatherIcon = weather
+        rightState = ""
         labelIcon = icon
         labelText = text
         labelPackage = null
@@ -267,6 +328,8 @@ class StatusBarMask(private val service: AccessibilityService) {
         view = null
         labelIcon = null
         labelText = null
+        clockText = null
+        weatherIcon = null
         labelPackage = null
         shownHeight = 0
     }

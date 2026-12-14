@@ -272,7 +272,12 @@ private fun LineIcon(id: String, color: Color, modifier: Modifier) {
  */
 @Composable
 fun WeatherGlyph(code: Int, isDay: Boolean, color: Color, modifier: Modifier) {
-    Canvas(modifier) {
+    Canvas(modifier) { drawWeatherGlyph(code, isDay, color) }
+}
+
+/** [WeatherGlyph]'s drawing, also used outside Compose (the status strip draws it into a bitmap). */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherGlyph(code: Int, isDay: Boolean, color: Color) {
+    run {
         val u = size.width / 24f
         val stroke = Stroke(width = 1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
