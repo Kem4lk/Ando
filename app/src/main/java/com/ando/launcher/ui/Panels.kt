@@ -581,7 +581,7 @@ private fun BarFramePicker() {
                     BarFrameStore.glassOpacity.value = it
                 },
                 onValueChangeFinished = { BarFrameStore.setGlassOpacity(context, opacity) },
-                valueRange = 0.15f..1f,
+                valueRange = 0f..1f,
                 colors = androidx.compose.material3.SliderDefaults.colors(
                     thumbColor = AndoTextPrimary,
                     activeTrackColor = AndoTextPrimary,

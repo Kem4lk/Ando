@@ -169,26 +169,32 @@ fun barFrame(
  * with a bright rim along the top and a gloss across the upper half.
  */
 fun barGlass(shape: androidx.compose.ui.graphics.Shape, dark: Boolean, opacity: Float): Modifier {
-    val o = opacity.coerceIn(0.1f, 1f)
+    // Everything follows the slider: the body, the gloss, the rim and the shadow. Near zero it is
+    // barely there: a faint body and a hairline rim, no glow.
+    val o = opacity.coerceIn(0f, 1f)
     val base = if (dark) Color(0xFF16161A) else Color.White
-    return Modifier
-        .shadow((2 + 6 * o).dp, shape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
+    val rim = 0.08f + 0.32f * o
+    var m: Modifier = Modifier
+    if (o > 0.35f) {
+        m = m.shadow((o * 5f).dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f * o), spotColor = Color.Black.copy(alpha = 0.12f * o))
+    }
+    return m
         .clip(shape)
-        .background(base.copy(alpha = o * if (dark) 0.85f else 0.75f))
+        .background(base.copy(alpha = 0.04f + o * if (dark) 0.8f else 0.66f))
         .background(
             androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (dark) 0.18f else 0.5f),
-                0.5f to Color.White.copy(alpha = if (dark) 0.04f else 0.1f),
+                0f to Color.White.copy(alpha = o * if (dark) 0.12f else 0.3f),
+                0.5f to Color.White.copy(alpha = o * if (dark) 0.03f else 0.06f),
                 1f to Color.White.copy(alpha = 0f),
             ),
         )
         .border(
-            1.dp,
+            0.8.dp,
             androidx.compose.ui.graphics.Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (dark) 0.35f else 0.9f),
-                    Color.White.copy(alpha = if (dark) 0.06f else 0.2f),
-                    Color.White.copy(alpha = if (dark) 0.14f else 0.45f),
+                    Color.White.copy(alpha = rim * if (dark) 0.6f else 1f),
+                    Color.White.copy(alpha = rim * 0.2f),
+                    Color.White.copy(alpha = rim * if (dark) 0.3f else 0.45f),
                 ),
             ),
             shape,
