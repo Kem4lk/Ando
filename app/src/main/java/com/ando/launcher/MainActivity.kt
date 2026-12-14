@@ -29,6 +29,8 @@ import com.ando.launcher.data.foldForSearch
 import com.ando.launcher.data.searchTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.withContext
 import android.Manifest
 import android.app.SearchManager
@@ -372,6 +374,33 @@ class MainActivity : ComponentActivity() {
                 var settingsOpen by settingsOpenState
                 var permissionsOpen by permissionCenterOpen
                 var widgetsOpen by widgetsOpenState
+                // The widget page follows the finger: 0 is off to the left, 1 is fully in.
+                val widgetsProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+                var widgetsDragging by remember { mutableStateOf(false) }
+                val widgetsScope = androidx.compose.runtime.rememberCoroutineScope()
+                val screenWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()
+                }
+                LaunchedEffect(widgetsOpen, widgetsDragging) {
+                    if (widgetsDragging) return@LaunchedEffect
+                    if (!widgetsOpen && closeInstantly.value) {
+                        widgetsProgress.snapTo(0f)
+                    } else {
+                        widgetsProgress.animateTo(
+                            if (widgetsOpen) 1f else 0f,
+                            androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 420f),
+                        )
+                    }
+                }
+                val onWidgetsDrag: (Float) -> Unit = { dx ->
+                    widgetsDragging = true
+                    widgetsScope.launch { widgetsProgress.snapTo((widgetsProgress.value + dx / screenWidthPx).coerceIn(0f, 1f)) }
+                }
+                val onWidgetsDragEnd: (Float) -> Unit = { velocity ->
+                    // Let go past a third of the way, or flung: it opens; otherwise it slides back.
+                    widgetsOpen = velocity > 900f || (velocity > -900f && widgetsProgress.value > 0.33f)
+                    widgetsDragging = false
+                }
 
                 BackHandler(enabled = drawerOpen || settingsOpen || permissionsOpen || widgetsOpen) {
                     when {
@@ -450,6 +479,8 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onOpenWidgets = { widgetsOpen = true },
+                        onWidgetsDrag = onWidgetsDrag,
+                        onWidgetsDragEnd = onWidgetsDragEnd,
                         onPullDown = {
                             drawerFromTop = true
                             drawerOpen = true
@@ -491,12 +522,14 @@ class MainActivity : ComponentActivity() {
                                 .fillMaxHeight()
                                 .width(24.dp)
                                 .pointerInput(Unit) {
-                                    var totalDrag = 0f
+                                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                                     detectHorizontalDragGestures(
-                                        onDragStart = { totalDrag = 0f },
+                                        onDragStart = { tracker.resetTracking() },
+                                        onDragEnd = { onWidgetsDragEnd(tracker.calculateVelocity().x) },
+                                        onDragCancel = { onWidgetsDragEnd(0f) },
                                         onHorizontalDrag = { change, dragAmount ->
-                                            totalDrag += dragAmount
-                                            if (totalDrag > 80f) widgetsOpen = true
+                                            tracker.addPosition(change.uptimeMillis, change.position)
+                                            onWidgetsDrag(dragAmount)
                                             change.consume()
                                         },
                                     )
@@ -540,17 +573,15 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // The widget page comes in from the left.
-                    AnimatedVisibility(
-                        visible = widgetsOpen,
-                        enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { -it },
-                        exit = if (closeInstantly.value) {
-                            androidx.compose.animation.ExitTransition.None
-                        } else {
-                            androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { -it }
-                        },
-                    ) {
-                        WidgetsPage(host = widgetHost, onAdd = { info -> addWidget(info) }, onClose = { widgetsOpen = false })
+                    // The widget page comes in from the left, as far as the finger has pulled it.
+                    if (widgetsProgress.value > 0f) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { translationX = -(1f - widgetsProgress.value) * size.width },
+                        ) {
+                            WidgetsPage(host = widgetHost, onAdd = { info -> addWidget(info) }, onClose = { widgetsOpen = false })
+                        }
                     }
 
                     AnimatedVisibility(
@@ -788,6 +819,9 @@ fun LauncherScreen(
     onPullDown: () -> Unit,
     onDismiss: (TimelineEntry) -> Unit,
     onOpenWidgets: () -> Unit,
+    /** The finger pulling the widget page in: px moved; then the release velocity (px/s). */
+    onWidgetsDrag: (Float) -> Unit = {},
+    onWidgetsDragEnd: (Float) -> Unit = {},
     onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
@@ -798,23 +832,40 @@ fun LauncherScreen(
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }
     val currentOnPullDown by rememberUpdatedState(onPullDown)
     val currentOnOpenWidgets by rememberUpdatedState(onOpenWidgets)
+    val currentOnWidgetsDrag by rememberUpdatedState(onWidgetsDrag)
+    val currentOnWidgetsDragEnd by rememberUpdatedState(onWidgetsDragEnd)
+    val slop = with(LocalDensity.current) { 18.dp.toPx() }
     val listState = rememberLazyListState()
     val pullModifier = Modifier.pointerInput(threshold) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            var fired = false
+            // A swipe to the right anywhere on the feed pulls the widget page in from the left,
+            // following the finger (to the left, cards swipe away). Pulling down opens nothing.
+            var following = false
+            var lastX = down.position.x
+            val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null) {
+                    if (following) currentOnWidgetsDragEnd(0f)
+                    break
+                }
+                tracker.addPosition(change.uptimeMillis, change.position)
+                if (!change.pressed) {
+                    if (following) currentOnWidgetsDragEnd(tracker.calculateVelocity().x)
+                    break
+                }
                 val dx = change.position.x - down.position.x
                 val dy = change.position.y - down.position.y
-                // Pulling down no longer opens search (the "Ara" button does).
-                // A swipe to the right anywhere on the feed brings in the widget page from the left
-                // (to the left, cards swipe away).
-                if (!fired && dx > threshold * 1.4f && dx > 2 * kotlin.math.abs(dy)) {
-                    fired = true
-                    currentOnOpenWidgets()
+                if (!following && dx > slop && dx > 2 * kotlin.math.abs(dy)) {
+                    following = true
+                    lastX = down.position.x + slop
+                }
+                if (following) {
+                    currentOnWidgetsDrag(change.position.x - lastX)
+                    lastX = change.position.x
+                    change.consume()
                 }
             }
         }
