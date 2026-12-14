@@ -244,7 +244,8 @@ class StatusBarMask(private val service: AccessibilityService) {
         // A comfortable step in from each edge, and clear of a hole in a corner.
         val inset = (20 * density).toInt()
         var start = inset
-        var end = inset
+        // The weather icon keeps a little further from the right edge.
+        var end = inset + (8 * density).toInt()
         if (hole != null && hole.centerX() < width / 3) start = maxOf(start, hole.right + (8 * density).toInt())
         if (hole != null && hole.centerX() > width * 2 / 3) end = maxOf(end, width - hole.left + (8 * density).toInt())
         val row = android.widget.LinearLayout(service).apply {
@@ -296,8 +297,8 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         row.addView(clock, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize))
         val weather = android.widget.ImageView(service).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
-        // The weather icon a little smaller than the app's (70%), centred on the same line.
-        val weatherSize = (iconSize * 0.7f).toInt()
+        // The weather icon a little smaller than the app's (85%), centred on the same line.
+        val weatherSize = (iconSize * 0.85f).toInt()
         row.addView(weather, android.widget.LinearLayout.LayoutParams(weatherSize, weatherSize).apply {
             marginStart = (8 * density).toInt()
             topMargin = (iconSize - weatherSize) / 2
