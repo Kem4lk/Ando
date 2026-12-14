@@ -633,7 +633,6 @@ private fun SocialBody(c: EntryContent.Social, entry: TimelineEntry) {
     }
 }
 
-@Composable
 private val TEMPERATURE = Regex("""(-?\d{1,2})\s?°""")
 
 /** The weather, simply: what it says on the left; the sky and the temperature on the right. */
