@@ -1011,11 +1011,12 @@ fun LauncherScreen(
         com.ando.launcher.ui.TalkPanel(
             command,
             label = "Agentic Launcher",
-            listeningText = "Dinliyor · ne yapayım? (Uber çağır, yakındaki eczane, Ali'yi ara…)",
+            listeningText = "Ne yapayım?",
+            hints = "Uber çağır · yakındaki eczane · Ali'yi ara",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 14.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
         )
     }
     // WhatsApp and the AI button sit right beside the middle one: 32dp half of it + 16dp gap + 25dp half of theirs.
@@ -1027,7 +1028,7 @@ fun LauncherScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 14.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
         )
     }
     // The middle button: a tap is the everything-search; held, it listens, and what is said is

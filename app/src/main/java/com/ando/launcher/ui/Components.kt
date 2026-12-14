@@ -804,46 +804,160 @@ class TalkState {
     val active: Boolean get() = recording || note.isNotEmpty()
 }
 
-/** The words being said into a [HoldToTalkButton], across the space next to it. */
+/**
+ * What a [HoldToTalkButton] hears, in a card above the buttons: a large live waveform in the middle,
+ * the words as they come under it, and a hint of what can be said until then.
+ */
 @Composable
-fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, listeningText: String? = null) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, listeningText: String? = null, hints: String? = null) {
+    val done = !state.recording && state.note.startsWith("✓")
+    // It rises into place and settles, instead of popping in.
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 420f)) }
+    val accent by androidx.compose.animation.animateColorAsState(
+        when { state.cancelArmed -> AndoRed; done -> AndoGreen; else -> AndoTextPrimary }, tween(220), label = "talkAccent",
+    )
+    val shape = RoundedCornerShape(30.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .heightIn(min = 50.dp)
-            .shadow(10.dp, RoundedCornerShape(25.dp))
-            .clip(RoundedCornerShape(25.dp))
-            .background(if (state.recording && !state.sending) AndoRed.wash(0.12f) else AndoCard)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .graphicsLayer {
+                val v = appear.value
+                alpha = v.coerceIn(0f, 1f)
+                translationY = (1f - v) * 18.dp.toPx()
+                scaleX = 0.96f + 0.04f * v
+                scaleY = 0.96f + 0.04f * v
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+            }
+            .shadow(28.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shape)
+            .background(AndoCard.copy(alpha = 0.97f))
+            .border(1.dp, AndoTextPrimary.copy(alpha = 0.07f), shape)
+            .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 20.dp),
     ) {
-        if (state.recording && state.sending) {
-            androidx.compose.material3.CircularProgressIndicator(color = AndoRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-        } else if (state.recording) {
-            Waveform(AndoRed, state.level)
-        } else if (state.note.startsWith("✓")) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = AndoGreen, modifier = Modifier.size(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val pulse = rememberInfiniteTransition(label = "talkDot").animateFloat(
+                0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "talkDotA",
+            )
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .graphicsLayer { alpha = if (state.recording && !state.sending) pulse.value else 0.5f }
+                    .clip(CircleShape)
+                    .background(if (state.cancelArmed) AndoRed else if (done) AndoGreen else AndoTextSecondary),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextSecondary,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
-        Text(
-            text = when {
-                state.cancelArmed -> "Bırak: sil"
-                state.recording && state.sending -> "$label: " + state.live.ifBlank { "…" }
-                state.recording -> state.live.ifBlank { listeningText ?: "Dinliyor · bırakınca yeni $label sohbeti" }
-                else -> state.note.removePrefix("✓").trim()
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = when {
-                state.cancelArmed -> AndoRed
-                !state.recording && state.note.startsWith("✓") -> AndoGreen
-                else -> AndoTextPrimary
-            },
-            // Long dictation wraps; past four lines the newest words stay in view.
-            modifier = Modifier
-                .padding(start = if (state.recording || state.note.startsWith("✓")) 10.dp else 0.dp)
-                .weight(1f)
-                .heightIn(max = 88.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState(), enabled = false, reverseScrolling = true),
-        )
+        Spacer(Modifier.height(10.dp))
+        if (done) {
+            Box(Modifier.height(72.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(AndoGreen.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Check, contentDescription = null, tint = AndoGreen, modifier = Modifier.size(24.dp)) }
+            }
+        } else {
+            BigWaveform(state, accent, Modifier.fillMaxWidth().height(72.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        val words = when {
+            state.cancelArmed -> "Bırak: sil"
+            state.recording -> state.live
+            else -> state.note.removePrefix("✓").trim()
+        }
+        if (words.isNotBlank()) {
+            Text(
+                text = words,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                // Long dictation wraps; past three lines the newest words stay in view.
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 84.dp)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState(), enabled = false, reverseScrolling = true),
+            )
+        } else {
+            Text(
+                text = listeningText ?: "Dinliyorum",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = AndoTextPrimary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            val sub = hints ?: "Bırakınca yeni $label sohbeti"
+            Text(
+                text = sub,
+                style = MaterialTheme.typography.bodySmall,
+                color = AndoTextTertiary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * A wide, mirrored bar waveform that scrolls with the voice: each bar is a moment of [TalkState.level],
+ * the newest in the middle, older ones drifting out to both sides and fading. Quiet, it breathes;
+ * while sending, a soft wave runs across it. Only the drawing repaints, never the layout.
+ */
+@Composable
+private fun BigWaveform(state: TalkState, color: Color, modifier: Modifier = Modifier) {
+    val half = 18
+    val samples = remember { FloatArray(half) }
+    var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val stateNow = androidx.compose.runtime.rememberUpdatedState(state)
+    LaunchedEffect(Unit) {
+        var smooth = 0f
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                val s = stateNow.value
+                val target = if (s.recording && !s.sending) s.level.coerceIn(0f, 1f) else 0f
+                // Rises fast with the voice, falls gently.
+                smooth += (target - smooth) * (if (target > smooth) 0.45f else 0.12f)
+                if (now - last > 55_000_000L) {
+                    last = now
+                    for (i in half - 1 downTo 1) samples[i] = samples[i - 1]
+                    samples[0] = smooth
+                }
+                frame = now
+            }
+        }
+    }
+    androidx.compose.foundation.Canvas(modifier) {
+        val t = frame / 1_000_000_000f
+        val n = half * 2 - 1
+        val gap = 4.dp.toPx()
+        val barW = ((size.width - gap * (n - 1)) / n).coerceIn(2.dp.toPx(), 5.dp.toPx())
+        val total = barW * n + gap * (n - 1)
+        val x0 = (size.width - total) / 2f
+        val mid = size.height / 2f
+        val minH = barW
+        val s = state
+        for (k in 0 until n) {
+            val d = kotlin.math.abs(k - (half - 1))
+            val edge = 1f - d.toFloat() / half
+            val voice = samples[d]
+            val idle = 0.07f + 0.05f * kotlin.math.sin(t * 2.4f + d * 0.55f)
+            val wave = if (s.sending) 0.16f + 0.14f * kotlin.math.sin(t * 6f - d * 0.6f) else 0f
+            val amp = maxOf(voice * (0.55f + 0.45f * edge), idle * edge, wave * edge)
+            val h = (minH + (size.height - minH) * amp.coerceIn(0f, 1f))
+            val x = x0 + k * (barW + gap)
+            drawRoundRect(
+                color = color.copy(alpha = 0.25f + 0.75f * edge * edge),
+                topLeft = androidx.compose.ui.geometry.Offset(x, mid - h / 2f),
+                size = androidx.compose.ui.geometry.Size(barW, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f),
+            )
+        }
     }
 }
 
