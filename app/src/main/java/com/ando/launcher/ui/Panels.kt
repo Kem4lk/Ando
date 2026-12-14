@@ -350,23 +350,24 @@ private fun ActionIconStylePicker() {
 /** Things you'd *do* (take a photo, add an event…) as a 3-column grid of tiles. */
 @Composable
 fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
-    // All in one row across; the tiles share the width, the icons shrink to fit when there are many.
+    // All in one row across, no frames: the icons themselves grow to fill the width, evenly spaced.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val row = actions.take(8)
-        val gap = 8.dp
-        val tile = (maxWidth - gap * (row.size - 1).coerceAtLeast(0)) / row.size.coerceAtLeast(1)
-        val box = minOf(50.dp, tile - 8.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+        val n = row.size.coerceAtLeast(1)
+        val gap = 10.dp
+        val box = minOf(64.dp, (maxWidth - gap * (n - 1)) / n)
+        Row(
+            horizontalArrangement = if (n > 1) Arrangement.SpaceBetween else Arrangement.Center,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             row.forEach { action ->
                 val missing = action.missingPermission
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(AndoCard)
-                        .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
-                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                        .size(box)
+                        .clip(RoundedCornerShape(box * 0.28f))
+                        .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
+                    contentAlignment = Alignment.Center,
                 ) {
                     // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
                     ActionIcon(
