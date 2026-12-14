@@ -920,19 +920,13 @@ fun LauncherScreen(
         onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
         onSpoken = { text -> onVoiceCommand(text) },
         size = 64.dp,
-        glass = true,
+        crystal = true,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bars.calculateBottomPadding() + 30.dp)
             .semantics { contentDescription = "Ara; basılı tut ve söyle" },
     ) {
-        // No words: a ring with a dot in its middle.
-        val mark = AndoTextPrimary
-        androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
-            val stroke = 1.5.dp.toPx()
-            drawCircle(mark, radius = size.minDimension / 2 - stroke / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            drawCircle(mark, radius = 1.1.dp.toPx())
-        }
+        // The crystal draws its own ring and dot.
     }
     // WhatsApp, bottom left, opposite the AI button (hidden while that one is listening).
     if (whatsApp != null && !talk.active) {
