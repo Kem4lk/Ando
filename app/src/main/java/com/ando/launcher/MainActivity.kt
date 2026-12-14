@@ -1052,13 +1052,15 @@ fun LauncherScreen(
     ) {
         // The crystal draws its own ring and dot.
     }
-    // The browser at the far left of the bottom row, the phone at the far right.
-    listOfNotNull(browserAction?.let { it to Alignment.BottomStart }, phoneAction?.let { it to Alignment.BottomEnd }).forEach { (action, side) ->
+    // The browser and the phone close the row on either side, one step further out, all five together in the middle.
+    val outerBeside = besideMiddle + 25.dp + 16.dp + 25.dp
+    listOfNotNull(browserAction?.let { it to -outerBeside }, phoneAction?.let { it to outerBeside }).forEach { (action, dx) ->
         val missing = action.missingPermission
         Box(
             modifier = Modifier
-                .align(side)
-                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
+                .offset(x = dx)
                 .size(50.dp)
                 .shadow(10.dp, CircleShape)
                 .clip(CircleShape)
