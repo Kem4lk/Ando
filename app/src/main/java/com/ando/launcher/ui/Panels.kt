@@ -185,15 +185,15 @@ fun TopBar(
                     .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
                 contentAlignment = Alignment.Center,
             ) {
+                // Monochrome, like the rest of the bar: line icons whatever set the shortcuts use.
                 ActionIcon(
                     id = action.id,
-                    accent = action.accent,
-                    style = ActionIconStyleStore.current.value,
+                    accent = AndoTextPrimary,
+                    style = ActionIconStyle.LINE,
                     enabled = missing == null,
                     contentDescription = action.label,
                     box = 46.dp,
-                    glyph = 28.dp,
-                    appIcon = action.appIcon,
+                    glyph = 24.dp,
                 )
             }
         }
@@ -225,7 +225,7 @@ fun TopBar(
                             val sweep = 360f / item.steps
                             for (i in 0 until item.steps) {
                                 drawArc(
-                                    color = if (i < item.step) item.accent else track,
+                                    color = if (i < item.step) AndoTextPrimary else track,
                                     startAngle = -90f + i * sweep + gap / 2,
                                     sweepAngle = sweep - gap,
                                     useCenter = false,
@@ -234,7 +234,7 @@ fun TopBar(
                             }
                         } else {
                             drawArc(track, -90f, 360f, false, topLeft, arcSize, style = style)
-                            drawArc(item.accent, -90f, 360f * (item.fraction ?: 0f), false, topLeft, arcSize, style = style)
+                            drawArc(AndoTextPrimary, -90f, 360f * (item.fraction ?: 0f), false, topLeft, arcSize, style = style)
                         }
                     }
                 }
@@ -244,10 +244,14 @@ fun TopBar(
                         icon,
                         contentDescription = item.label,
                         contentScale = ContentScale.Crop,
+                        // Black and white, like the rest of the bar.
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                            androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) },
+                        ),
                         modifier = Modifier.size(if (ringed) 34.dp else 46.dp).clip(CircleShape),
                     )
                 } else {
-                    Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = item.accent)
+                    Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = AndoTextPrimary)
                 }
             }
         }
