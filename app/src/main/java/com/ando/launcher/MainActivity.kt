@@ -927,10 +927,10 @@ fun LauncherScreen(
     ) {
         // No words: a ring with a dot in its middle.
         val mark = AndoTextPrimary
-        androidx.compose.foundation.Canvas(Modifier.size(28.dp)) {
-            val stroke = 2.2.dp.toPx()
+        androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
+            val stroke = 1.5.dp.toPx()
             drawCircle(mark, radius = size.minDimension / 2 - stroke / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            drawCircle(mark, radius = 1.5.dp.toPx())
+            drawCircle(mark, radius = 1.1.dp.toPx())
         }
     }
     // WhatsApp, bottom left, opposite the AI button (hidden while that one is listening).
