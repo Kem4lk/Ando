@@ -70,6 +70,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -1442,6 +1444,9 @@ private fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composab
 /** Settings as a full page: the title and a close button on top, everything below it scrolling. */
 @Composable
 private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit) {
+    // Ayarlar, and one level deeper, Görünüm (back goes up a level first).
+    var look by remember { mutableStateOf(false) }
+    BackHandler(enabled = look) { look = false }
     Column(
         Modifier
             .fillMaxSize()
@@ -1454,8 +1459,26 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = look,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(AndoCard)
+                        .clickable { look = false }
+                        .semantics { contentDescription = "Geri" },
+                ) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(22.dp))
+                }
+            }
             Text(
-                "Ayarlar",
+                if (look) "Görünüm" else "Ayarlar",
                 fontFamily = com.ando.launcher.ui.theme.Manrope,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 30.sp,
@@ -1474,15 +1497,27 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
                 Icon(Icons.Filled.Close, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(22.dp))
             }
         }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-        ) {
-            SettingsSheet(onOpen)
+        androidx.compose.animation.AnimatedContent(
+            targetState = look,
+            transitionSpec = {
+                val dir = if (targetState) 1 else -1
+                (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 420f)) { dir * it / 3 } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { -dir * it / 4 } +
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)))
+            },
+            label = "settings",
+        ) { deeper ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
+            ) {
+                if (deeper) com.ando.launcher.ui.LookSettings() else SettingsSheet(onOpen, onOpenLook = { look = true })
+            }
         }
     }
 }

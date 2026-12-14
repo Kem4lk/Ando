@@ -178,7 +178,7 @@ fun TopBar(
     endShortcuts: List<QuickAction> = emptyList(),
     onGrantPermission: (String) -> Unit = {},
 ) {
-    val rotation by animateFloatAsState(if (settingsOpen) -20f else 0f, label = "pencil")
+    val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
     val barStyle = BarIconStyleStore.current.value
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         // The time, in place of a heading; a tap opens the clock app.
@@ -330,14 +330,14 @@ fun TopBar(
             if (barStyle == BarIconStyle.LINE) {
                 // One thin outline, as thin as the other line icons.
                 BarGlyph(
-                    "edit", AndoTextPrimary, BarIconStyle.LINE,
+                    "settings", AndoTextPrimary, BarIconStyle.LINE,
                     Modifier.size(21.dp).semantics { contentDescription = "Ayarlar" },
                     tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
                     tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
                 )
             } else {
                 Icon(
-                    Icons.Filled.Edit,
+                    Icons.Filled.Settings,
                     contentDescription = "Ayarlar",
                     tint = when {
                         settingsOpen -> AndoBackground
@@ -379,7 +379,7 @@ fun TopBar(
 }
 
 @Composable
-fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
+fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {}) {
     val shortcuts = SettingsShortcut.values().filter { it != SettingsShortcut.ALL }
     val context = androidx.compose.ui.platform.LocalContext.current
     // Rotation lock is a switch right here: lit while the screen is locked from turning.
@@ -414,14 +414,27 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
                 }
             }
         }
-        BarIconStylePicker()
-        BarFramePicker()
-        BottomIconStylePicker()
+        // The looks (icons, strip, colours) one level deeper.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(AndoSoft)
+                .clickable(onClick = onOpenLook)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Icon(Icons.Filled.Edit, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(21.dp))
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text("Görünüm", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+                Text("İkonlar, üst şerit, renkler", style = MaterialTheme.typography.labelMedium, color = AndoTextSecondary)
+            }
+            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
+        }
         DockEverywherePicker()
-        StripStylePicker()
         LockScreenPicker()
         ShadePicker()
-        ActionIconStylePicker()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -577,6 +590,18 @@ private fun BarFramePicker() {
             )
             Text("Dolu", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
         }
+    }
+}
+
+/** Ayarlar → Görünüm: how the icons, the strip and the colours look. */
+@Composable
+fun LookSettings() {
+    FeedCard {
+        BarIconStylePicker()
+        BarFramePicker()
+        BottomIconStylePicker()
+        StripStylePicker()
+        ActionIconStylePicker()
     }
 }
 
