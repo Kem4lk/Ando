@@ -55,10 +55,6 @@ class AndoScreenReaderService : AccessibilityService() {
             dock?.poke()
             shadeGuard?.update()
         }
-        if (event != null && event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            dock?.onScroll(event)
-            return
-        }
         val packageName = event?.packageName?.toString() ?: return
         if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
         // Replies stream in as hundreds of content changes; one read per burst is enough.

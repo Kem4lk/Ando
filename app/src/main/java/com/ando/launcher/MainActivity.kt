@@ -1261,13 +1261,19 @@ fun LauncherScreen(
     androidx.compose.runtime.SideEffect {
         val dock = com.ando.launcher.ui.DockShared
         dock.left.value = listOfNotNull(
-            browserAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, a.onClick) },
+            browserAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, actionIcon = true, onClick = a.onClick) },
             whatsApp?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon, androidx.compose.ui.graphics.Color(0xFF25D366)) { onOpenApp(pkg) } },
         )
         dock.right.value = listOfNotNull(
-            lastAi?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon, androidx.compose.ui.graphics.Color(0xFFD97757)) { onOpenApp(pkg) } },
-            phoneAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, a.onClick) },
+            lastAi?.let { (pkg, name, icon) ->
+                com.ando.launcher.ui.DockShared.Item(
+                    pkg, name, icon, androidx.compose.ui.graphics.Color(0xFFD97757),
+                    onSpoken = { text -> onAskAi(pkg, text); null },
+                ) { onOpenApp(pkg) }
+            },
+            phoneAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, actionIcon = true, onClick = a.onClick) },
         )
+        dock.voice = { text -> onVoiceCommand(text) }
     }
     // WhatsApp and the AI button sit right beside the middle one: 40dp half of it + 12dp gap + 28dp half of theirs.
     val besideMiddle = 40.dp + 12.dp + 28.dp
