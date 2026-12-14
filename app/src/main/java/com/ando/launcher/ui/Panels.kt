@@ -336,7 +336,7 @@ fun TopBar(
                 // One thin outline, as thin as the other line icons.
                 BarGlyph(
                     "settings", AndoTextPrimary, BarIconStyle.LINE,
-                    Modifier.size(21.dp).semantics { contentDescription = "Ayarlar" },
+                    Modifier.size(17.dp).semantics { contentDescription = "Ayarlar" },
                     tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
                     tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
                 )
@@ -350,7 +350,7 @@ fun TopBar(
                         barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
                         else -> AndoTextPrimary
                     },
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
