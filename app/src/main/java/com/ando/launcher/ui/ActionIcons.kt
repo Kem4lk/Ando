@@ -53,6 +53,40 @@ object ActionIconStyleStore {
     }
 }
 
+/** How the icons along the top bar look (Ayarlar → Üst bar ikonları). */
+enum class BarIconStyle(val label: String) {
+    LINE("Çizgi"),
+    FILL("Dolgu"),
+    COLOR("Renkli"),
+}
+
+object BarIconStyleStore {
+    private const val PREFS = "ando_settings"
+    private const val KEY = "bar_icon_style"
+
+    val current = mutableStateOf(BarIconStyle.LINE)
+
+    fun load(context: Context) {
+        val name = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        current.value = BarIconStyle.values().firstOrNull { it.name == name } ?: BarIconStyle.LINE
+    }
+
+    fun set(context: Context, style: BarIconStyle) {
+        current.value = style
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY, style.name) }
+    }
+}
+
+/** A top-bar shortcut's glyph in the bar's style: outlined, solid in one colour, or solid in its own colour. */
+@Composable
+fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier) {
+    when (style) {
+        BarIconStyle.LINE -> LineIcon(id, AndoTextPrimary, modifier)
+        BarIconStyle.FILL -> FilledIcon(id, AndoTextPrimary, AndoCard, modifier)
+        BarIconStyle.COLOR -> FilledIcon(id, accent, AndoCard, modifier)
+    }
+}
+
 private fun parse(d: String): Path = PathParser().parsePathString(d).toPath()
 
 /** The classic handset, on a 24 grid (every other shape here is on a 100 grid). */
@@ -306,11 +340,18 @@ fun WeatherGlyph(code: Int, isDay: Boolean, color: Color, modifier: Modifier) {
  * snow or a yellow bolt. Drawn on a 48-unit grid.
  */
 @Composable
-fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
+fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier, mono: Color? = null, gap: Color = AndoCard) {
+    // In one colour ([mono]) everything is solid in it, with a thin [gap] outline keeping the
+    // overlapping shapes apart.
+    fun k(c: Color): Color = mono ?: c
     Canvas(modifier) {
         val u = size.width / 48f
         fun o(x: Float, y: Float) = Offset(x * u, y * u)
         fun sun(cx: Float, cy: Float, r: Float) {
+            if (mono != null) {
+                drawCircle(mono, r * u, o(cx, cy))
+                return
+            }
             drawCircle(
                 androidx.compose.ui.graphics.Brush.radialGradient(
                     listOf(Color(0x66FFC83D), Color(0x00FFC83D)), center = o(cx, cy), radius = r * 1.9f * u,
@@ -328,6 +369,10 @@ fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
                 addOval(androidx.compose.ui.geometry.Rect(o(cx + r * 0.5f, cy - r * 0.4f), r * 0.82f * u))
             }
             val crescent = androidx.compose.ui.graphics.Path().apply { op(p, bite, androidx.compose.ui.graphics.PathOperation.Difference) }
+            if (mono != null) {
+                drawPath(crescent, mono)
+                return
+            }
             drawCircle(Color(0x33C9D4FF), r * 1.6f * u, o(cx, cy))
             drawPath(crescent, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF4F1D0), Color(0xFFC9C2A0)), o(cx - r, cy - r), o(cx + r, cy + r)))
         }
@@ -344,6 +389,11 @@ fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
                 )
             }
             // A soft shadow under it, then the cloud lit from above.
+            if (mono != null) {
+                drawPath(body, gap, style = Stroke(3.5f * u, join = StrokeJoin.Round))
+                drawPath(body, mono)
+                return
+            }
             translate(0f, 1.5f * u) { drawPath(body, Color(0x22000000)) }
             drawPath(body, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom), (dy + 14f * scale) * u, (dy + 37f * scale) * u))
         }
@@ -352,7 +402,7 @@ fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
         val storm = Color(0xFFB9C1CC) to Color(0xFF6E7886)
         fun drops(color: Color) {
             listOf(17f to 40f, 24f to 43f, 31f to 40f).forEach { (x, y) ->
-                drawLine(color, o(x + 1.2f, y - 3f), o(x - 0.6f, y + 1.5f), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+                drawLine(k(color), o(x + 1.2f, y - 3f), o(x - 0.6f, y + 1.5f), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
             }
         }
         when (code) {
@@ -368,7 +418,7 @@ fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
             45, 48 -> {
                 cloud(0f, -4f, 1f, grey.first, grey.second)
                 listOf(36f to 0f, 41f to 3f).forEach { (y, x) ->
-                    drawLine(Color(0xFFB4BCC8), o(9f + x, y), o(39f + x, y), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+                    drawLine(k(Color(0xFFB4BCC8)), o(9f + x, y), o(39f + x, y), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
                 }
             }
             51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> {
@@ -378,7 +428,7 @@ fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
             }
             71, 73, 75, 77, 85, 86 -> {
                 cloud(0f, -4f, 1f, white.first, white.second)
-                listOf(17f to 40f, 24f to 44f, 31f to 40f).forEach { (x, y) -> drawCircle(Color(0xFF9EC9FF), 2.2f * u, o(x, y)) }
+                listOf(17f to 40f, 24f to 44f, 31f to 40f).forEach { (x, y) -> drawCircle(k(Color(0xFF9EC9FF)), 2.2f * u, o(x, y)) }
             }
             95, 96, 99 -> {
                 cloud(0f, -4f, 1f, storm.first, storm.second)
@@ -386,7 +436,8 @@ fun WeatherIllustration(code: Int, isDay: Boolean, modifier: Modifier) {
                     moveTo(26f * u, 31f * u); lineTo(19f * u, 40f * u); lineTo(24f * u, 40f * u); lineTo(20f * u, 47f * u)
                     lineTo(30f * u, 37f * u); lineTo(25f * u, 37f * u); close()
                 }
-                drawPath(bolt, Color(0xFFFFC21A))
+                drawPath(bolt, gap, style = Stroke(3f * u, join = StrokeJoin.Round))
+                drawPath(bolt, k(Color(0xFFFFC21A)))
             }
             else -> cloud(-2f, 4f, 1f, white.first, white.second)
         }

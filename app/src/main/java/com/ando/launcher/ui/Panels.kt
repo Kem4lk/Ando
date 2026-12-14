@@ -63,6 +63,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.outlined.Settings as OutlinedSettings
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -150,15 +152,10 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        // Monochrome, like the rest of the bar: line icons whatever set the shortcuts use.
-        ActionIcon(
-            id = action.id,
-            accent = AndoTextPrimary,
-            style = ActionIconStyle.LINE,
-            enabled = missing == null,
-            contentDescription = action.label,
-            box = 40.dp,
-            glyph = 21.dp,
+        // In the bar's own style (Ayarlar → Üst bar ikonları), whatever set the shortcuts use.
+        BarGlyph(
+            action.id, action.accent, BarIconStyleStore.current.value,
+            Modifier.size(21.dp).alpha(if (missing == null) 1f else 0.4f).semantics { contentDescription = action.label },
         )
     }
 }
@@ -177,6 +174,7 @@ fun TopBar(
     onGrantPermission: (String) -> Unit = {},
 ) {
     val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
+    val barStyle = BarIconStyleStore.current.value
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         // The time, in place of a heading; a tap opens the clock app.
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -198,21 +196,33 @@ fun TopBar(
                 .clickable { onOpenWidgets() },
             contentAlignment = Alignment.Center,
         ) {
-            // Four rounded squares, two by two.
+            // Four rounded squares, two by two: outlined, solid, or each in its own colour.
             val tint = AndoTextPrimary
+            val colours = listOf(Color(0xFF4285F4), Color(0xFFEA4335), Color(0xFFFBBC05), Color(0xFF34A853))
             androidx.compose.foundation.Canvas(
                 Modifier.size(20.dp).semantics { contentDescription = "Widget'lar" },
             ) {
                 val gap = 3.dp.toPx()
                 val cell = (size.width - gap) / 2f
                 val corner = androidx.compose.ui.geometry.CornerRadius(cell * 0.3f)
+                val line = 1.8.dp.toPx()
                 for (r in 0..1) for (c in 0..1) {
-                    drawRoundRect(
-                        color = tint,
-                        topLeft = androidx.compose.ui.geometry.Offset(c * (cell + gap), r * (cell + gap)),
-                        size = androidx.compose.ui.geometry.Size(cell, cell),
-                        cornerRadius = corner,
-                    )
+                    if (barStyle == BarIconStyle.LINE) {
+                        drawRoundRect(
+                            color = tint,
+                            topLeft = androidx.compose.ui.geometry.Offset(c * (cell + gap) + line / 2, r * (cell + gap) + line / 2),
+                            size = androidx.compose.ui.geometry.Size(cell - line, cell - line),
+                            cornerRadius = corner,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(line),
+                        )
+                    } else {
+                        drawRoundRect(
+                            color = if (barStyle == BarIconStyle.COLOR) colours[r * 2 + c] else tint,
+                            topLeft = androidx.compose.ui.geometry.Offset(c * (cell + gap), r * (cell + gap)),
+                            size = androidx.compose.ui.geometry.Size(cell, cell),
+                            cornerRadius = corner,
+                        )
+                    }
                 }
             }
         }
@@ -265,8 +275,8 @@ fun TopBar(
                         icon,
                         contentDescription = item.label,
                         contentScale = ContentScale.Crop,
-                        // Black and white, like the rest of the bar.
-                        colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                        // Black and white like the rest of the bar, unless the bar is in colour.
+                        colorFilter = if (barStyle == BarIconStyle.COLOR) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
                             androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) },
                         ),
                         modifier = Modifier.size(if (ringed) 30.dp else 40.dp).clip(CircleShape),
@@ -291,7 +301,13 @@ fun TopBar(
                 .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
             contentAlignment = Alignment.Center,
         ) {
-            WeatherGlyph(weather?.code ?: -1, weather?.isDay ?: true, AndoTextPrimary, Modifier.size(22.dp))
+            val code = weather?.code ?: -1
+            val day = weather?.isDay ?: true
+            when (barStyle) {
+                BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp))
+                BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = AndoTextPrimary)
+                BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp))
+            }
         }
         // Settings, then the time at the far right.
         Box(
@@ -303,7 +319,16 @@ fun TopBar(
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Settings, contentDescription = "Ayarlar", tint = if (settingsOpen) AndoBackground else AndoTextPrimary, modifier = Modifier.size(24.dp))
+            Icon(
+                if (barStyle == BarIconStyle.LINE) Icons.Outlined.OutlinedSettings else Icons.Filled.Settings,
+                contentDescription = "Ayarlar",
+                tint = when {
+                    settingsOpen -> AndoBackground
+                    barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
+                    else -> AndoTextPrimary
+                },
+                modifier = Modifier.size(24.dp),
+            )
         }
         Spacer(Modifier.width(8.dp))
         Box {
@@ -370,6 +395,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
                 }
             }
         }
+        BarIconStylePicker()
         ActionIconStylePicker()
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -384,6 +410,46 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
             Icon(Icons.Filled.Settings, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(21.dp))
             Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = AndoBackground, modifier = Modifier.padding(start = 10.dp).weight(1f))
             Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** "Üst bar ikonları": outlined, solid, or solid in colour; each shown with the camera and messages. */
+@Composable
+private fun BarIconStylePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val selected = BarIconStyleStore.current.value
+    Text(
+        "Üst bar ikonları",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        BarIconStyle.values().forEach { style ->
+            val isSelected = style == selected
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .clickable { BarIconStyleStore.set(context, style) }
+                    .padding(vertical = 8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(30.dp)) {
+                    BarGlyph("camera", Color(0xFF7B5CFA), style, Modifier.size(24.dp))
+                    BarGlyph("sms_new", Color(0xFF1FA463), style, Modifier.size(24.dp))
+                }
+                Text(
+                    style.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isSelected) AndoTextPrimary else AndoTextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 }

@@ -327,6 +327,7 @@ class MainActivity : ComponentActivity() {
         DismissStore.load(applicationContext)
         AiChatStore.load(applicationContext)
         com.ando.launcher.ui.ActionIconStyleStore.load(applicationContext)
+        com.ando.launcher.ui.BarIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.ChatSentStore.load(applicationContext)
         com.ando.launcher.notifications.WebVisitStore.load(applicationContext)
         widgetHost = android.appwidget.AppWidgetHost(applicationContext, WidgetStore.HOST_ID)
