@@ -1,18 +1,9 @@
 package com.ando.launcher.lock
 
-import android.app.KeyguardManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import android.os.Build
-import android.os.Bundle
-import android.provider.MediaStore
-import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -51,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -60,15 +52,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import com.ando.launcher.notifications.NotificationStore
 import com.ando.launcher.ui.theme.AndoBackground
 import com.ando.launcher.ui.theme.AndoCard
 import com.ando.launcher.ui.theme.AndoTextPrimary
 import com.ando.launcher.ui.theme.AndoTextSecondary
 import com.ando.launcher.ui.theme.AndoTextTertiary
-import com.ando.launcher.ui.theme.AndoTheme
 import com.ando.launcher.ui.theme.Manrope
 import com.ando.launcher.util.toImageBitmap
 import kotlinx.coroutines.delay
@@ -97,95 +86,10 @@ object LockScreenSettings {
     }.getOrDefault(false)
 }
 
-/**
- * Brings the lock screen up as the screen goes off, so it is there when the screen comes on. Run
- * by the accessibility service, which the system keeps alive and allows to open screens.
- */
-class LockScreenTrigger(private val context: Context) {
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, intent: Intent) {
-            if (intent.action != Intent.ACTION_SCREEN_OFF) return
-            LockScreenSettings.load(context)
-            if (!LockScreenSettings.enabled.value || !LockScreenSettings.isHome(context)) return
-            runCatching {
-                context.startActivity(
-                    Intent(context, LockActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
-                )
-            }
-        }
-    }
-
-    fun start() {
-        runCatching { context.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
-    }
-
-    fun stop() {
-        runCatching { context.unregisterReceiver(receiver) }
-    }
-}
-
-/**
- * Agentic Launcher's lock screen: the launcher's look carried onto the lock screen. A big clock,
- * the day and the weather, the notifications waiting, the camera and the torch at the corners, and
- * a glass button: swipe up (or tap it) to unlock. The phone's own PIN, pattern or fingerprint still
- * guard it; unlocking with a fingerprint goes straight through.
- */
-class LockActivity : ComponentActivity() {
-    private val unlocked = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, intent: Intent) {
-            finish()
-        }
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-        }
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.statusBars())
-        runCatching { registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT)) }
-        setContent { AndoTheme { LockScreen(onUnlock = ::unlock, onCamera = ::openCamera) } }
-    }
-
-    override fun onDestroy() {
-        runCatching { unregisterReceiver(unlocked) }
-        super.onDestroy()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        // The lock screen stays until it is unlocked.
-    }
-
-    private fun unlock() {
-        val km = getSystemService(KeyguardManager::class.java)
-        if (km != null && km.isKeyguardLocked) {
-            km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() {
-                    finish()
-                }
-            })
-        } else {
-            finish()
-        }
-    }
-
-    private fun openCamera() {
-        runCatching {
-            startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
-}
-
 private data class LockNote(val app: String, val icon: androidx.compose.ui.graphics.ImageBitmap?, val title: String, val text: String, val whenMillis: Long)
 
 @Composable
-private fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit) {
+internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androidx.compose.ui.geometry.Rect? = null, screenHeight: Float = 0f) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -217,11 +121,34 @@ private fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit) {
     // Swipe up: everything follows the finger; far enough, it unlocks, else it springs back.
     val lift = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { 140.dp.toPx() }
+    // The buttons sit above the fingerprint sensor, never on it.
+    val holeLift = with(LocalDensity.current) {
+        if (hole == null || screenHeight <= 0f) {
+            0.dp
+        } else {
+            val below = (screenHeight - hole.top).toDp()
+            if (below > 300.dp) 0.dp else (below - 30.dp).coerceAtLeast(0.dp)
+        }
+    }
     val is24 = android.text.format.DateFormat.is24HourFormat(context)
     val tr = java.util.Locale("tr")
     Box(
         Modifier
             .fillMaxSize()
+            // A clear window over the fingerprint sensor, ringed, so the phone's own light and
+            // touch reach it: the finger unlocks straight away.
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                if (hole != null) {
+                    val r = hole.width.coerceAtLeast(hole.height) / 2f
+                    drawCircle(androidx.compose.ui.graphics.Color.Transparent, r, hole.center, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                    drawCircle(
+                        AndoTextPrimary.copy(alpha = 0.35f), r + 7.dp.toPx(), hole.center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
+                    )
+                }
+            }
             .background(AndoBackground)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -318,7 +245,7 @@ private fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 28.dp, end = 28.dp, bottom = 44.dp),
+                .padding(start = 28.dp, end = 28.dp, bottom = holeLift + 44.dp),
         ) {
             CornerButton(Icons.Filled.PhotoCamera, "Kamera", onCamera)
             Spacer(Modifier.weight(1f))
@@ -326,7 +253,10 @@ private fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit) {
                 com.ando.launcher.ui.GlassIconButton(onClick = onUnlock, backdrop = null, size = 72.dp, description = "Kilidi aç") {
                     Icon(Icons.Filled.LockOpen, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(26.dp))
                 }
-                Text("Açmak için yukarı kaydır", style = MaterialTheme.typography.labelMedium, color = AndoTextTertiary, modifier = Modifier.padding(top = 10.dp))
+                Text(
+                    if (hole != null) "Parmak izi ya da yukarı kaydır" else "Açmak için yukarı kaydır",
+                    style = MaterialTheme.typography.labelMedium, color = AndoTextTertiary, modifier = Modifier.padding(top = 10.dp),
+                )
             }
             Spacer(Modifier.weight(1f))
             TorchButton()

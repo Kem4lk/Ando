@@ -74,17 +74,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Ando">
 
-        <!-- Agentic Launcher's lock screen, shown over the phone's own (which still guards it). -->
-        <activity
-            android:name=".lock.LockActivity"
-            android:exported="false"
-            android:showWhenLocked="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:taskAffinity="com.ando.launcher.lock"
-            android:noHistory="false"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.Ando" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
