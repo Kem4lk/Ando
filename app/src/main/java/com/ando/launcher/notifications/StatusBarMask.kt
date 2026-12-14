@@ -26,6 +26,10 @@ class StatusBarMask(private val service: AccessibilityService) {
     private val handler = Handler(Looper.getMainLooper())
     private val windowManager = service.getSystemService(AccessibilityService.WINDOW_SERVICE) as WindowManager
     private var view: View? = null
+    /** The app's icon and name at the top left, as on the cards. */
+    private var labelIcon: android.widget.ImageView? = null
+    private var labelText: android.widget.TextView? = null
+    private var labelPackage: String? = null
     private var shownHeight = 0
     private var color = Color.BLACK
     private var homeCheckedAt = 0L
@@ -97,6 +101,7 @@ class StatusBarMask(private val service: AccessibilityService) {
             shotAt = 0L
         }
         show(found.bottom)
+        updateLabel()
         // Android allows about three screenshots a second; read the colour as often as that.
         if (now - shotAt > 340) sampleColor(found.bottom, screen.width())
     }
@@ -141,6 +146,80 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (value == color) return
         color = value
         view?.setBackgroundColor(value)
+        tintLabel()
+    }
+
+    /** Light words on a dark bar, dark ones on a light bar (the card colours). */
+    private fun tintLabel() {
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(color) > 0.5
+        labelText?.setTextColor(if (light) 0xFF16161B.toInt() else 0xFFF2F2F5.toInt())
+    }
+
+    private val labels = HashMap<String, Pair<CharSequence, android.graphics.drawable.Drawable?>>()
+
+    private fun updateLabel() {
+        val pkg = frontPackage
+        if (pkg == labelPackage) return
+        labelPackage = pkg
+        val pm = service.packageManager
+        val known = if (pkg == null || pkg == "com.android.systemui") null else labels.getOrPut(pkg) {
+            runCatching {
+                val info = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(info) to pm.getApplicationIcon(info)
+            }.getOrDefault("" to null)
+        }
+        val name = known?.first?.toString().orEmpty()
+        labelText?.text = name
+        labelIcon?.setImageDrawable(known?.second)
+        val visible = if (name.isNotBlank()) View.VISIBLE else View.GONE
+        labelText?.visibility = visible
+        labelIcon?.visibility = if (known?.second != null && name.isNotBlank()) View.VISIBLE else View.GONE
+    }
+
+    /** The strip: the bar's colour, with "icon  App name" at the left, clear of a camera hole there. */
+    private fun buildStrip(height: Int): View {
+        val density = service.resources.displayMetrics.density
+        val iconSize = minOf((22 * density).toInt(), (height - 6 * density).toInt().coerceAtLeast((12 * density).toInt()))
+        var start = (16 * density).toInt()
+        if (Build.VERSION.SDK_INT >= 30) {
+            val cutout = windowManager.currentWindowMetrics.windowInsets.displayCutout
+            val hole = cutout?.boundingRectTop
+            val width = windowManager.currentWindowMetrics.bounds.width()
+            if (hole != null && !hole.isEmpty && hole.centerX() < width / 3) start = maxOf(start, hole.right + (8 * density).toInt())
+        }
+        val row = android.widget.LinearLayout(service).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(start, 0, (16 * density).toInt(), 0)
+            setBackgroundColor(color)
+        }
+        val icon = android.widget.ImageView(service).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            // Rounded like the card's app icon.
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, v.width * 0.32f)
+                }
+            }
+            clipToOutline = true
+        }
+        row.addView(icon, android.widget.LinearLayout.LayoutParams(iconSize, iconSize))
+        val text = android.widget.TextView(service).apply {
+            textSize = 13f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
+            val manrope = runCatching { androidx.core.content.res.ResourcesCompat.getFont(service, com.ando.launcher.R.font.manrope) }.getOrNull()
+            typeface = if (manrope != null && Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(manrope, 700, false) else android.graphics.Typeface.create(manrope ?: android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        }
+        row.addView(text, android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = (8 * density).toInt() })
+        labelIcon = icon
+        labelText = text
+        labelPackage = null
+        tintLabel()
+        return row
     }
 
     private fun show(height: Int) {
@@ -164,7 +243,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (current != null) {
             runCatching { windowManager.updateViewLayout(current, params) }
         } else {
-            val strip = View(service).apply { setBackgroundColor(color) }
+            val strip = buildStrip(height)
             if (runCatching { windowManager.addView(strip, params) }.isSuccess) view = strip
         }
         shownHeight = height
@@ -174,6 +253,9 @@ class StatusBarMask(private val service: AccessibilityService) {
         val current = view ?: return
         runCatching { windowManager.removeView(current) }
         view = null
+        labelIcon = null
+        labelText = null
+        labelPackage = null
         shownHeight = 0
     }
 
