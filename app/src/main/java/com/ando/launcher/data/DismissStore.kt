@@ -67,7 +67,9 @@ object DismissStore {
         return hidden == null && entry.timestampMillis <= state.clearedAt
     }
 
-    fun dismiss(context: Context, entry: TimelineEntry) = dismissAll(context, listOf(entry), clearedAt = null)
+    fun dismiss(context: Context, entry: TimelineEntry) =
+        // A gallery card hides each photo in it; a new photo later shows up on its own.
+        dismissAll(context, (entry.content as? com.ando.launcher.model.EntryContent.Gallery)?.members ?: listOf(entry), clearedAt = null)
 
     /** Hides everything on the feed now; anything that says something new shows up as usual. */
     fun clearAll(context: Context, entries: List<TimelineEntry>) =

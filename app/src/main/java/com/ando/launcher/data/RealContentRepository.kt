@@ -144,7 +144,7 @@ class RealContentRepository(private val context: Context) {
 
     /** The runtime permissions behind a permission-centre row (empty for Settings-only ones). */
     fun runtimePermissionsFor(id: String): List<String> = when (id) {
-        PERM_PHOTOS -> listOf(mediaPermission)
+        PERM_PHOTOS -> listOf(mediaPermission, videoPermission).distinct()
         PERM_SMS -> listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
         NOTIFICATION_ACCESS, USAGE_ACCESS, MANAGE_STORAGE_ACCESS, INSTALL_ACCESS, SCREEN_READER_ACCESS -> emptyList()
         else -> listOf(id)
@@ -155,7 +155,7 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(Manifest.permission.RECORD_AUDIO, "Mikrofon", "Sesle yanıt yazmak için", Icons.Filled.Mic, Color(0xFFE0382B), hasPermission(Manifest.permission.RECORD_AUDIO)),
         PermissionItem(USAGE_ACCESS, "Kullanım erişimi", "Claude, ChatGPT, Gemini oturumları", Icons.Filled.AutoAwesome, Color(0xFFDA7756), hasUsageAccess()),
         PermissionItem(SCREEN_READER_ACCESS, "Sohbet içeriği", "Claude, ChatGPT, Gemini: başlık, durum, özet", Icons.Filled.AutoAwesome, Color(0xFF7B5CFA), hasScreenReader()),
-        PermissionItem(PERM_PHOTOS, "Fotoğraflar", "Son çekilenler ve ekran görüntüleri", Icons.Filled.PhotoLibrary, Color(0xFFF5A623), hasPermission(mediaPermission)),
+        PermissionItem(PERM_PHOTOS, "Fotoğraflar", "Son çekilenler, ekran görüntüleri ve videolar", Icons.Filled.PhotoLibrary, Color(0xFFF5A623), hasPermission(mediaPermission) && hasPermission(videoPermission)),
         PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
         PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Rounded.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
         PermissionItem(Manifest.permission.READ_CONTACTS, "Kişiler", "Aramada kişileri, numaraları, notları bulmak için", Icons.Filled.Person, Color(0xFF0E9AA7), hasPermission(Manifest.permission.READ_CONTACTS)),
@@ -521,6 +521,7 @@ class RealContentRepository(private val context: Context) {
         }
         entries += runCatching { buildWebVisitEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildPhotosEntries() }.getOrDefault(emptyList())
+        entries += runCatching { buildVideoEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildFilesEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildCallLogEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildSmsEntries() }.getOrDefault(emptyList())
@@ -625,7 +626,7 @@ class RealContentRepository(private val context: Context) {
         is EntryContent.Social -> "social|${entry.appName}|${c.author}|${c.text}"
         // A weather app: one card, the latest forecast.
         is EntryContent.Generic -> if (c.weather) "weather|${entry.appName}" else "generic|${entry.appName}|${c.title}"
-        is EntryContent.Photo, is EntryContent.FileItem -> entry.key
+        is EntryContent.Photo, is EntryContent.FileItem, is EntryContent.Gallery -> entry.key
     }
 
     /**
@@ -1325,6 +1326,64 @@ class RealContentRepository(private val context: Context) {
                             )
                         },
                         onShare = { shareUri(uri, "image/*") },
+                    )
+                }
+            }
+        }
+        return items
+    }
+
+    private val videoPermission =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    /** Videos recorded or saved lately, as photo-like entries (a play mark and the length on the picture). */
+    private fun buildVideoEntries(): List<TimelineEntry> {
+        if (!hasPermission(videoPermission)) return emptyList()
+        val entry = AppCatalog.photos
+        val items = mutableListOf<TimelineEntry>()
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Video.Media.DURATION,
+        )
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                projection, null, null,
+                "${MediaStore.Video.Media.DATE_ADDED} DESC",
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val bucketCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                while (cursor.moveToNext() && items.size < 10) {
+                    val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idCol))
+                    val dateMillis = cursor.getLong(dateCol) * 1000
+                    items += TimelineEntry(
+                        key = "video-$uri",
+                        appName = "Video",
+                        appIcon = entry.fallbackIcon, appIconBitmap = null, accent = entry.accent,
+                        meta = relativeTime(dateMillis), timestampMillis = dateMillis,
+                        content = EntryContent.Photo(
+                            image = loadImageThumbnail(uri, 720),
+                            name = cursor.getString(nameCol) ?: "Video",
+                            album = cursor.getString(bucketCol) ?: "",
+                            isScreenshot = false,
+                            isVideo = true,
+                            durationMillis = cursor.getLong(durationCol),
+                        ),
+                        onClick = {
+                            safeStart(
+                                Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "video/*")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                },
+                            )
+                        },
+                        onShare = { shareUri(uri, "video/*") },
                     )
                 }
             }

@@ -86,7 +86,17 @@ sealed interface EntryContent {
 
     data class Email(val sender: String, val subject: String) : EntryContent
 
-    data class Photo(val image: ImageBitmap?, val name: String, val album: String, val isScreenshot: Boolean) : EntryContent
+    data class Photo(
+        val image: ImageBitmap?,
+        val name: String,
+        val album: String,
+        val isScreenshot: Boolean,
+        val isVideo: Boolean = false,
+        val durationMillis: Long = 0,
+    ) : EntryContent
+
+    /** Photos, screenshots and videos taken one after another (nothing else between them): one card. */
+    data class Gallery(val members: List<TimelineEntry>) : EntryContent
 
     data class Call(val name: String, val kind: CallKind, val durationSeconds: Long) : EntryContent
 
@@ -131,3 +141,42 @@ data class ContactAvatar(
     val pictureSource: String = "",
     val onClick: () -> Unit,
 )
+
+/**
+ * Folds every run of photos, screenshots and videos that sit next to each other on the feed
+ * (nothing from another app between them) into one [EntryContent.Gallery] card. [entries] is newest first.
+ */
+fun groupMedia(entries: List<TimelineEntry>): List<TimelineEntry> {
+    val out = ArrayList<TimelineEntry>(entries.size)
+    var i = 0
+    while (i < entries.size) {
+        val first = entries[i]
+        if (first.content !is EntryContent.Photo) {
+            out += first
+            i++
+            continue
+        }
+        var j = i
+        while (j < entries.size && entries[j].content is EntryContent.Photo) j++
+        val run = entries.subList(i, j).toList()
+        if (run.size == 1) {
+            out += first
+        } else {
+            val media = run.map { it.content as EntryContent.Photo }
+            val name = when {
+                media.all { it.isScreenshot } -> "Ekran görüntüleri"
+                media.all { it.isVideo } -> "Videolar"
+                else -> "Fotoğraflar"
+            }
+            out += first.copy(
+                key = "gallery-" + run.last().key,
+                appName = name,
+                content = EntryContent.Gallery(run),
+                onClick = null,
+                onShare = null,
+            )
+        }
+        i = j
+    }
+    return out
+}

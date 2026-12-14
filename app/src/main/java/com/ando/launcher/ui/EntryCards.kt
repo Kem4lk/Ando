@@ -104,6 +104,10 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         PhotoCard(content, entry)
         return
     }
+    if (content is EntryContent.Gallery) {
+        GalleryCard(content, entry)
+        return
+    }
     val dark = content is EntryContent.Track
     val background: Brush = when {
         content is EntryContent.Track -> SolidColor(entry.accent.deep(0.72f))
@@ -144,6 +148,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             is EntryContent.AiConversation -> AiConversationBody(content, entry)
             is EntryContent.Email -> EmailBody(content, entry)
             is EntryContent.Photo -> ScreenshotBody(content, entry)
+            is EntryContent.Gallery -> Unit
             is EntryContent.Call -> CallBody(content, entry)
             is EntryContent.FileItem -> FileBody(content, entry)
             is EntryContent.Track -> TrackBody(content, entry)
@@ -432,6 +437,7 @@ private fun PhotoCard(c: EntryContent.Photo, entry: TimelineEntry) {
                     .height(72.dp)
                     .background(Color.Black.copy(alpha = 0.28f)),
             )
+            if (c.isVideo) VideoMarks(c, big = true)
             SourceLine(
                 entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta,
                 onDark = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -454,6 +460,98 @@ private fun PhotoCard(c: EntryContent.Photo, entry: TimelineEntry) {
                 Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
                     RoundButton(Icons.Filled.Share, Color.Black.copy(alpha = 0.5f), size = 40.dp, description = "Paylaş", onClick = entry.onShare)
                 }
+            }
+        }
+    }
+}
+
+/** A play mark in the middle and the length at the bottom right, over a video's picture. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.VideoMarks(c: EntryContent.Photo, big: Boolean) {
+    Box(
+        Modifier
+            .align(Alignment.Center)
+            .size(if (big) 56.dp else 34.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White, modifier = Modifier.size(if (big) 32.dp else 22.dp))
+    }
+    if (c.durationMillis > 0) {
+        val total = c.durationMillis / 1000
+        Text(
+            "%d:%02d".format(total / 60, total % 60),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(if (big) Alignment.TopEnd else Alignment.BottomEnd)
+                .padding(if (big) 16.dp else 6.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.5f))
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/**
+ * Several photos, screenshots or videos in a row: one card with a small mosaic (two side by side,
+ * three as one large and two small, four or more as a 2×2 grid with "+N" on the last). Each opens on its own.
+ */
+@Composable
+private fun GalleryCard(c: EntryContent.Gallery, entry: TimelineEntry) {
+    FeedCard {
+        SourceLine(entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, "${c.members.size} öğe · ${entry.meta}")
+        Spacer(Modifier.height(12.dp))
+        val shown = c.members.take(4)
+        val extra = c.members.size - shown.size
+        val gap = 4.dp
+        val spaced = Arrangement.spacedBy(gap)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
+            when (shown.size) {
+                2 -> Row(Modifier.fillMaxWidth().aspectRatio(2f / 1.3f), horizontalArrangement = spaced) {
+                    shown.forEach { GalleryTile(it, Modifier.weight(1f).fillMaxSize()) }
+                }
+                3 -> Row(Modifier.fillMaxWidth().aspectRatio(4f / 3f), horizontalArrangement = spaced) {
+                    GalleryTile(shown[0], Modifier.weight(1f).fillMaxSize())
+                    Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = spaced) {
+                        GalleryTile(shown[1], Modifier.weight(1f).fillMaxSize())
+                        GalleryTile(shown[2], Modifier.weight(1f).fillMaxSize())
+                    }
+                }
+                else -> Column(Modifier.fillMaxWidth().aspectRatio(1f), verticalArrangement = spaced) {
+                    shown.chunked(2).forEachIndexed { r, pair ->
+                        Row(Modifier.weight(1f).fillMaxSize(), horizontalArrangement = spaced) {
+                            pair.forEachIndexed { k, member ->
+                                val last = r * 2 + k == shown.size - 1
+                                GalleryTile(member, Modifier.weight(1f).fillMaxSize(), more = if (last) extra else 0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryTile(member: TimelineEntry, modifier: Modifier, more: Int = 0) {
+    val photo = member.content as? EntryContent.Photo ?: return
+    Box(
+        modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(AndoSoft)
+            .clickable { member.onClick?.invoke() },
+    ) {
+        if (photo.image != null) {
+            Image(bitmap = photo.image, contentDescription = photo.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Filled.Image, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(32.dp).align(Alignment.Center))
+        }
+        if (photo.isVideo && more == 0) VideoMarks(photo, big = false)
+        if (more > 0) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                Text("+$more", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             }
         }
     }
