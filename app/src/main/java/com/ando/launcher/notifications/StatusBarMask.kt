@@ -74,6 +74,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         running = false
         handler.removeCallbacks(tick)
         hide()
+        dropShadeCover()
     }
 
     /** A window changed: look again right away instead of at the next tick. */
@@ -109,10 +110,13 @@ class StatusBarMask(private val service: AccessibilityService) {
             if (bounds.height() > screen.height() / 3) shadeOpen = true
             else if (bounds.top <= 0 && bounds.height() in 1..(screen.height() / 8) && bounds.width() >= screen.width() * 0.8) bar = Rect(bounds)
         }
+        if (!shadeOpen) dropShadeCover()
         if (shadeOpen) {
             hide()
-            // The shade is not to be seen at all: shut it again at once.
-            if (ShadeBlock.enabled.value && now - shadeShutAt > 250) {
+            // The shade is not to be seen at all: covered at once by the last picture of the
+            // screen (so it looks as if nothing happened), and shut again right away.
+            if (ShadeBlock.enabled.value) coverShade()
+            if (ShadeBlock.enabled.value && now - shadeShutAt > 120) {
                 shadeShutAt = now
                 if (Build.VERSION.SDK_INT >= 31) {
                     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
@@ -122,7 +126,11 @@ class StatusBarMask(private val service: AccessibilityService) {
             }
             return
         }
-        if (launcherInFront && !homeCover) return hide()
+        if (launcherInFront && !homeCover) {
+            // A fresh picture of home now and then, for covering the shade should it come down.
+            if (now - shotAt > 4_000) shoot("home")
+            return hide()
+        }
         val key = "${StripStyle.tone.value}|${StripStyle.corners.value}|${StripStyle.radius.value}"
         if (key != styleKey) {
             hide()
@@ -178,7 +186,8 @@ class StatusBarMask(private val service: AccessibilityService) {
                             val picks = listOf(0.12f, 0.24f, 0.37f, 0.5f, 0.63f, 0.76f, 0.88f).map { soft.getPixel((it * (soft.width - 1)).toInt(), 0) or 0xFF000000.toInt() }
                             // The colour most of the row agrees on; else the middle one.
                             val chosen = picks.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key ?: picks[3]
-                            soft.recycle(); line.recycle(); full.recycle()
+                            soft.recycle(); line.recycle()
+                            keepFrame(full, frontPackage)
                             frontPackage?.let { colorByPackage[it] = chosen }
                             setColor(chosen)
                         }
@@ -191,6 +200,91 @@ class StatusBarMask(private val service: AccessibilityService) {
                 },
             )
         }.onFailure { shooting = false }
+    }
+
+    // ---- covering the phone's own shade ----
+
+    /** The last picture of the screen, and whose it was (an app's package, or "home"). */
+    private var frame: Bitmap? = null
+    private var frameKey: String? = null
+    private var frameAt = 0L
+    private var shadeCover: android.widget.ImageView? = null
+
+    private fun keepFrame(bitmap: Bitmap, key: String?) {
+        val old = frame
+        frame = bitmap
+        frameKey = key
+        frameAt = System.currentTimeMillis()
+        if (old != null && old !== bitmap && shadeCover?.drawable.let { it !is android.graphics.drawable.BitmapDrawable || it.bitmap !== old }) old.recycle()
+    }
+
+    /** Only keeps a picture of the screen (home's), no colour reading. */
+    private fun shoot(key: String) {
+        if (Build.VERSION.SDK_INT < 30 || shooting) return
+        shooting = true
+        shotAt = System.currentTimeMillis()
+        runCatching {
+            service.takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                service.mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                        shooting = false
+                        val buffer = result.hardwareBuffer
+                        runCatching { Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)?.let { keepFrame(it, key) } }
+                        buffer.close()
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        shooting = false
+                    }
+                },
+            )
+        }.onFailure { shooting = false }
+    }
+
+    private fun coverShade() {
+        if (shadeCover != null) return
+        val key = if (launcherInFront) "home" else frontPackage
+        val picture = frame?.takeIf { frameKey == key && System.currentTimeMillis() - frameAt < 60_000 && !it.isRecycled }
+        val v = android.widget.ImageView(service).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            if (picture != null) {
+                setImageBitmap(picture)
+            } else {
+                // No picture yet: the colour of what is underneath.
+                setBackgroundColor(if (launcherInFront) homeColor else (colorByPackage[frontPackage] ?: homeColor))
+            }
+        }
+        val b = screenBounds()
+        val params = WindowManager.LayoutParams(
+            b.width(), b.height(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.OPAQUE,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= 30) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                setFitInsetsTypes(0)
+            } else if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        runCatching { windowManager.addView(v, params) }.onSuccess { shadeCover = v }
+    }
+
+    /** The shade is gone: the cover fades away, showing the very same screen underneath. */
+    private fun dropShadeCover() {
+        val v = shadeCover ?: return
+        shadeCover = null
+        v.animate().alpha(0f).setDuration(140).withEndAction {
+            runCatching { windowManager.removeViewImmediate(v) }
+        }.start()
     }
 
     private fun setColor(value: Int) {
