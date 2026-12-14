@@ -13,6 +13,8 @@ import java.net.URL
 object WeatherStore {
     data class Now(val temperature: Int, val condition: String, val high: Int?, val low: Int?)
 
+    /** Bumped when new weather arrives, so the feed is rebuilt. */
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
     @Volatile private var cached: Now? = null
     @Volatile private var fetchedAt = 0L
     @Volatile private var triedAt = 0L
@@ -20,14 +22,21 @@ object WeatherStore {
     fun hasLocation(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** Called off the main thread; refreshes at most every 30 minutes (retries a failure after 5). */
+    /** The weather known now; starts a refresh (at most every 30 minutes, a failure retried after 5). */
     fun current(context: Context): Now? {
         val now = System.currentTimeMillis()
         if (cached != null && now - fetchedAt < 30 * 60_000L) return cached
         if (now - triedAt < 5 * 60_000L) return cached
         triedAt = now
-        val loc = lastLocation(context) ?: return cached
-        runCatching { fetch(loc.latitude, loc.longitude) }.getOrNull()?.let { cached = it; fetchedAt = now }
+        val app = context.applicationContext
+        Thread {
+            val loc = runCatching { lastLocation(app) }.getOrNull() ?: return@Thread
+            runCatching { fetch(loc.latitude, loc.longitude) }.getOrNull()?.let {
+                cached = it
+                fetchedAt = System.currentTimeMillis()
+                version.value = version.value + 1
+            }
+        }.start()
         return cached
     }
 

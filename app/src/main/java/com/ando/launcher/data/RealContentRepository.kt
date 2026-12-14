@@ -490,30 +490,31 @@ class RealContentRepository(private val context: Context) {
         val entries = mutableListOf<TimelineEntry>()
         if (isNotificationAccessEnabled()) {
             val notifications = NotificationStore.byPackage.value
-            AppCatalog.notificationApps.forEach { entries += buildNotificationEntries(it, notifications) }
-            entries += buildOtherNotificationEntries(notifications)
+            AppCatalog.notificationApps.forEach { entries += runCatching { buildNotificationEntries(it, notifications) }.getOrDefault(emptyList()) }
+            entries += runCatching { buildOtherNotificationEntries(notifications) }.getOrDefault(emptyList())
         }
-        entries += buildSentChatEntries()
-        val aiChats = buildAiChatEntries()
+        entries += runCatching { buildSentChatEntries() }.getOrDefault(emptyList())
+        val aiChats = runCatching { buildAiChatEntries() }.getOrDefault(emptyList())
         entries += aiChats
         if (hasUsageAccess()) {
             // A usage session says only "the app was open"; drop it when the conversation itself is known.
             // A conversation seen during or after a session already tells what that session was
             // (its card keeps the newest time), so the bare "Sohbet oturumu" card would be a duplicate.
-            entries += buildAiUsageEntries().filterNot { session ->
-                val usage = session.content as EntryContent.AiUsage
-                aiChats.any { it.appName == session.appName && it.timestampMillis >= usage.startMillis - 60_000 }
+            entries += runCatching { buildAiUsageEntries() }.getOrDefault(emptyList()).filterNot { session ->
+                val start = (session.content as? EntryContent.AiUsage)?.startMillis ?: session.timestampMillis
+                aiChats.any { it.appName == session.appName && it.timestampMillis >= start - 60_000 }
             }
         }
-        entries += buildWebVisitEntries()
-        entries += buildPhotosEntries()
-        entries += buildFilesEntries()
-        entries += buildCallLogEntries()
-        entries += buildSmsEntries()
+        entries += runCatching { buildWebVisitEntries() }.getOrDefault(emptyList())
+        entries += runCatching { buildPhotosEntries() }.getOrDefault(emptyList())
+        entries += runCatching { buildFilesEntries() }.getOrDefault(emptyList())
+        entries += runCatching { buildCallLogEntries() }.getOrDefault(emptyList())
+        entries += runCatching { buildSmsEntries() }.getOrDefault(emptyList())
         // Every other app you opened: one card each, unless the app already has a card from that visit.
         if (hasUsageAccess()) {
-            entries += buildAppUsageEntries().filterNot { opened ->
-                val start = (opened.content as EntryContent.AppOpened).startMillis
+            entries += runCatching { buildAppUsageEntries() }.getOrDefault(emptyList()).filterNot { opened ->
+                // Weather and Chrome visits carry other content: their start is their time.
+                val start = (opened.content as? EntryContent.AppOpened)?.startMillis ?: opened.timestampMillis
                 entries.any { it.appName == opened.appName && it.timestampMillis >= start - 60_000 }
             }
         }

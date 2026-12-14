@@ -329,7 +329,8 @@ class MainActivity : ComponentActivity() {
                 val aiChatSnapshot by AiChatStore.byPackage.collectAsState()
                 val sentSnapshot by com.ando.launcher.notifications.ChatSentStore.byPackage.collectAsState()
                 val webSnapshot by com.ando.launcher.notifications.WebVisitStore.visits.collectAsState()
-                val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot, sentSnapshot, webSnapshot) { repository.buildTimeline() }
+                val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
+                val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot, sentSnapshot, webSnapshot, weatherVersion) { repository.buildTimeline() }
                 val dismissed by DismissStore.state.collectAsState()
                 val timeline = remember(timelineAll, dismissed) { timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) } }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
