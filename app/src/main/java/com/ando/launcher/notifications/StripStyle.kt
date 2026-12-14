@@ -15,6 +15,8 @@ object StripStyle {
     enum class Radius(val label: String, val dp: Int) { S("S", 10), M("M", 18), L("L", 28) }
     /** What the time shows: the time alone, with the day, with the date, or with both. */
     enum class Clock(val label: String) { TIME("Saat"), DAY("Gün"), DATE("Tarih"), FULL("Gün + tarih") }
+    /** On home: the strip as thin as in apps (the top row scaled into it), or roomy around the row as it is. */
+    enum class HomeSize(val label: String) { SLIM("Uygulama boyu"), ROOMY("Geniş") }
 
     private const val PREFS = "ando_settings"
 
@@ -24,6 +26,7 @@ object StripStyle {
     val clock = mutableStateOf(Clock.TIME)
     /** The same strip, in home's colour, across the top of the home screen too. */
     val onHome = mutableStateOf(false)
+    val homeSize = mutableStateOf(HomeSize.ROOMY)
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -32,6 +35,7 @@ object StripStyle {
         radius.value = Radius.values().firstOrNull { it.name == p.getString("strip_radius", null) } ?: Radius.M
         clock.value = Clock.values().firstOrNull { it.name == p.getString("strip_clock", null) } ?: Clock.TIME
         onHome.value = p.getBoolean("strip_on_home", false)
+        homeSize.value = HomeSize.values().firstOrNull { it.name == p.getString("strip_home_size", null) } ?: HomeSize.ROOMY
     }
 
     fun setTone(context: Context, value: Tone) {
@@ -57,6 +61,11 @@ object StripStyle {
     fun setOnHome(context: Context, value: Boolean) {
         onHome.value = value
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("strip_on_home", value) }
+    }
+
+    fun setHomeSize(context: Context, value: HomeSize) {
+        homeSize.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_home_size", value.name) }
     }
 
     /** The strip's colour for an app coloured [app]. */

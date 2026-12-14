@@ -148,6 +148,7 @@ import com.ando.launcher.model.ContactAvatar
 import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
@@ -974,7 +975,6 @@ fun LauncherScreen(
     val homeStripBar = with(density) {
         WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp()
     }.let { if (it < 20.dp) 28.dp else it }
-    val homeStrip = if (com.ando.launcher.notifications.StripStyle.onHome.value) homeStripBar else 0.dp
     // The shortcut row tucks away while scrolling down the feed and comes back on the way up (or at
     // the top); the top bar stays. It follows a spring, so it settles with a little give.
     val appsReveal = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -1102,17 +1102,24 @@ fun LauncherScreen(
                     1f to AndoBackground.copy(alpha = 0f),
                 ),
             )
-            // The top bar sits right at the top edge, where the (hidden) status bar would be; below
-            // the strip when the strip is shown on home too.
-            .padding(start = 16.dp, end = 16.dp, top = 18.dp + homeStrip, bottom = HEADER_FADE),
+            .padding(bottom = HEADER_FADE),
     ) {
-        TopBar(
-            settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
-            shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
-        )
+        val topBar: @Composable () -> Unit = {
+            TopBar(
+                settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
+                shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
+            )
+        }
+        if (com.ando.launcher.notifications.StripStyle.onHome.value) {
+            // The two-tone strip across the top of home, holding the top row (Ayarlar → Üst şerit).
+            HomeStripHeader(homeStripBar, topBar)
+        } else {
+            // The top bar sits right at the top edge, where the (hidden) status bar would be.
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) { topBar() }
+        }
         if (topActions.isNotEmpty()) {
             Box(
-                Modifier.layout { measurable, constraints ->
+                Modifier.padding(horizontal = 16.dp).layout { measurable, constraints ->
                     // The row's space closes with it (never below nothing, even as the spring overshoots).
                     val placeable = measurable.measure(constraints)
                     val h = (placeable.height * appsReveal.value.coerceIn(0f, 1f)).roundToInt()
@@ -1124,10 +1131,6 @@ fun LauncherScreen(
                 }
             }
         }
-    }
-    // The strip over the status bar, as in apps, across the top of home too (Ayarlar → Üst şerit).
-    if (com.ando.launcher.notifications.StripStyle.onHome.value) {
-        HomeStrip(homeStripBar, Modifier.align(Alignment.TopCenter))
     }
     // Holding the AI button: what is said fills the space left of it, in place of search.
     val talk = remember { com.ando.launcher.ui.TalkState() }
@@ -1275,51 +1278,50 @@ private val SIDE_BUTTON = 56.dp
 private val SIDE_BOTTOM = 22.dp + 40.dp - 28.dp
 
 /**
- * The status-bar strip drawn on home: home's colour in the chosen tone, with straight, inward or
- * outward rounded lower corners (see StripDrawable for the same in apps).
+ * Home's top row inside the two-tone strip: as thin as the strip over apps (the row scaled down to
+ * the status bar's height) or roomy around the row as it is, with the chosen lower corners.
  */
 @Composable
-private fun HomeStrip(bar: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+private fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
     val style = com.ando.launcher.notifications.StripStyle
     val corners = style.corners.value
     val radius = style.radius.value.dp.dp
     val app = AndoBackground
     val strip = androidx.compose.ui.graphics.Color(style.stripColor(app.toArgb()))
     val extra = if (corners == com.ando.launcher.notifications.StripStyle.Corners.INNER) radius else 0.dp
-    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(bar + extra)) {
-        val w = size.width
-        val b = bar.toPx()
-        val r = radius.toPx()
-        when (corners) {
-            com.ando.launcher.notifications.StripStyle.Corners.NONE -> drawRect(strip, size = androidx.compose.ui.geometry.Size(w, b))
-            com.ando.launcher.notifications.StripStyle.Corners.OUTER -> {
-                val rr = r.coerceAtMost(b)
-                drawRect(app, size = androidx.compose.ui.geometry.Size(w, b))
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    addRoundRect(
-                        androidx.compose.ui.geometry.RoundRect(
-                            0f, -rr, w, b,
-                            topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius.Zero,
-                            topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius.Zero,
-                            bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(rr),
-                            bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(rr),
-                        ),
-                    )
-                }
-                drawPath(path, strip)
-            }
-            com.ando.launcher.notifications.StripStyle.Corners.INNER -> {
-                drawRect(strip, size = androidx.compose.ui.geometry.Size(w, b))
-                listOf(0f to r, w to w - r).forEach { (cornerX, centreX) ->
-                    val square = androidx.compose.ui.graphics.Path().apply {
-                        addRect(androidx.compose.ui.geometry.Rect(minOf(cornerX, centreX), b, maxOf(cornerX, centreX), b + r))
-                    }
-                    val round = androidx.compose.ui.graphics.Path().apply {
-                        addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(centreX, b + r), r))
-                    }
-                    drawPath(androidx.compose.ui.graphics.Path().apply { op(square, round, androidx.compose.ui.graphics.PathOperation.Difference) }, strip)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                with(com.ando.launcher.ui.StripPaint) {
+                    drawStrip(strip, app, corners, radius.toPx(), size.height - extra.toPx())
                 }
             }
+            .padding(bottom = extra),
+    ) {
+        if (style.homeSize.value == com.ando.launcher.notifications.StripStyle.HomeSize.SLIM) {
+            // The row (42dp tall) shrunk to fit the status bar's height, touch and all.
+            val scale = ((bar - 4.dp) / 42.dp).coerceIn(0.55f, 1f)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(bar)
+                    .padding(horizontal = 16.dp)
+                    .layout { measurable, constraints ->
+                        val wide = (constraints.maxWidth / scale).roundToInt()
+                        val placeable = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide, minHeight = 0, maxHeight = Int.MAX_VALUE))
+                        val h = (placeable.height * scale).roundToInt()
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.placeWithLayer(0, (constraints.maxHeight - h) / 2) {
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                            }
+                        }
+                    },
+            ) { content() }
+        } else {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp)) { content() }
         }
     }
 }

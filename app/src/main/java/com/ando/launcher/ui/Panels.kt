@@ -466,35 +466,6 @@ private fun BarIconStylePicker() {
     }
 }
 
-/**
- * "Üst şerit": the strip over the status bar in the app's colour or a second tone of it, and its
- * lower corners straight, rounded inward or outward, in S, M or L.
- */
-@Composable
-private fun StripStylePicker() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val style = com.ando.launcher.notifications.StripStyle
-    Text(
-        "Üst şerit",
-        style = MaterialTheme.typography.labelLarge,
-        color = AndoTextSecondary,
-        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
-    )
-    ChoiceRow(com.ando.launcher.notifications.StripStyle.Tone.values().toList(), style.tone.value, { it.label }) { style.setTone(context, it) }
-    Spacer(Modifier.height(6.dp))
-    ChoiceRow(com.ando.launcher.notifications.StripStyle.Corners.values().toList(), style.corners.value, { it.label }) { style.setCorners(context, it) }
-    if (style.corners.value != com.ando.launcher.notifications.StripStyle.Corners.NONE) {
-        Spacer(Modifier.height(6.dp))
-        ChoiceRow(com.ando.launcher.notifications.StripStyle.Radius.values().toList(), style.radius.value, { it.label }) { style.setRadius(context, it) }
-    }
-    // What the time at the right shows: the time alone, or with the day and/or the date.
-    Spacer(Modifier.height(6.dp))
-    ChoiceRow(com.ando.launcher.notifications.StripStyle.Clock.values().toList(), style.clock.value, { it.label }) { style.setClock(context, it) }
-    // The same strip on the home screen too.
-    Spacer(Modifier.height(6.dp))
-    ChoiceRow(listOf(false, true), style.onHome.value, { if (it) "Ana ekranda da" else "Sadece uygulamalarda" }) { style.setOnHome(context, it) }
-}
-
 /** A row of choices, the chosen one filled. */
 @Composable
 private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {

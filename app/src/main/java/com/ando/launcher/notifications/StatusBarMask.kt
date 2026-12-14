@@ -94,9 +94,9 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (!isHome) return hide()
         // Coming home: the bar the last app had (the phone's own, or one drawn by a status bar app)
         // can show through the transition, before home has hidden it. For that moment home is
-        // covered in its own colour, blank, whether or not a bar is seen; with the strip on home too
-        // (Ayarlar → Üst şerit), always, in its style, above any status bar app.
-        val homeCover = launcherInFront && (StripStyle.onHome.value || now - frontSince <= 1_200)
+        // covered in its own colour (its strip's, when the strip is on home too), blank, whether or
+        // not a bar is seen. Then it steps aside: home's own top row sits there.
+        val homeCover = launcherInFront && now - frontSince <= 1_200
         if (launcherInFront && !homeCover) return hide()
         val screen = screenBounds()
         val bounds = Rect()
@@ -116,7 +116,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         // With no bar seen and no strip on home, only the first half second (the transition), so
         // the cover does not sit over home's top row for long.
-        if (homeCover && bar == null && !StripStyle.onHome.value && now - frontSince > 500) return hide()
+        if (homeCover && bar == null && now - frontSince > 500) return hide()
         if (homeCover) {
             setColor(homeColor)
             show(bar?.bottom ?: statusBarHeight())
