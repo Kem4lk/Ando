@@ -179,18 +179,19 @@ class StatusBarMask(private val service: AccessibilityService) {
     /** The strip: the bar's colour, with "icon  App name" at the left, clear of a camera hole there. */
     private fun buildStrip(height: Int): View {
         val density = service.resources.displayMetrics.density
-        val iconSize = minOf((22 * density).toInt(), (height - 6 * density).toInt().coerceAtLeast((12 * density).toInt()))
-        var start = (16 * density).toInt()
+        val iconSize = minOf((25 * density).toInt(), (height - 2 * density).toInt().coerceAtLeast((12 * density).toInt()))
+        var start = (9 * density).toInt()
         if (Build.VERSION.SDK_INT >= 30) {
             val cutout = windowManager.currentWindowMetrics.windowInsets.displayCutout
             val hole = cutout?.boundingRectTop
             val width = windowManager.currentWindowMetrics.bounds.width()
-            if (hole != null && !hole.isEmpty && hole.centerX() < width / 3) start = maxOf(start, hole.right + (8 * density).toInt())
+            if (hole != null && !hole.isEmpty && hole.centerX() < width / 3) start = maxOf(start, hole.right + (6 * density).toInt())
         }
         val row = android.widget.LinearLayout(service).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(start, 0, (16 * density).toInt(), 0)
+            // A little below the bar's middle.
+            setPadding(start, (4 * density).toInt(), (16 * density).toInt(), 0)
             setBackgroundColor(color)
         }
         val icon = android.widget.ImageView(service).apply {
@@ -205,16 +206,16 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         row.addView(icon, android.widget.LinearLayout.LayoutParams(iconSize, iconSize))
         val text = android.widget.TextView(service).apply {
-            textSize = 13f
+            textSize = 15f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
             val manrope = runCatching { androidx.core.content.res.ResourcesCompat.getFont(service, com.ando.launcher.R.font.manrope) }.getOrNull()
-            typeface = if (manrope != null && Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(manrope, 700, false) else android.graphics.Typeface.create(manrope ?: android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            typeface = if (manrope != null && Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(manrope, 800, false) else android.graphics.Typeface.create(manrope ?: android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         }
         row.addView(text, android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { marginStart = (8 * density).toInt() })
+        ).apply { marginStart = (7 * density).toInt() })
         labelIcon = icon
         labelText = text
         labelPackage = null
