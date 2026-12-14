@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -174,19 +175,21 @@ fun DrawScope.drawClearGlass(
 ) {
     val r = size.minDimension / 2f
     val c = center
-    // A faint, soft shadow below and around it, as if it floats a little above the feed (never inside the glass).
+    // It floats: a soft shadow gathered in a flat pool well below its middle (never seen through the glass).
     clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }, androidx.compose.ui.graphics.ClipOp.Difference) {
-        val sc = c + Offset(0f, r * 0.22f)
-        val sr = r * 1.32f
-        drawCircle(
-            Brush.radialGradient(
-                0f to Color.Black.copy(alpha = if (dark) 0.30f else 0.14f),
-                0.62f to Color.Black.copy(alpha = if (dark) 0.16f else 0.07f),
-                1f to Color.Transparent,
-                center = sc, radius = sr,
-            ),
-            sr, sc,
-        )
+        val sc = c + Offset(0f, r * 1.12f)
+        val sr = r * 0.9f
+        withTransform({ scale(1f, 0.3f, pivot = sc) }) {
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color.Black.copy(alpha = if (dark) 0.42f else 0.20f),
+                    0.45f to Color.Black.copy(alpha = if (dark) 0.20f else 0.09f),
+                    1f to Color.Transparent,
+                    center = sc, radius = sr,
+                ),
+                sr, sc,
+            )
+        }
     }
     var bent = false
     if (backdrop != null && lensLayer != null && lens != null && lens.available) {
