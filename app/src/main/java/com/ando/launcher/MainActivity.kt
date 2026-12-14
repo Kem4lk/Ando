@@ -95,6 +95,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -1017,16 +1018,18 @@ fun LauncherScreen(
                 .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 14.dp),
         )
     }
+    // WhatsApp and the AI button sit right beside the middle one: 32dp half of it + 16dp gap + 25dp half of theirs.
+    val besideMiddle = 32.dp + 16.dp + 25.dp
     if (lastAi != null && talk.active) {
         com.ando.launcher.ui.TalkPanel(
             talk,
             label = lastAi.second,
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp + 50.dp + 14.dp, bottom = bars.calculateBottomPadding() + 30.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 14.dp),
         )
-    } else
+    }
     // The middle button: a tap is the everything-search; held, it listens, and what is said is
     // done right on the phone when it is a known kind of request, else asked of Claude.
     com.ando.launcher.ui.HoldToTalkButton(
@@ -1044,13 +1047,14 @@ fun LauncherScreen(
     ) {
         // The crystal draws its own ring and dot.
     }
-    // WhatsApp, bottom left, opposite the AI button (hidden while that one is listening).
-    if (whatsApp != null && !talk.active) {
+    // WhatsApp, just left of the middle button.
+    if (whatsApp != null) {
         val (pkg, name, icon) = whatsApp
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp)
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
+                .offset(x = -besideMiddle)
                 .size(50.dp)
                 .shadow(10.dp, CircleShape)
                 .clip(CircleShape)
@@ -1070,7 +1074,7 @@ fun LauncherScreen(
             }
         }
     }
-    // The AI app used last, bottom right, on the same line as search: a tap opens it; held, it
+    // The AI app used last, just right of the middle button: a tap opens it; held, it
     // listens, and letting go sends what was said there as a new chat.
     if (lastAi != null) {
         val (pkg, name, icon) = lastAi
@@ -1080,8 +1084,9 @@ fun LauncherScreen(
             onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
             onSpoken = { text -> onAskAi(pkg, text); null },
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp),
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
+                .offset(x = besideMiddle),
         ) {
             if (icon != null) {
                 // The icon fills the whole circle (app icons carry a transparent margin, hence the zoom).
