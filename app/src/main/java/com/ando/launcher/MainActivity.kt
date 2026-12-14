@@ -703,6 +703,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // The status bar cover steps aside at once: home has no status bar of its own to hide.
+        com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(true)
+        hideStatusBar()
         val filter = android.content.IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -713,6 +716,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(false)
         runCatching { unregisterReceiver(packageReceiver) }
         runCatching { widgetHost.stopListening() }
         super.onStop()

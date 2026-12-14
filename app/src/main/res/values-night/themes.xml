@@ -3,6 +3,9 @@
         <item name="android:windowBackground">@color/ando_background</item>
         <item name="android:windowAnimationStyle">@style/Animation.Ando.Home</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <!-- No status bar from the first frame, even while coming back from another app. -->
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>

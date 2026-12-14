@@ -45,10 +45,12 @@ class StatusBarMask(private val service: AccessibilityService) {
     fun start() {
         if (running) return
         running = true
+        active = this
         handler.post(tick)
     }
 
     fun stop() {
+        if (active === this) active = null
         running = false
         handler.removeCallbacks(tick)
         hide()
@@ -71,7 +73,7 @@ class StatusBarMask(private val service: AccessibilityService) {
                 )?.activityInfo?.packageName == service.packageName
             }.getOrDefault(false)
         }
-        if (!isHome) return hide()
+        if (!isHome || launcherInFront) return hide()
         val screen = screenBounds()
         val bounds = Rect()
         var bar: Rect? = null
@@ -158,6 +160,18 @@ class StatusBarMask(private val service: AccessibilityService) {
         runCatching { windowManager.removeView(current) }
         view = null
         shownHeight = 0
+    }
+
+    companion object {
+        @Volatile private var launcherInFront = false
+        @Volatile private var active: StatusBarMask? = null
+
+        /** Home is coming up (or going away): the cover follows right away, not at the next tick. */
+        fun setLauncherInFront(front: Boolean) {
+            launcherInFront = front
+            val mask = active ?: return
+            mask.handler.post { if (front) mask.hide() else mask.poke() }
+        }
     }
 
     private fun screenBounds(): Rect =
