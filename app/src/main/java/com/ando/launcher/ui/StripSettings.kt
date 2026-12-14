@@ -245,7 +245,7 @@ fun StripStylePicker() {
             StripStyle.Clock.TIME to "20:25",
             StripStyle.Clock.DAY to "Paz  20:25",
             StripStyle.Clock.DATE to "14 Ara  20:25",
-            StripStyle.Clock.FULL to "Paz 14 Ara  20:25",
+            StripStyle.Clock.FULL to "Paz 14  20:25",
         )
         StripStyle.Clock.values().forEach { c ->
             OptionCard(c == s.clock.value, c.label, { s.setClock(context, c) }) {

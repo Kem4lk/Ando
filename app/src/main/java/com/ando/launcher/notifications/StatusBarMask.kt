@@ -224,7 +224,7 @@ class StatusBarMask(private val service: AccessibilityService) {
             // A wide space (an em space) keeps the day and date apart from the time.
             StripStyle.Clock.DAY -> "EEE\u2003$hm"
             StripStyle.Clock.DATE -> "d MMM\u2003$hm"
-            StripStyle.Clock.FULL -> "EEE d MMM\u2003$hm"
+            StripStyle.Clock.FULL -> "EEE d\u2003$hm"
         }
         val time = java.text.SimpleDateFormat(pattern, java.util.Locale("tr")).format(java.util.Date())
         val weather = com.ando.launcher.data.WeatherStore.current(service)
