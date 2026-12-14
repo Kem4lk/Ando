@@ -2,6 +2,8 @@
 
 package com.ando.launcher.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Widgets
@@ -150,7 +152,23 @@ fun TopBar(
                 .clickable { onOpenWidgets() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Widgets, contentDescription = "Widget'lar", tint = AndoTextPrimary, modifier = Modifier.size(24.dp))
+            // Four rounded squares, two by two.
+            val tint = AndoTextPrimary
+            androidx.compose.foundation.Canvas(
+                Modifier.size(20.dp).semantics { contentDescription = "Widget'lar" },
+            ) {
+                val gap = 3.dp.toPx()
+                val cell = (size.width - gap) / 2f
+                val corner = androidx.compose.ui.geometry.CornerRadius(cell * 0.3f)
+                for (r in 0..1) for (c in 0..1) {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = androidx.compose.ui.geometry.Offset(c * (cell + gap), r * (cell + gap)),
+                        size = androidx.compose.ui.geometry.Size(cell, cell),
+                        cornerRadius = corner,
+                    )
+                }
+            }
         }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
