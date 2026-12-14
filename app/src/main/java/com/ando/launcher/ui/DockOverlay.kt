@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -64,8 +65,10 @@ import com.ando.launcher.ui.theme.AndoTheme
 
 /**
  * The bottom dock, also over other apps (Ayarlar → Alt dock). Home tells it what its buttons are;
- * the accessibility service draws it as a small glass row at the bottom of whatever app is open.
- * A swipe down tucks it into a little handle; a tap on the handle brings it back.
+ * the accessibility service draws it as a small floating glass pill above the gesture bar of
+ * whatever app is open: only the pill takes touches, everything beside it reaches the app. It
+ * sinks away while the app is scrolled down and comes back on a scroll up, so nothing at the
+ * bottom stays covered. A swipe down tucks it into a little handle; a tap on the handle brings it back.
  */
 object DockShared {
     private const val PREFS = "ando_settings"
@@ -111,6 +114,13 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     private val handler = Handler(Looper.getMainLooper())
     private var view: ComposeView? = null
     private var scheduled = false
+    private var params: WindowManager.LayoutParams? = null
+    private var frontPackage: String? = null
+    private var lastScroll = ""
+    private var lastScrollY = -1
+
+    /** Sunk away while the app is being scrolled down. */
+    private val away = mutableStateOf(false)
 
     init {
         savedState.performRestore(null)
@@ -143,6 +153,37 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         if (shouldShow()) show() else hide()
     }
 
+    /** The app was scrolled: down sinks the dock out of the way, up (or back at the top) brings it back. */
+    fun onScroll(event: android.view.accessibility.AccessibilityEvent) {
+        if (view == null) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == service.packageName || pkg == "com.android.systemui") return
+        var dy = if (Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
+        val key = "$pkg|${event.className}|${event.windowId}"
+        if (dy == 0 && event.scrollY >= 0) {
+            if (key == lastScroll && lastScrollY >= 0) dy = event.scrollY - lastScrollY
+            lastScrollY = event.scrollY
+        }
+        lastScroll = key
+        val density = service.resources.displayMetrics.density
+        when {
+            event.scrollY == 0 && event.maxScrollY > 0 -> setAway(false)
+            dy > 4 * density -> setAway(true)
+            dy < -4 * density -> setAway(false)
+        }
+    }
+
+    private fun setAway(value: Boolean) {
+        if (away.value == value) return
+        away.value = value
+        val v = view ?: return
+        val p = params ?: return
+        // Sunk, it takes no touches at all.
+        p.flags = if (value) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        runCatching { wm.updateViewLayout(v, p) }
+    }
+
     private fun shouldShow(): Boolean {
         if (!DockShared.everywhere.value) return false
         if (DockShared.left.value.isEmpty() && DockShared.right.value.isEmpty()) return false
@@ -154,6 +195,11 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         val app = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
             .let { list -> list.firstOrNull { it.isActive || it.isFocused } ?: list.firstOrNull() } ?: return false
         val pkg = runCatching { app.root?.packageName?.toString() }.getOrNull() ?: return false
+        if (pkg != frontPackage) {
+            // Another app: the dock comes back up.
+            frontPackage = pkg
+            setAway(false)
+        }
         return pkg != service.packageName && pkg != "com.android.systemui"
     }
 
@@ -169,11 +215,14 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             setViewTreeLifecycleOwner(this@DockOverlay)
             setViewTreeSavedStateRegistryOwner(this@DockOverlay)
             setContent { AndoTheme { Base { Dock() } } }
+            clipChildren = false
             // Where the dock's fade begins, so the app's colour is read just above it.
             addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> reservedPx = bottom - top }
         }
+        away.value = false
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            // Only as wide as the pill: beside it, touches reach the app.
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -182,13 +231,14 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            // Down to the screen's bottom edge: the dock's ground runs under the gesture bar too.
-            y = 0
+            // Just above the gesture bar, which stays free for going home and back.
+            y = navBarHeight()
             flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
         }
         runCatching { wm.addView(v, params) }.onSuccess {
             view = v
+            this.params = params
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
     }
@@ -196,6 +246,7 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     private fun hide() {
         view?.let { runCatching { wm.removeViewImmediate(it) } }
         view = null
+        params = null
         reservedPx = 0
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -241,7 +292,7 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                         .pointerInput(Unit) {
                             detectVerticalDragGestures(
                                 onDragStart = { drag = 0f },
@@ -281,39 +332,31 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     }
 
     /**
-     * The dock's ground: the app's own colour just above the dock (read from the screen), fading in
-     * from clear over the top 28dp, so the app's content runs into the dock without a seam, and
-     * reaching under the gesture bar to the screen's edge.
+     * The dock's body: a floating glass pill, nothing across the rest of the width, so the app shows
+     * and works around it. While [away] it sinks and fades out.
      */
     @Composable
     private fun Base(content: @Composable () -> Unit) {
         val tucked by DockShared.tucked
-        val sampled by appBottom
-        val ground by androidx.compose.animation.animateColorAsState(
-            sampled?.let { Color(it) } ?: com.ando.launcher.ui.theme.AndoBackground,
-            tween(260), label = "ground",
+        val gone by away
+        val sink by androidx.compose.animation.core.animateFloatAsState(
+            if (gone) 1f else 0f,
+            androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f),
+            label = "sink",
         )
-        val nav = with(androidx.compose.ui.platform.LocalDensity.current) { navBarHeight().toDp() }
-        androidx.compose.foundation.layout.Column(
-            Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (!tucked) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground))),
-                )
-            }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if (tucked) Color.Transparent else ground)
-                    .padding(bottom = nav),
-            ) { content() }
-        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .graphicsLayer {
+                    translationY = sink * 90.dp.toPx()
+                    alpha = 1f - sink
+                    val s = 1f - 0.08f * sink
+                    scaleX = s
+                    scaleY = s
+                }
+                .then(if (tucked) Modifier else liquidGlass(RoundedCornerShape(40.dp), elevation = 14.dp)),
+        ) { content() }
     }
 
     companion object {
@@ -363,7 +406,7 @@ fun DockEverywherePicker() {
     }
     if (everywhere) {
         Text(
-            "Aşağı kaydırınca küçülür, dokununca geri gelir. Klavye açıkken gizlenir.",
+            "Sayfa aşağı kayarken gizlenir, yukarı kayınca döner. Dock'u aşağı kaydırınca küçülür, dokununca geri gelir. Klavye açıkken gizlenir.",
             style = MaterialTheme.typography.labelSmall,
             color = com.ando.launcher.ui.theme.AndoTextTertiary,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
