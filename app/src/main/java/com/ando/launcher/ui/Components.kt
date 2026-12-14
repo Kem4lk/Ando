@@ -981,6 +981,8 @@ fun HoldToTalkButton(
     crystal: Boolean = false,
     /** What lies behind, for the glass to bend (see [Backdrop]). */
     backdrop: Backdrop? = null,
+    /** With [crystal]: no ring-and-dot; [content] sits inside the glass, which makes a rim around it. */
+    crystalIcon: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -1064,7 +1066,7 @@ fun HoldToTalkButton(
                         drawClearGlass(
                             backdrop = backdrop, lensLayer = lensLayer, lens = lens, selfOrigin = selfOrigin[0],
                             tilt = tilt(), press = press.value, listen = listen.value, level = voice.value, cancel = state.cancelArmed,
-                            mark = true, dark = dark, markColor = AndoTextPrimary,
+                            mark = !crystalIcon, dark = dark, markColor = AndoTextPrimary,
                             hold = motion.hold.value, ripple = motion.ripple.value, touch = motion.touch.value, cancelAnim = cancelAnim.value,
                         )
                     }
@@ -1177,6 +1179,15 @@ fun HoldToTalkButton(
             Icon(if (state.cancelArmed) Icons.Filled.Close else Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
         } else if (!crystal) {
             content()
+        } else if (crystalIcon) {
+            // The icon inside the glass; while listening it fades back so the glass and its rings lead.
+            Box(
+                Modifier
+                    .size(size * 0.7f)
+                    .graphicsLayer { alpha = 1f - 0.55f * listen.value }
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { content() }
         }
     }
 }

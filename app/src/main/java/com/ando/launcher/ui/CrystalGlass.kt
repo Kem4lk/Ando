@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
@@ -405,4 +406,76 @@ fun GlassCloseButton(onClick: () -> Unit, backdrop: Backdrop?, modifier: Modifie
                 }
             },
     )
+}
+
+
+/**
+ * An app or action icon set in the same clear glass as the middle button: the glass makes a rim
+ * around it, bends what lies behind, catches the light as the phone tilts, gives under the finger
+ * and sends a ring of light out on a tap.
+ */
+@Composable
+fun GlassIconButton(
+    onClick: () -> Unit,
+    backdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 56.dp,
+    description: String? = null,
+    content: @Composable () -> Unit,
+) {
+    val motion = remember { GlassMotion() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val currentOnClick by androidx.compose.runtime.rememberUpdatedState(onClick)
+    var pressed by remember { mutableStateOf(false) }
+    val press = animateFloatAsState(if (pressed) 1f else 0f, androidx.compose.animation.core.tween(140), label = "iconPress")
+    val scale = animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "iconScale")
+    val lensLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val lens = remember { Lens.create() }
+    val origin = remember { arrayOf(Offset.Zero) }
+    val tilt = rememberTilt()
+    val dark = com.ando.launcher.ui.theme.AndoPalette.dark
+    androidx.compose.foundation.layout.Box(
+        modifier
+            .size(size)
+            .onGloballyPositioned { origin[0] = it.positionInRoot() }
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .drawBehind {
+                drawClearGlass(
+                    backdrop = backdrop, lensLayer = lensLayer, lens = lens, selfOrigin = origin[0],
+                    tilt = tilt(), press = press.value, listen = 0f, level = 0f, cancel = false,
+                    mark = false, dark = dark, markColor = com.ando.launcher.ui.theme.AndoTextPrimary,
+                    ripple = motion.ripple.value, touch = motion.touch.value,
+                )
+            }
+            .semantics { if (description != null) contentDescription = description }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    pressed = true
+                    motion.touch.value = down.position
+                    view.buzz(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        motion.touch.value = change.position
+                        if (!change.pressed) { up = change; break }
+                    }
+                    pressed = false
+                    val inside = up != null && up.position.x in 0f..this.size.width.toFloat() && up.position.y in 0f..this.size.height.toFloat()
+                    if (inside) {
+                        view.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        scope.launch { motion.pulse() }
+                        currentOnClick()
+                    }
+                }
+            },
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        // The icon sits inside the glass, leaving a clear rim around it.
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(size * 0.7f).clip(androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) { content() }
+    }
 }

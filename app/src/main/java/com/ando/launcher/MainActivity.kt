@@ -1127,8 +1127,8 @@ fun LauncherScreen(
                 .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
         )
     }
-    // WhatsApp and the AI button sit right beside the middle one: 40dp half of it + 16dp gap + 25dp half of theirs.
-    val besideMiddle = 40.dp + 16.dp + 25.dp
+    // WhatsApp and the AI button sit right beside the middle one: 40dp half of it + 12dp gap + 28dp half of theirs.
+    val besideMiddle = 40.dp + 12.dp + 28.dp
     if (lastAi != null && talk.active) {
         com.ando.launcher.ui.TalkPanel(
             talk,
@@ -1158,20 +1158,18 @@ fun LauncherScreen(
         // The crystal draws its own ring and dot.
     }
     // The browser and the phone close the row on either side, one step further out, all five together in the middle.
-    val outerBeside = besideMiddle + 25.dp + 16.dp + 25.dp
+    val outerBeside = besideMiddle + 28.dp + 12.dp + 28.dp
     listOfNotNull(browserAction?.let { it to -outerBeside }, phoneAction?.let { it to outerBeside }).forEach { (action, dx) ->
         val missing = action.missingPermission
-        Box(
+        // Glass, like the middle button, with the icon set inside it.
+        com.ando.launcher.ui.GlassIconButton(
+            onClick = { if (missing != null) onGrantPermission(missing) else action.onClick() },
+            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
-                .offset(x = dx)
-                .size(50.dp)
-                .shadow(10.dp, CircleShape)
-                .clip(CircleShape)
-                .background(AndoCard)
-                .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
-            contentAlignment = Alignment.Center,
+                .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
+                .offset(x = dx),
+            size = SIDE_BUTTON,
         ) {
             com.ando.launcher.ui.ActionIcon(
                 id = action.id,
@@ -1179,8 +1177,8 @@ fun LauncherScreen(
                 style = com.ando.launcher.ui.ActionIconStyleStore.current.value,
                 enabled = missing == null,
                 contentDescription = action.label,
-                box = 50.dp,
-                glyph = 40.dp,
+                box = SIDE_BUTTON * 0.7f,
+                glyph = SIDE_BUTTON * 0.56f,
                 appIcon = action.appIcon,
             )
         }
@@ -1188,17 +1186,15 @@ fun LauncherScreen(
     // WhatsApp, just left of the middle button.
     if (whatsApp != null) {
         val (pkg, name, icon) = whatsApp
-        Box(
+        com.ando.launcher.ui.GlassIconButton(
+            onClick = { onOpenApp(pkg) },
+            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
-                .offset(x = -besideMiddle)
-                .size(50.dp)
-                .shadow(10.dp, CircleShape)
-                .clip(CircleShape)
-                .background(AndoCard)
-                .clickable { onOpenApp(pkg) },
-            contentAlignment = Alignment.Center,
+                .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
+                .offset(x = -besideMiddle),
+            size = SIDE_BUTTON,
+            description = name,
         ) {
             if (icon != null) {
                 androidx.compose.foundation.Image(
@@ -1221,9 +1217,13 @@ fun LauncherScreen(
             onTap = { onOpenApp(pkg) },
             onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
             onSpoken = { text -> onAskAi(pkg, text); null },
+            size = SIDE_BUTTON,
+            crystal = true,
+            crystalIcon = true,
+            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bars.calculateBottomPadding() + 30.dp + 7.dp)
+                .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
                 .offset(x = besideMiddle),
         ) {
             if (icon != null) {
@@ -1241,6 +1241,10 @@ fun LauncherScreen(
     }
     }
 }
+
+/** The glass buttons beside the middle one; their middles line up with its (22dp + 40dp up). */
+private val SIDE_BUTTON = 56.dp
+private val SIDE_BOTTOM = 22.dp + 40.dp - 28.dp
 
 /** How far the fixed header's fade reaches below its two rows. */
 private val HEADER_FADE = 30.dp
