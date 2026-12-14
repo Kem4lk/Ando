@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
 import com.ando.launcher.update.Updater
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PhotoLibrary
 import com.ando.launcher.model.EntryAction
 import com.ando.launcher.model.PermissionItem
@@ -1245,6 +1246,7 @@ class RealContentRepository(private val context: Context) {
                 "deezer.android.app", "com.soundcloud.android", "com.aspiro.tidal", "com.amazon.mp3", "com.sec.android.app.music",
             )
             "bank" -> bankApp()
+            "maps" -> resolve(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")), "com.google.android.apps.maps", "ru.yandex.yandexmaps", "com.waze")
             "files_browse" -> installed("com.google.android.apps.nbu.files", "com.sec.android.app.myfiles", "com.google.android.documentsui")
             else -> null
         }
@@ -1627,6 +1629,10 @@ class RealContentRepository(private val context: Context) {
                 )
             }.isSuccess
             if (!opened) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+        }
+        // The phone's maps app (Google Maps where there is no other).
+        actions += QuickAction("maps", "Harita", Icons.Filled.Map, Color(0xFF1A73E8)) {
+            if (!launchFirst("com.google.android.apps.maps")) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")))
         }
         actions += QuickAction("calendar_add", "Etkinlik", Icons.Filled.Event, Color(0xFF0E9AA7)) {
             safeStart(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))

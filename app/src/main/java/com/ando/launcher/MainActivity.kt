@@ -882,7 +882,9 @@ fun LauncherScreen(
     // The browser and the phone sit at the ends of the bottom row; the rest stay up top in one row.
     val browserAction = quickActions.firstOrNull { it.id == "web" }
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
-    val topActions = remember(quickActions) { quickActions.filter { it.id != "web" && it.id != "phone_dial" } }
+    // Camera and messages sit in the top bar beside the widgets button.
+    val barActions = remember(quickActions) { listOf("camera", "sms_new").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
+    val topActions = remember(quickActions) { quickActions.filter { it.id !in setOf("web", "phone_dial", "camera", "sms_new") } }
     val pullModifier = Modifier.pointerInput(threshold) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -934,7 +936,10 @@ fun LauncherScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "top-bar") { TopBar(settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive) }
+        item(key = "top-bar") { TopBar(
+                settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
+                shortcuts = barActions, onGrantPermission = onGrantPermission,
+            ) }
         if (settingsOpen) {
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }
         }

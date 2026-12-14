@@ -136,6 +136,11 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         ),
         emptyList(),
     )
+    // A map pin with a round hole.
+    "maps" -> FilledGlyph(
+        listOf("M50 8a30 30 0 0 1 30 30c0 22-30 54-30 54s-30-32-30-54a30 30 0 0 1 30-30z"),
+        listOf("M50 38h.1" to 22f),
+    )
     "bank" -> FilledGlyph(
         listOf("M50 10l40 20v8h-80v-8z", "M14 80h72v10h-72z", "M20 44h12v32h-12z", "M44 44h12v32h-12z", "M68 44h12v32h-12z"),
         emptyList(),
@@ -202,6 +207,7 @@ private fun linePaths(id: String): List<String> = when (id) {
         "M43 39v22l18-11z",
     )
     "music" -> listOf("M30 64a10 10 0 1 0 0.01 0z", "M70 56a10 10 0 1 0 0.01 0z", "M40 74V26l40-8v48")
+    "maps" -> listOf("M50 10a28 28 0 0 1 28 28c0 20-28 50-28 50s-28-30-28-50a28 28 0 0 1 28-28z", "M50 38a9 9 0 1 0 0.01 0z")
     "bank" -> listOf("M50 12l38 20h-76z", "M12 86H88", "M24 44v30", "M50 44v30", "M76 44v30")
     else -> emptyList()
 }

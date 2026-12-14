@@ -129,6 +129,9 @@ fun TopBar(
     onOpenWidgets: () -> Unit = {},
     minimized: List<MinimizedLive> = emptyList(),
     onRestore: (String) -> Unit = {},
+    /** Shortcuts kept right beside the widgets button (camera, messages). */
+    shortcuts: List<QuickAction> = emptyList(),
+    onGrantPermission: (String) -> Unit = {},
 ) {
     val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -170,10 +173,35 @@ fun TopBar(
                 }
             }
         }
+        // Camera and messages, right next to it, the same size.
+        shortcuts.forEach { action ->
+            val missing = action.missingPermission
+            Box(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(AndoCard)
+                    .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
+                contentAlignment = Alignment.Center,
+            ) {
+                ActionIcon(
+                    id = action.id,
+                    accent = action.accent,
+                    style = ActionIconStyleStore.current.value,
+                    enabled = missing == null,
+                    contentDescription = action.label,
+                    box = 46.dp,
+                    glyph = 28.dp,
+                    appIcon = action.appIcon,
+                )
+            }
+        }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
-        minimized.take(4).forEach { item ->
+        // Fewer of them when camera and messages share the bar, so the time keeps its place.
+        minimized.take(if (shortcuts.isEmpty()) 4 else 2).forEach { item ->
             val ringed = item.steps > 0 || item.fraction != null
             Box(
                 modifier = Modifier
