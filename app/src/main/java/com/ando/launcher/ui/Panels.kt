@@ -498,7 +498,7 @@ fun PermissionCenter(
                     FeedCard(onClick = onOpenAppInfo) {
                         Text("Bildirim düğmesi gri mi?", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
                         Text(
-                            "Ando mağaza dışından kurulduğu için Android bunu kısıtlayabilir. Uygulama bilgisi → sağ üstteki ⋮ → \"Kısıtlanmış ayarlara izin ver\" adımından sonra tekrar dene.",
+                            "Agentic Launcher mağaza dışından kurulduğu için Android bunu kısıtlayabilir. Uygulama bilgisi → sağ üstteki ⋮ → \"Kısıtlanmış ayarlara izin ver\" adımından sonra tekrar dene.",
                             style = MaterialTheme.typography.bodySmall,
                             color = AndoTextSecondary,
                             modifier = Modifier.padding(top = 4.dp),

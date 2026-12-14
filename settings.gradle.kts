@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Ando"
+rootProject.name = "Agentic Launcher"
 include(":app")

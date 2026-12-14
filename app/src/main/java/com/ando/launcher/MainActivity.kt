@@ -1008,7 +1008,7 @@ fun LauncherScreen(
     if (command.active) {
         com.ando.launcher.ui.TalkPanel(
             command,
-            label = "Ando",
+            label = "Agentic Launcher",
             listeningText = "Dinliyor · ne yapayım? (Uber çağır, yakındaki eczane, Ali'yi ara…)",
             modifier = Modifier
                 .align(Alignment.BottomCenter)

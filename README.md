@@ -1,4 +1,4 @@
-# Ando
+# Agentic Launcher
 
 A minimal Android home-screen launcher built with Jetpack Compose. It registers
 as a `HOME`/`LAUNCHER` activity and renders a feed of app cards — each showing
