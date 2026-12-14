@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -127,13 +128,17 @@ class Lens private constructor(private val shader: Any?) {
     }
     val available get() = shader != null
 
-    fun effect(center: Offset, radius: Float, strength: Float): androidx.compose.ui.graphics.RenderEffect? {
+    /** The lens over a light frost ([frost] px of blur, applied first). */
+    fun effect(center: Offset, radius: Float, strength: Float, frost: Float): androidx.compose.ui.graphics.RenderEffect? {
         if (android.os.Build.VERSION.SDK_INT < 33) return null
         val sh = shader as? android.graphics.RuntimeShader ?: return null
         sh.setFloatUniform("center", center.x, center.y)
         sh.setFloatUniform("radius", radius)
         sh.setFloatUniform("strength", strength)
-        return android.graphics.RenderEffect.createRuntimeShaderEffect(sh, "content").asComposeRenderEffect()
+        val lens = android.graphics.RenderEffect.createRuntimeShaderEffect(sh, "content")
+        if (frost <= 0f) return lens.asComposeRenderEffect()
+        val blur = android.graphics.RenderEffect.createBlurEffect(frost, frost, android.graphics.Shader.TileMode.CLAMP)
+        return android.graphics.RenderEffect.createChainEffect(lens, blur).asComposeRenderEffect()
     }
 }
 
@@ -158,6 +163,20 @@ fun DrawScope.drawClearGlass(
 ) {
     val r = size.minDimension / 2f
     val c = center
+    // A faint, soft shadow below and around it, as if it floats a little above the feed (never inside the glass).
+    clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }, androidx.compose.ui.graphics.ClipOp.Difference) {
+        val sc = c + Offset(0f, r * 0.22f)
+        val sr = r * 1.32f
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color.Black.copy(alpha = if (dark) 0.30f else 0.14f),
+                0.62f to Color.Black.copy(alpha = if (dark) 0.16f else 0.07f),
+                1f to Color.Transparent,
+                center = sc, radius = sr,
+            ),
+            sr, sc,
+        )
+    }
     var bent = false
     if (backdrop != null && lensLayer != null && lens != null && lens.available) {
         backdrop.tick()
@@ -169,12 +188,13 @@ fun DrawScope.drawClearGlass(
         lensLayer.record(IntSize(w, h)) {
             translate(-shift.x + m, -shift.y + m) { drawLayer(backdrop.layer) }
         }
-        lensLayer.renderEffect = lens.effect(Offset(w / 2f, h / 2f), r, 1f + 0.5f * press)
+        lensLayer.renderEffect = lens.effect(Offset(w / 2f, h / 2f), r, 1f + 0.5f * press, frost = 3.5.dp.toPx())
         drawLayer(lensLayer)
         bent = true
     }
     // Just enough body to be seen on a plain background.
-    drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.035f else 0.08f) else (if (dark) 0.07f else 0.18f)), r, c)
+    // A light frost: the blur above, plus a faint milky veil.
+    drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.06f else 0.14f) else (if (dark) 0.10f else 0.24f)), r, c)
     // A soft brightening where the finger presses.
     if (press > 0.01f) {
         drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f * press), Color.Transparent), c, r), r, c)
