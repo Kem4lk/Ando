@@ -1079,8 +1079,8 @@ fun LauncherScreen(
                 .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
         )
     }
-    // WhatsApp and the AI button sit right beside the middle one: 32dp half of it + 16dp gap + 25dp half of theirs.
-    val besideMiddle = 32.dp + 16.dp + 25.dp
+    // WhatsApp and the AI button sit right beside the middle one: 40dp half of it + 16dp gap + 25dp half of theirs.
+    val besideMiddle = 40.dp + 16.dp + 25.dp
     if (lastAi != null && talk.active) {
         com.ando.launcher.ui.TalkPanel(
             talk,
@@ -1098,12 +1098,13 @@ fun LauncherScreen(
         onTap = { currentOnPullDown() },
         onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
         onSpoken = { text -> onVoiceCommand(text) },
-        size = 64.dp,
+        size = 80.dp,
         crystal = true,
         backdrop = backdrop,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = bars.calculateBottomPadding() + 30.dp)
+            // 80dp, its middle on the same line as the 50dp buttons beside it.
+            .padding(bottom = bars.calculateBottomPadding() + 22.dp)
             .semantics { contentDescription = "Ara; basılı tut ve söyle" },
     ) {
         // The crystal draws its own ring and dot.
