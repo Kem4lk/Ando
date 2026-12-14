@@ -946,7 +946,7 @@ fun LauncherScreen(
             start = 16.dp,
             end = 16.dp,
             // The cards start under the fixed header (top bar + shortcuts); they scroll beneath it.
-            top = headerHeight + 14.dp,
+            top = headerHeight - HEADER_FADE + 14.dp,
             bottom = bars.calculateBottomPadding() + 100.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1018,10 +1018,17 @@ fun LauncherScreen(
             .align(Alignment.TopCenter)
             .fillMaxWidth()
             .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
-            // Fully the page's ground at the top, fading to clear at the bottom edge.
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AndoBackground, AndoBackground.copy(alpha = 0f))))
+            // Solid ground behind the two rows, then a clear fade below them that cards slip into.
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to AndoBackground,
+                    0.72f to AndoBackground,
+                    0.86f to AndoBackground.copy(alpha = 0.6f),
+                    1f to AndoBackground.copy(alpha = 0f),
+                ),
+            )
             // The top bar sits right at the top edge, where the (hidden) status bar would be.
-            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 4.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = HEADER_FADE),
     ) {
         TopBar(
             settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
@@ -1158,6 +1165,9 @@ fun LauncherScreen(
     }
     }
 }
+
+/** How far the fixed header's fade reaches below its two rows. */
+private val HEADER_FADE = 30.dp
 
 /** Universal search + every launchable app. Opened by pulling down on the home feed or swiping
  *  in from the left edge; closed with back, "Kapat", a swipe to the left, or a swipe down from the top. */
