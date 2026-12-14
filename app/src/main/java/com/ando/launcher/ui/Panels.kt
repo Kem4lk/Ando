@@ -417,6 +417,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
         BarIconStylePicker()
         BarFramePicker()
         BottomIconStylePicker()
+        DockEverywherePicker()
         StripStylePicker()
         LockScreenPicker()
         ShadePicker()

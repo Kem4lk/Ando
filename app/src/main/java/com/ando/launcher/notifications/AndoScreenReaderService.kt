@@ -52,6 +52,7 @@ class AndoScreenReaderService : AccessibilityService() {
         if (event != null && (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) {
             statusBarMask?.poke()
             lockTrigger?.onEvent(event)
+            dock?.poke()
         }
         val packageName = event?.packageName?.toString() ?: return
         if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
@@ -137,18 +138,23 @@ class AndoScreenReaderService : AccessibilityService() {
     private var statusBarMask: StatusBarMask? = null
     /** Brings Agentic Launcher's lock screen up as the screen goes off. */
     private var lockTrigger: com.ando.launcher.lock.LockOverlay? = null
+    /** The bottom dock over other apps (Ayarlar → Alt dock). */
+    private var dock: com.ando.launcher.ui.DockOverlay? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         statusBarMask = StatusBarMask(this).also { it.start() }
         lockTrigger = com.ando.launcher.lock.LockOverlay(this).also { it.start() }
+        dock = com.ando.launcher.ui.DockOverlay(this).also { it.start() }
     }
 
     override fun onDestroy() {
         statusBarMask?.stop()
         statusBarMask = null
         lockTrigger?.stop()
+        dock?.stop()
+        dock = null
         lockTrigger = null
         hideCover()
         if (instance === this) instance = null

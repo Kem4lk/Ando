@@ -340,6 +340,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.ActionIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarFrameStore.load(applicationContext)
+        com.ando.launcher.ui.DockShared.load(applicationContext)
         com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.StripStyle.load(applicationContext)
         com.ando.launcher.lock.LockScreenSettings.load(applicationContext)
@@ -1206,6 +1207,18 @@ fun LauncherScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
+        )
+    }
+    // The same buttons, for the dock over other apps (Ayarlar → Alt dock).
+    androidx.compose.runtime.SideEffect {
+        val dock = com.ando.launcher.ui.DockShared
+        dock.left.value = listOfNotNull(
+            browserAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.onClick) },
+            whatsApp?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon) { onOpenApp(pkg) } },
+        )
+        dock.right.value = listOfNotNull(
+            lastAi?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon) { onOpenApp(pkg) } },
+            phoneAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.onClick) },
         )
     }
     // WhatsApp and the AI button sit right beside the middle one: 40dp half of it + 12dp gap + 28dp half of theirs.
