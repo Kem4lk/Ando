@@ -92,9 +92,12 @@ class StatusBarMask(private val service: AccessibilityService) {
             }.getOrDefault(false)
         }
         if (!isHome) return hide()
-        // Coming home: the bar the last app had can linger through the transition, until home has
-        // hidden it. Until then (and at most a moment) it is covered in home's own colour, blank.
-        if (launcherInFront && now - frontSince > 1_200) return hide()
+        // Coming home: the bar the last app had (the phone's own, or one drawn by a status bar app)
+        // can show through the transition, before home has hidden it. For that moment home is
+        // covered in its own colour, blank, whether or not a bar is seen; with the strip on home too
+        // (Ayarlar → Üst şerit), always, in its style, above any status bar app.
+        val homeCover = launcherInFront && (StripStyle.onHome.value || now - frontSince <= 1_200)
+        if (launcherInFront && !homeCover) return hide()
         val screen = screenBounds()
         val bounds = Rect()
         var bar: Rect? = null
@@ -105,20 +108,23 @@ class StatusBarMask(private val service: AccessibilityService) {
             if (bounds.height() > screen.height() / 3) shadeOpen = true
             else if (bounds.top <= 0 && bounds.height() in 1..(screen.height() / 8) && bounds.width() >= screen.width() * 0.8) bar = Rect(bounds)
         }
-        val found = bar
-        if (found == null || shadeOpen) return hide()
+        if (shadeOpen) return hide()
         val key = "${StripStyle.tone.value}|${StripStyle.corners.value}|${StripStyle.radius.value}"
         if (key != styleKey) {
             hide()
             styleKey = key
         }
-        if (launcherInFront) {
+        // With no bar seen and no strip on home, only the first half second (the transition), so
+        // the cover does not sit over home's top row for long.
+        if (homeCover && bar == null && !StripStyle.onHome.value && now - frontSince > 500) return hide()
+        if (homeCover) {
             setColor(homeColor)
-            show(found.bottom)
+            show(bar?.bottom ?: statusBarHeight())
             blankLabels()
-            stripBg?.plain = true
+            stripBg?.plain = !StripStyle.onHome.value
             return
         }
+        val found = bar ?: return hide()
         stripBg?.plain = false
         // Another app came to the front: its known colour right away, and a fresh reading as soon as allowed.
         val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
@@ -390,6 +396,12 @@ class StatusBarMask(private val service: AccessibilityService) {
         labelPackage = "\u0000home"
         rightState = ""
         frontPackage = null
+    }
+
+    /** The status bar's usual height, for covering it before it is seen. */
+    private fun statusBarHeight(): Int {
+        val id = service.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) service.resources.getDimensionPixelSize(id) else (28 * service.resources.displayMetrics.density).toInt()
     }
 
     private fun hide() {
