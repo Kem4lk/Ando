@@ -86,6 +86,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -592,6 +593,10 @@ class MainActivity : ComponentActivity() {
                             },
                             onLaunch = { app ->
                                 allAppsRepository.launch(app)
+                                drawerOpen = false
+                            },
+                            onAskAi = { pkg, text ->
+                                repository.askAiNewChat(pkg, text)
                                 drawerOpen = false
                             },
                             onClose = { drawerOpen = false },
@@ -1155,6 +1160,8 @@ private fun AllAppsDrawer(
     onOpenPermissions: () -> Unit,
     onWebSearch: (String) -> Unit,
     onLaunch: (LauncherApp) -> Unit,
+    /** An AI app and what was typed: asked there as a new chat. */
+    onAskAi: (String, String) -> Unit,
     onClose: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -1385,6 +1392,44 @@ private fun AllAppsDrawer(
                         }
                     }
                 }
+            }
+        }
+        // Claude, ChatGPT and Gemini just left of the close button: a tap opens the app, or asks it
+        // what is typed in the search bar as a new chat.
+        val aiApps = remember(apps) {
+            listOf("com.anthropic.claude", "com.openai.chatgpt", "com.google.android.apps.bard")
+                .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+        }
+        if (aiApps.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
+                    .padding(bottom = 14.dp)
+                    .height(64.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    aiApps.forEach { app ->
+                        androidx.compose.foundation.Image(
+                            app.icon,
+                            contentDescription = if (query.isBlank()) app.label else "${app.label}: sor",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .shadow(8.dp, CircleShape)
+                                .clip(CircleShape)
+                                .clickable { if (query.isBlank()) onLaunch(app) else onAskAi(app.packageName, query.trim()) },
+                        )
+                    }
+                }
+                Spacer(Modifier.width(64.dp + 32.dp))
+                Spacer(Modifier.weight(1f))
             }
         }
         com.ando.launcher.ui.GlassCloseButton(
