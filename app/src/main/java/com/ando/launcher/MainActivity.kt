@@ -1007,14 +1007,15 @@ fun LauncherScreen(
             )
         }
     }
-    // The fixed header: on the page's own ground, so cards scrolling up pass beneath it.
+    // The fixed header: cards scrolling up pass beneath it and fade out under its gradient.
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
             .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
-            .background(AndoBackground)
+            // Fully the page's ground at the top, fading to clear at the bottom edge.
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AndoBackground, AndoBackground.copy(alpha = 0f))))
             // The top bar sits right at the top edge, where the (hidden) status bar would be.
             .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 4.dp),
     ) {
