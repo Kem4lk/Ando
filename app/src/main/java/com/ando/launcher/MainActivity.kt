@@ -339,6 +339,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.StripStyle.load(applicationContext)
         com.ando.launcher.lock.LockScreenSettings.load(applicationContext)
+        com.ando.launcher.notifications.ShadeBlock.load(applicationContext)
         com.ando.launcher.notifications.ChatSentStore.load(applicationContext)
         com.ando.launcher.notifications.WebVisitStore.load(applicationContext)
         widgetHost = android.appwidget.AppWidgetHost(applicationContext, WidgetStore.HOST_ID)

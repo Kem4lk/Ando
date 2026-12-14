@@ -38,6 +38,7 @@ class StatusBarMask(private val service: AccessibilityService) {
     private var rightState = ""
     private var labelPackage: String? = null
     private var shownHeight = 0
+    private var shadeShutAt = 0L
     private var stripBg: StripDrawable? = null
     /** The strip style the shown strip was built with; a change rebuilds it. */
     private var styleKey = ""
@@ -64,6 +65,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         running = true
         active = this
         StripStyle.load(service)
+        ShadeBlock.load(service)
         handler.post(tick)
     }
 
@@ -97,7 +99,6 @@ class StatusBarMask(private val service: AccessibilityService) {
         // covered in its own colour (its strip's, when the strip is on home too), blank, whether or
         // not a bar is seen. Then it steps aside: home's own top row sits there.
         val homeCover = launcherInFront && now - frontSince <= 1_200
-        if (launcherInFront && !homeCover) return hide()
         val screen = screenBounds()
         val bounds = Rect()
         var bar: Rect? = null
@@ -108,7 +109,20 @@ class StatusBarMask(private val service: AccessibilityService) {
             if (bounds.height() > screen.height() / 3) shadeOpen = true
             else if (bounds.top <= 0 && bounds.height() in 1..(screen.height() / 8) && bounds.width() >= screen.width() * 0.8) bar = Rect(bounds)
         }
-        if (shadeOpen) return hide()
+        if (shadeOpen) {
+            hide()
+            // The shade is not to be seen at all: shut it again at once.
+            if (ShadeBlock.enabled.value && now - shadeShutAt > 250) {
+                shadeShutAt = now
+                if (Build.VERSION.SDK_INT >= 31) {
+                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+                } else {
+                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                }
+            }
+            return
+        }
+        if (launcherInFront && !homeCover) return hide()
         val key = "${StripStyle.tone.value}|${StripStyle.corners.value}|${StripStyle.radius.value}"
         if (key != styleKey) {
             hide()

@@ -80,6 +80,25 @@ object StripStyle {
 }
 
 /**
+ * Whether the notification and quick-settings shade is shut again the moment it is pulled down,
+ * while Agentic Launcher is the home app (Ayarlar → Bildirim paneli).
+ */
+object ShadeBlock {
+    private const val PREFS = "ando_settings"
+    private const val KEY = "block_shade"
+    val enabled = mutableStateOf(true)
+
+    fun load(context: Context) {
+        enabled.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+    }
+
+    fun set(context: Context, value: Boolean) {
+        enabled.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY, value) }
+    }
+}
+
+/**
  * The strip's paint: the status bar's height in the strip colour. Outward corners round its lower
  * corners off into the app's colour; inward ones curve the app's top corners in below it.
  */

@@ -335,3 +335,50 @@ fun LockScreenPicker() {
         }
     }
 }
+
+
+/** A phone's top half, small: the shade pulled down over home, or pulled and shut straight back. */
+private fun DrawScope.drawShadePreview(blocked: Boolean) {
+    val u = size.width / 60f
+    val frame = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(9 * u))) }
+    clipPath(frame) {
+        drawRect(Color(0xFFEDEEF3))
+        for (i in 0 until 3) drawRoundRect(Color.White, Offset(6 * u, (10 + i * 11) * u), Size(48 * u, 8 * u), CornerRadius(3 * u))
+        if (!blocked) {
+            // The shade: quick tiles and a notification, over everything.
+            drawRoundRect(Color(0xFF2A2D36), Offset(0f, -8 * u), Size(size.width, size.height * 0.72f + 8 * u), CornerRadius(8 * u))
+            for (r in 0 until 2) for (c in 0 until 4) {
+                drawRoundRect(if (r == 0 && c < 2) Color(0xFF8AB4F8) else Color(0xFF4A4E5A), Offset((5 + c * 13) * u, (6 + r * 9) * u), Size(11 * u, 7 * u), CornerRadius(3.5f * u))
+            }
+            drawRoundRect(Color(0xFF3A3E49), Offset(5 * u, 25 * u), Size(50 * u, 8 * u), CornerRadius(3 * u))
+        } else {
+            // A pull down that goes nowhere: an arrow, struck through.
+            val c = Offset(30 * u, size.height * 0.42f)
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.2f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color(0xFF16161B), c + Offset(0f, -9 * u), c + Offset(0f, 7 * u), 2.2f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawPath(Path().apply { moveTo(c.x - 5 * u, c.y + 2 * u); lineTo(c.x, c.y + 7 * u); lineTo(c.x + 5 * u, c.y + 2 * u) }, Color(0xFF16161B), style = stroke)
+            drawCircle(Color(0xFFE5484D), 12 * u, c, style = stroke)
+            drawLine(Color(0xFFE5484D), c + Offset(-8.5f * u, -8.5f * u), c + Offset(8.5f * u, 8.5f * u), 2.2f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
+
+/** "Bildirim paneli": the shade can be pulled down, or never shows (shut at once). */
+@Composable
+fun ShadePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val blocked = com.ando.launcher.notifications.ShadeBlock.enabled.value
+    Text(
+        "Bildirim paneli",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+    )
+    OptionRow {
+        listOf(false, true).forEach { b ->
+            OptionCard(b == blocked, if (b) "Hiç açılmasın" else "Açılabilsin", { com.ando.launcher.notifications.ShadeBlock.set(context, b) }) {
+                Canvas(Modifier.fillMaxWidth().aspectRatio(1.1f)) { drawShadePreview(b) }
+            }
+        }
+    }
+}
