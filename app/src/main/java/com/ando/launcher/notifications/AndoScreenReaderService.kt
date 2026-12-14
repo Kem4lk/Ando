@@ -147,6 +147,9 @@ class AndoScreenReaderService : AccessibilityService() {
         var lastAction = 0L
         var textSet = false
         var scrolls = 0
+        /** When the chat list was opened (0: not yet). Once open it is scrolled, not toggled shut again. */
+        var menuOpenedAt = 0L
+        var showAllTapped = false
     }
 
     private var request: SendRequest? = null
@@ -215,12 +218,40 @@ class AndoScreenReaderService : AccessibilityService() {
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             req.lastAction = now
             req.textSet = false
+            req.menuOpenedAt = 0L
+            return false
+        }
+        val screen = Rect().also { root.getBoundsInScreen(it) }
+        // The list is open: look further down it (it used to be closed again by a second tap on
+        // the menu, so only chats on its first screen were ever found).
+        if (req.menuOpenedAt != 0L) {
+            // Some apps list only recent chats until "Tümünü gör" is tapped.
+            if (!req.showAllTapped) {
+                val all = nodes.firstOrNull { it.isVisibleToUser && SHOW_ALL.containsMatchIn(labelOf(it)) }?.let { clickable(it) }
+                if (all != null) {
+                    all.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    req.showAllTapped = true
+                    req.lastAction = now
+                    return false
+                }
+            }
+            if (req.scrolls < 25) {
+                val list = nodes
+                    .filter { it.isScrollable && it.isVisibleToUser }
+                    // The chat list (in a side panel, or full screen) rather than the open conversation.
+                    .sortedWith(compareBy<AccessibilityNodeInfo> { n -> Rect().also { n.getBoundsInScreen(it) }.left }.thenBy { n -> Rect().also { n.getBoundsInScreen(it) }.width() })
+                    .firstOrNull()
+                if (list != null && list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+                    req.scrolls++
+                    req.lastAction = now
+                    return false
+                }
+            }
             return false
         }
         if (composer != null) {
             // The chat list sits behind the menu button: found by its name, or else as the
             // unnamed button in the top-left corner (the usual place of the "≡" icon).
-            val screen = Rect().also { root.getBoundsInScreen(it) }
             val menu = nodes.firstOrNull { it.isVisibleToUser && MENU_BUTTON.containsMatchIn(labelOf(it)) }?.let { clickable(it) }
                 ?: nodes.filter { n ->
                     n.isVisibleToUser && n.isClickable && !n.isEditable && !BACK_BUTTON.containsMatchIn(labelOf(n))
@@ -232,6 +263,7 @@ class AndoScreenReaderService : AccessibilityService() {
             if (menu != null) {
                 menu.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 req.lastAction = now
+                req.menuOpenedAt = now
             }
             return false
         }
@@ -529,7 +561,8 @@ class AndoScreenReaderService : AccessibilityService() {
     }
 
     companion object {
-        private const val SEND_TIMEOUT_MS = 20_000L
+        private const val SEND_TIMEOUT_MS = 25_000L
+        private val SHOW_ALL = Regex("(?i)^(tümünü gör|tümü|hepsini gör|tüm sohbetler|view all|see all|show all|all chats|show more|daha fazla)$")
         private val RUNNING_TASKS = Regex("(?i)(\\d+)\\s*(tanesi\\s+)?(hâlâ|hala|halen)?\\s*(çalışıyor|çalışan görev|still running|running|task(s)? running)")
         private val SEND_BUTTON = Regex("(?i)(gönder|send|submit)")
         private val MENU_BUTTON = Regex("(?i)(^menü$|^menu$|open menu|menüyü aç|^sohbetler$|^chats$|recents|geçmiş|history|sidebar|kenar çubu|navigation|gezinme|drawer|çekmece)")
