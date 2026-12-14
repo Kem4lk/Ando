@@ -70,6 +70,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -595,6 +599,30 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // Settings (the pencil): a page of its own over the whole screen, opening out of
+                    // the top right corner where the pencil sits.
+                    AnimatedVisibility(
+                        visible = settingsOpen,
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+                            androidx.compose.animation.scaleIn(
+                                androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f),
+                                initialScale = 0.9f,
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.92f, 0.03f),
+                            ),
+                        exit = if (closeInstantly.value) {
+                            androidx.compose.animation.ExitTransition.None
+                        } else {
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
+                                androidx.compose.animation.scaleOut(
+                                    androidx.compose.animation.core.tween(170),
+                                    targetScale = 0.92f,
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.92f, 0.03f),
+                                )
+                        },
+                    ) {
+                        SettingsPage(onOpen = { shortcut -> openSettings(shortcut) }, onClose = { settingsOpen = false })
+                    }
+
                     // And from the left edge, dragged right: the widget page.
                     if (!drawerOpen && !permissionsOpen && !widgetsOpen) {
                         Box(
@@ -1077,9 +1105,6 @@ fun LauncherScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (settingsOpen) {
-            item(key = "settings") { SettingsSheet(onSettingsShortcut) }
-        }
         // The people you talk to most, right under the clock.
         // Hidden for now (asked for); flip to bring the people strip back.
         if (SHOW_CONTACTS && whatsAppContacts.isNotEmpty()) {
@@ -1396,6 +1421,54 @@ private fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composab
             ) { content() }
         } else {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp)) { content() }
+        }
+    }
+}
+
+/** Settings as a full page: the title and a close button on top, everything below it scrolling. */
+@Composable
+private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(AndoBackground)
+            // Taps stay on the page.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+        ) {
+            Text(
+                "Ayarlar",
+                fontFamily = com.ando.launcher.ui.theme.Manrope,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 30.sp,
+                color = AndoTextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(AndoCard)
+                    .clickable(onClick = onClose)
+                    .semantics { contentDescription = "Kapat" },
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(22.dp))
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+        ) {
+            SettingsSheet(onOpen)
         }
     }
 }
