@@ -304,6 +304,11 @@ class MainActivity : ComponentActivity() {
         )
         hideStatusBar()
         useFastestRefreshRate()
+        // The instant the status bar shows (a swipe from the top), it is hidden again.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+            if (insets.isVisible(WindowInsetsCompat.Type.statusBars())) view.post { hideStatusBar() }
+            androidx.core.view.ViewCompat.onApplyWindowInsets(view, insets)
+        }
         // Returning home shows the home screen in place: no zoom or fade of its own.
         if (Build.VERSION.SDK_INT >= 34) {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
@@ -627,7 +632,10 @@ class MainActivity : ComponentActivity() {
             // that swipe is just the home gesture and nothing shows.
             hide(WindowInsetsCompat.Type.statusBars())
             show(WindowInsetsCompat.Type.navigationBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            // A swipe down from the top always brings the status bar out (no app can stop that).
+            // In this mode Ando is told the moment it appears, and puts it straight away again
+            // (below), instead of it lingering for seconds as a "peek".
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         }
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
@@ -647,7 +655,7 @@ class MainActivity : ComponentActivity() {
             if (insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == true) {
                 hideStatusBar()
             }
-            window.decorView.postDelayed(this, 2000)
+            window.decorView.postDelayed(this, 1000)
         }
     }
 
