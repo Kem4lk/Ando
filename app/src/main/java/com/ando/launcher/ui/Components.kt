@@ -1,5 +1,8 @@
 package com.ando.launcher.ui
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -860,17 +863,23 @@ fun HoldToTalkButton(
     size: androidx.compose.ui.unit.Dp = 50.dp,
     /** At rest the button is glass ([liquidGlass]) instead of a plain card. */
     glass: Boolean = false,
-    /** Drawn as crystal glass ([crystalGlass]) with its own ring-and-dot mark; [content] is then unused at rest. */
+    /** Drawn as clear liquid glass ([drawClearGlass]) with its own ring-and-dot mark; [content] is then unused at rest. */
     crystal: Boolean = false,
+    /** What lies behind, for the glass to bend (see [Backdrop]). */
+    backdrop: Backdrop? = null,
     content: @Composable () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
     val listening = state.recording && !state.sending
-    // Jelly: it sinks under the finger, swells while listening, and springs back with a wobble.
-    val jelly = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.42f, stiffness = 420f)
+    // Liquid: it swells under the finger, breathes with the voice, and settles back with a soft wobble.
+    val jelly = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.5f, stiffness = 380f)
+    val voiceNow = state.level
     val crystalScale by androidx.compose.animation.core.animateFloatAsState(
-        when { listening -> 1.14f; pressed -> 0.88f; else -> 1f }, jelly, label = "crystalScale",
+        when { listening -> 1.12f + 0.05f * voiceNow; pressed -> 1.1f; else -> 1f }, jelly, label = "crystalScale",
     )
+    val lensLayer = if (crystal) androidx.compose.ui.graphics.rememberGraphicsLayer() else null
+    val lens = remember { if (crystal) Lens.create() else null }
+    val selfOrigin = remember { arrayOf(androidx.compose.ui.geometry.Offset.Zero) }
     val press by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, tween(140), label = "press")
     val listen by androidx.compose.animation.core.animateFloatAsState(if (listening) 1f else 0f, tween(260), label = "listen")
     val voice by androidx.compose.animation.core.animateFloatAsState(state.level, androidx.compose.animation.core.spring(stiffness = 300f), label = "voice")
@@ -913,15 +922,18 @@ fun HoldToTalkButton(
     Box(
         modifier = modifier
             .size(size)
+            .then(if (crystal) Modifier.onGloballyPositioned { selfOrigin[0] = it.positionInRoot() } else Modifier)
             .scale(if (crystal) crystalScale else if (state.recording && !state.sending) 1.2f else 1f)
             .then(
                 if (crystal) {
-                    Modifier
-                        .shadow(16.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.35f))
-                        .crystalGlass(
+                    val dark = com.ando.launcher.ui.theme.AndoPalette.dark
+                    Modifier.drawBehind {
+                        drawClearGlass(
+                            backdrop = backdrop, lensLayer = lensLayer, lens = lens, selfOrigin = selfOrigin[0],
                             tilt = tilt, press = press, listen = listen, level = voice, cancel = state.cancelArmed,
-                            mark = !listening, dark = com.ando.launcher.ui.theme.AndoPalette.dark, markColor = AndoTextPrimary,
+                            mark = !listening, dark = dark, markColor = AndoTextPrimary,
                         )
+                    }
                 } else if (glass && !(state.recording && !state.sending)) {
                     liquidGlass(CircleShape)
                 } else {

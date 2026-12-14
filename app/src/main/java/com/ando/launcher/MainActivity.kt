@@ -1,5 +1,6 @@
 package com.ando.launcher
 
+import com.ando.launcher.ui.backdropSource
 import com.ando.launcher.ui.MinimizedLive
 import com.ando.launcher.ui.theme.AndoCard
 import androidx.compose.runtime.mutableStateListOf
@@ -818,10 +819,14 @@ fun LauncherScreen(
             }
         }
     }
+    // The feed records itself so the glass button can bend it.
+    val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val backdrop = remember(backdropLayer) { com.ando.launcher.ui.Backdrop(backdropLayer) }
+    backdrop.tick = { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().imePadding().then(pullModifier),
+        modifier = Modifier.fillMaxSize().imePadding().then(pullModifier).then(Modifier.backdropSource(backdrop)),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -921,6 +926,7 @@ fun LauncherScreen(
         onSpoken = { text -> onVoiceCommand(text) },
         size = 64.dp,
         crystal = true,
+        backdrop = backdrop,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bars.calculateBottomPadding() + 30.dp)
