@@ -490,6 +490,9 @@ private fun StripStylePicker() {
     // What the time at the right shows: the time alone, or with the day and/or the date.
     Spacer(Modifier.height(6.dp))
     ChoiceRow(com.ando.launcher.notifications.StripStyle.Clock.values().toList(), style.clock.value, { it.label }) { style.setClock(context, it) }
+    // The same strip on the home screen too.
+    Spacer(Modifier.height(6.dp))
+    ChoiceRow(listOf(false, true), style.onHome.value, { if (it) "Ana ekranda da" else "Sadece uygulamalarda" }) { style.setOnHome(context, it) }
 }
 
 /** A row of choices, the chosen one filled. */

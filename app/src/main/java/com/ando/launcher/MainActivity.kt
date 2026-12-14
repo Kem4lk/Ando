@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.ando.launcher
 
 import com.ando.launcher.ui.backdropSource
@@ -967,6 +969,11 @@ fun LauncherScreen(
     // The top bar and the shortcut row stay put; only the feed scrolls.
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(110.dp) }
+    // The status bar's height (hidden here, so read as if shown), for the strip on home.
+    val homeStripBar = with(density) {
+        androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp()
+    }.let { if (it < 20.dp) 28.dp else it }
+    val homeStrip = if (com.ando.launcher.notifications.StripStyle.onHome.value) homeStripBar else 0.dp
     // The shortcut row tucks away while scrolling down the feed and comes back on the way up (or at
     // the top); the top bar stays. It follows a spring, so it settles with a little give.
     val appsReveal = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -1094,8 +1101,9 @@ fun LauncherScreen(
                     1f to AndoBackground.copy(alpha = 0f),
                 ),
             )
-            // The top bar sits right at the top edge, where the (hidden) status bar would be.
-            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = HEADER_FADE),
+            // The top bar sits right at the top edge, where the (hidden) status bar would be; below
+            // the strip when the strip is shown on home too.
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp + homeStrip, bottom = HEADER_FADE),
     ) {
         TopBar(
             settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
@@ -1115,6 +1123,10 @@ fun LauncherScreen(
                 }
             }
         }
+    }
+    // The strip over the status bar, as in apps, across the top of home too (Ayarlar → Üst şerit).
+    if (com.ando.launcher.notifications.StripStyle.onHome.value) {
+        HomeStrip(homeStripBar, Modifier.align(Alignment.TopCenter))
     }
     // Holding the AI button: what is said fills the space left of it, in place of search.
     val talk = remember { com.ando.launcher.ui.TalkState() }
@@ -1260,6 +1272,56 @@ fun LauncherScreen(
 /** The glass buttons beside the middle one; their middles line up with its (22dp + 40dp up). */
 private val SIDE_BUTTON = 56.dp
 private val SIDE_BOTTOM = 22.dp + 40.dp - 28.dp
+
+/**
+ * The status-bar strip drawn on home: home's colour in the chosen tone, with straight, inward or
+ * outward rounded lower corners (see StripDrawable for the same in apps).
+ */
+@Composable
+private fun HomeStrip(bar: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+    val style = com.ando.launcher.notifications.StripStyle
+    val corners = style.corners.value
+    val radius = style.radius.value.dp.dp
+    val app = AndoBackground
+    val strip = androidx.compose.ui.graphics.Color(style.stripColor(app.toArgb()))
+    val extra = if (corners == com.ando.launcher.notifications.StripStyle.Corners.INNER) radius else 0.dp
+    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(bar + extra)) {
+        val w = size.width
+        val b = bar.toPx()
+        val r = radius.toPx()
+        when (corners) {
+            com.ando.launcher.notifications.StripStyle.Corners.NONE -> drawRect(strip, size = androidx.compose.ui.geometry.Size(w, b))
+            com.ando.launcher.notifications.StripStyle.Corners.OUTER -> {
+                val rr = r.coerceAtMost(b)
+                drawRect(app, size = androidx.compose.ui.geometry.Size(w, b))
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(
+                        androidx.compose.ui.geometry.RoundRect(
+                            0f, -rr, w, b,
+                            topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius.Zero,
+                            topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius.Zero,
+                            bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(rr),
+                            bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(rr),
+                        ),
+                    )
+                }
+                drawPath(path, strip)
+            }
+            com.ando.launcher.notifications.StripStyle.Corners.INNER -> {
+                drawRect(strip, size = androidx.compose.ui.geometry.Size(w, b))
+                listOf(0f to r, w to w - r).forEach { (cornerX, centreX) ->
+                    val square = androidx.compose.ui.graphics.Path().apply {
+                        addRect(androidx.compose.ui.geometry.Rect(minOf(cornerX, centreX), b, maxOf(cornerX, centreX), b + r))
+                    }
+                    val round = androidx.compose.ui.graphics.Path().apply {
+                        addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(centreX, b + r), r))
+                    }
+                    drawPath(androidx.compose.ui.graphics.Path().apply { op(square, round, androidx.compose.ui.graphics.PathOperation.Difference) }, strip)
+                }
+            }
+        }
+    }
+}
 
 /** How far the fixed header's fade reaches below its two rows. */
 private val HEADER_FADE = 30.dp

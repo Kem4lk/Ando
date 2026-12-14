@@ -22,6 +22,8 @@ object StripStyle {
     val corners = mutableStateOf(Corners.NONE)
     val radius = mutableStateOf(Radius.M)
     val clock = mutableStateOf(Clock.TIME)
+    /** The same strip, in home's colour, across the top of the home screen too. */
+    val onHome = mutableStateOf(false)
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -29,6 +31,7 @@ object StripStyle {
         corners.value = Corners.values().firstOrNull { it.name == p.getString("strip_corners", null) } ?: Corners.NONE
         radius.value = Radius.values().firstOrNull { it.name == p.getString("strip_radius", null) } ?: Radius.M
         clock.value = Clock.values().firstOrNull { it.name == p.getString("strip_clock", null) } ?: Clock.TIME
+        onHome.value = p.getBoolean("strip_on_home", false)
     }
 
     fun setTone(context: Context, value: Tone) {
@@ -49,6 +52,11 @@ object StripStyle {
     fun setClock(context: Context, value: Clock) {
         clock.value = value
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_clock", value.name) }
+    }
+
+    fun setOnHome(context: Context, value: Boolean) {
+        onHome.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("strip_on_home", value) }
     }
 
     /** The strip's colour for an app coloured [app]. */
