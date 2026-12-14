@@ -1348,16 +1348,17 @@ private fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composab
     val radius = style.radius.value.dp.dp
     val app = AndoBackground
     val strip = androidx.compose.ui.graphics.Color(style.stripColor(app.toArgb()))
-    val extra = if (corners == com.ando.launcher.notifications.StripStyle.Corners.INNER) radius else 0.dp
+    // Inner corners hang below the strip over what follows, taking no room: the shortcut row
+    // stays right under the strip whatever the corners and their size.
     Box(
         Modifier
             .fillMaxWidth()
+            .zIndex(1f)
             .drawBehind {
                 with(com.ando.launcher.ui.StripPaint) {
-                    drawStrip(strip, app, corners, radius.toPx(), size.height - extra.toPx())
+                    drawStrip(strip, app, corners, radius.toPx(), size.height)
                 }
-            }
-            .padding(bottom = extra),
+            },
     ) {
         if (style.homeSize.value == com.ando.launcher.notifications.StripStyle.HomeSize.SLIM) {
             // The row (42dp tall) shrunk to fit the status bar's height, touch and all.
