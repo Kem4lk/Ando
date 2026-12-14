@@ -104,6 +104,7 @@ uniform shader content;
 uniform float2 center;
 uniform float radius;
 uniform float strength;
+uniform float frost;
 half4 main(float2 p) {
     float2 d = p - center;
     float dist = length(d);
@@ -112,10 +113,22 @@ half4 main(float2 p) {
     float edge = smoothstep(0.58, 1.0, r);
     float s = mix(0.9, 1.0, r) + strength * 0.42 * edge * edge * edge;
     float fringe = 0.018 * edge * edge;
-    half4 g = content.eval(center + d * s);
+    float2 base = center + d * s;
+    half4 g = content.eval(base);
+    // Frost in the middle, fading out towards the rim so the bent edge stays sharp.
+    float fr = frost * (1.0 - edge);
+    if (fr > 0.5) {
+        half4 acc = g;
+        for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.7853982 + 0.3926991;
+            float2 o = float2(cos(a), sin(a)) * fr;
+            acc += content.eval(base + o) + content.eval(base + o * 0.5);
+        }
+        g = acc / 17.0;
+    }
     half4 col = g;
-    col.r = content.eval(center + d * (s + fringe)).r;
-    col.b = content.eval(center + d * (s - fringe)).b;
+    col.r = mix(g.r, content.eval(center + d * (s + fringe)).r, edge);
+    col.b = mix(g.b, content.eval(center + d * (s - fringe)).b, edge);
     float aa = clamp(radius - dist + 0.5, 0.0, 1.0);
     return col * aa;
 }
@@ -128,17 +141,15 @@ class Lens private constructor(private val shader: Any?) {
     }
     val available get() = shader != null
 
-    /** The lens over a light frost ([frost] px of blur, applied first). */
+    /** The lens with a light frost in its middle ([frost]: how far, in px, each point is softened). */
     fun effect(center: Offset, radius: Float, strength: Float, frost: Float): androidx.compose.ui.graphics.RenderEffect? {
         if (android.os.Build.VERSION.SDK_INT < 33) return null
         val sh = shader as? android.graphics.RuntimeShader ?: return null
         sh.setFloatUniform("center", center.x, center.y)
         sh.setFloatUniform("radius", radius)
         sh.setFloatUniform("strength", strength)
-        val lens = android.graphics.RenderEffect.createRuntimeShaderEffect(sh, "content")
-        if (frost <= 0f) return lens.asComposeRenderEffect()
-        val blur = android.graphics.RenderEffect.createBlurEffect(frost, frost, android.graphics.Shader.TileMode.CLAMP)
-        return android.graphics.RenderEffect.createChainEffect(lens, blur).asComposeRenderEffect()
+        sh.setFloatUniform("frost", frost)
+        return android.graphics.RenderEffect.createRuntimeShaderEffect(sh, "content").asComposeRenderEffect()
     }
 }
 
@@ -194,7 +205,7 @@ fun DrawScope.drawClearGlass(
     }
     // Just enough body to be seen on a plain background.
     // A light frost: the blur above, plus a faint milky veil.
-    drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.06f else 0.14f) else (if (dark) 0.10f else 0.24f)), r, c)
+    drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.05f else 0.12f) else (if (dark) 0.10f else 0.24f)), r, c)
     // A soft brightening where the finger presses.
     if (press > 0.01f) {
         drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f * press), Color.Transparent), c, r), r, c)
