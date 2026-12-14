@@ -350,7 +350,8 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         val temp = label()
         row.addView(temp, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize).apply {
-            marginStart = (4 * density).toInt()
+            // Snug against the icon: its drawing leaves a margin of its own, taken back here.
+            marginStart = -(weatherSize * 0.12f).toInt()
         })
         val clock = label()
         row.addView(clock, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize).apply {
