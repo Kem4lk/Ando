@@ -875,8 +875,15 @@ fun HoldToTalkButton(
     val jelly = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.5f, stiffness = 380f)
     val voiceNow = state.level
     // Animated values are read only while drawing, so they repaint the button without recomposing it.
+    // Under the finger it gives a little (0.95), grows as the hold fills, then swells while listening.
     val crystalScale = androidx.compose.animation.core.animateFloatAsState(
-        when { listening -> 1.12f + 0.05f * voiceNow; pressed -> 1.1f; else -> 1f }, jelly, label = "crystalScale",
+        when { listening -> 1.12f + 0.05f * voiceNow; pressed -> 0.95f; else -> 1f }, jelly, label = "crystalScale",
+    )
+    val motion = remember { GlassMotion() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val cancelAnim = androidx.compose.animation.core.animateFloatAsState(
+        if (state.cancelArmed) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "cancel",
     )
     val lensLayer = if (crystal) androidx.compose.ui.graphics.rememberGraphicsLayer() else null
     val lens = remember { if (crystal) Lens.create() else null }
@@ -926,7 +933,12 @@ fun HoldToTalkButton(
             .then(if (crystal) Modifier.onGloballyPositioned { selfOrigin[0] = it.positionInRoot() } else Modifier)
             .then(
                 if (crystal) {
-                    Modifier.graphicsLayer { scaleX = crystalScale.value; scaleY = crystalScale.value }
+                    Modifier.graphicsLayer {
+                        val s = crystalScale.value * (1f + 0.12f * motion.hold.value * (1f - listen.value))
+                        scaleX = s
+                        scaleY = s
+                        translationY = motion.lift.value
+                    }
                 } else {
                     Modifier.scale(if (state.recording && !state.sending) 1.2f else 1f)
                 },
@@ -938,7 +950,8 @@ fun HoldToTalkButton(
                         drawClearGlass(
                             backdrop = backdrop, lensLayer = lensLayer, lens = lens, selfOrigin = selfOrigin[0],
                             tilt = tilt(), press = press.value, listen = listen.value, level = voice.value, cancel = state.cancelArmed,
-                            mark = !listening, dark = dark, markColor = AndoTextPrimary,
+                            mark = true, dark = dark, markColor = AndoTextPrimary,
+                            hold = motion.hold.value, ripple = motion.ripple.value, touch = motion.touch.value, cancelAnim = cancelAnim.value,
                         )
                     }
                 } else if (glass && !(state.recording && !state.sending)) {
@@ -956,22 +969,41 @@ fun HoldToTalkButton(
                     val down = awaitFirstDown()
                     down.consume()
                     pressed = true
+                    val holdMillis = viewConfiguration.longPressTimeoutMillis
+                    if (crystal) {
+                        motion.touch.value = down.position
+                        view.buzz(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        // The rim fills while the finger stays: let go before it closes and it is a tap.
+                        scope.launch {
+                            motion.hold.snapTo(0f)
+                            motion.hold.animateTo(1f, tween(holdMillis.toInt(), easing = androidx.compose.animation.core.LinearEasing))
+                        }
+                    }
                     try {
                     // Let go quickly: a plain tap.
                     var released = false
-                    val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    val held = withTimeoutOrNull(holdMillis) {
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) {
                                 released = change != null
                                 break
                             }
+                            motion.touch.value = change.position
                         }
                     } == null
                     if (!held) {
+                        if (crystal) {
+                            scope.launch { motion.hold.animateTo(0f, tween(160)) }
+                            if (released) {
+                                view.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                                scope.launch { motion.pulse() }
+                            }
+                        }
                         if (released) currentOnTap()
                         return@awaitEachGesture
                     }
+                    if (crystal) scope.launch { motion.hold.animateTo(0f, tween(320)) }
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
                     if (!granted) {
@@ -991,10 +1023,22 @@ fun HoldToTalkButton(
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
-                        state.cancelArmed = change.position.y - down.position.y < -cancelDistance
+                        val dy = change.position.y - down.position.y
+                        val armed = dy < -cancelDistance
+                        // Crossing the line (either way) is felt.
+                        if (armed != state.cancelArmed) view.buzz(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        state.cancelArmed = armed
+                        if (crystal) {
+                            // It follows the finger up like rubber, and barely down.
+                            val lift = if (dy < 0) -(cancelDistance * 0.55f) * (1f - kotlin.math.exp(dy / cancelDistance)) else (dy * 0.08f).coerceAtMost(10f)
+                            motion.touch.value = change.position
+                            scope.launch { motion.lift.snapTo(lift) }
+                        }
                         change.consume()
                     }
+                    if (crystal) scope.launch { motion.lift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 420f)) }
                     if (state.cancelArmed) {
+                        view.buzz(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.REJECT else android.view.HapticFeedbackConstants.LONG_PRESS)
                         dictation.cancel()
                         state.recording = false
                         state.cancelArmed = false
@@ -1003,6 +1047,10 @@ fun HoldToTalkButton(
                         state.sending = true
                         dictation.stop()
                         releases++
+                        if (crystal) {
+                            view.buzz(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                            scope.launch { motion.pulse() }
+                        }
                     }
                     } finally {
                         pressed = false
@@ -1011,7 +1059,7 @@ fun HoldToTalkButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (state.recording && !state.sending) {
+        if (state.recording && !state.sending && !crystal) {
             Icon(if (state.cancelArmed) Icons.Filled.Close else Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
         } else if (!crystal) {
             content()

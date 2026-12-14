@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -44,6 +45,27 @@ import androidx.lifecycle.LifecycleEventObserver
  * The light on the crystal follows it. The sensor runs only while the home screen is on screen.
  */
 val NO_TILT: () -> Offset = { Offset.Zero }
+
+/** The glass button's moving parts, all read while drawing. */
+class GlassMotion {
+    /** 0…1: how far the hold has filled the rim. */
+    val hold = androidx.compose.animation.core.Animatable(0f)
+    /** 0…1: a ring of light spreading out after a tap or a send (0 or 1 when idle). */
+    val ripple = androidx.compose.animation.core.Animatable(1f)
+    /** px: how far it has been pulled up towards cancel. */
+    val lift = androidx.compose.animation.core.Animatable(0f)
+    /** Where the finger is, in the button's own coordinates. */
+    val touch = mutableStateOf(Offset.Unspecified)
+
+    suspend fun pulse() {
+        ripple.snapTo(0f)
+        ripple.animateTo(1f, androidx.compose.animation.core.tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+}
+
+fun android.view.View.buzz(kind: Int) {
+    performHapticFeedback(kind)
+}
 
 /** Read the returned tilt only while drawing: it then repaints without recomposing anything. */
 @Composable
@@ -178,6 +200,10 @@ fun DrawScope.drawClearGlass(
     mark: Boolean,
     dark: Boolean,
     markColor: Color,
+    hold: Float = 0f,
+    ripple: Float = 1f,
+    touch: Offset = Offset.Unspecified,
+    cancelAnim: Float = 0f,
 ) {
     val r = size.minDimension / 2f
     val c = center
@@ -218,9 +244,12 @@ fun DrawScope.drawClearGlass(
     // Just enough body to be seen on a plain background.
     // A light frost: the blur above, plus a faint milky veil.
     drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.05f else 0.12f) else (if (dark) 0.10f else 0.24f)), r, c)
-    // A soft brightening where the finger presses.
+    // Light gathers where the finger presses (and follows it).
     if (press > 0.01f) {
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f * press), Color.Transparent), c, r), r, c)
+        val at = if (touch.isSpecified) touch else c
+        clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }) {
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.17f * press), Color.Transparent), at, r * 0.95f), r * 0.95f, at)
+        }
     }
     // Listening: a soft glow that breathes with the voice.
     if (listen > 0.01f) {
@@ -247,14 +276,49 @@ fun DrawScope.drawClearGlass(
     }
     // A faint inner band gives the glass its thickness.
     drawCircle(Color.White.copy(alpha = if (dark) 0.05f else 0.12f), r - 2.6.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+    // Listening: rings around it that open with the voice.
+    if (listen > 0.01f) {
+        val ringColor = if (cancel) Color(0xFFB0B4BC) else Color(0xFFFF5A6B)
+        drawCircle(ringColor.copy(alpha = 0.40f * listen * (0.35f + 0.65f * level)), r * (1.07f + 0.2f * level), c, style = Stroke(1.4.dp.toPx()))
+        drawCircle(ringColor.copy(alpha = 0.18f * listen * level), r * (1.2f + 0.38f * level), c, style = Stroke(1.dp.toPx()))
+    }
+    // After a tap or a send: a ring of light spreads out and fades.
+    if (ripple < 0.999f) {
+        val a = (1f - ripple)
+        drawCircle(Color.White.copy(alpha = (if (dark) 0.55f else 0.8f) * a), r * (1f + 0.6f * ripple), c, style = Stroke(2.dp.toPx() * a + 0.5f))
+    }
+    // Holding: the rim fills, clockwise from the top.
+    if (hold > 0.01f && listen < 0.99f) {
+        val hr = r - 3.dp.toPx()
+        drawArc(
+            markColor.copy(alpha = 0.9f * (1f - listen)),
+            startAngle = -90f, sweepAngle = 360f * hold, useCenter = false,
+            topLeft = Offset(c.x - hr, c.y - hr), size = androidx.compose.ui.geometry.Size(hr * 2f, hr * 2f),
+            style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
+    }
     if (mark) {
+        // The ring and dot become the voice: the ring opens and fades, the dot swells into an orb
+        // that breathes with the voice; pulled up to cancel, the orb folds into an ×.
         val stroke = 1.5.dp.toPx()
-        val ringR = r * 0.53f - stroke / 2f
+        val ringR = (r * 0.53f - stroke / 2f) * (1f + 0.2f * listen)
+        val ringA = (1f - 0.8f * listen) * (1f - cancelAnim)
+        val dotR = (1.1.dp.toPx() + (5.5.dp.toPx() + 8.dp.toPx() * level - 1.1.dp.toPx()) * listen) * (1f - 0.85f * cancelAnim)
+        val shade = Color.Black.copy(alpha = (if (dark) 0.35f else 0.12f) * (1f - listen))
         val drop = Offset(0f, 0.6.dp.toPx())
-        val shade = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f)
-        drawCircle(shade, ringR, c + drop, style = Stroke(stroke))
-        drawCircle(shade, 1.1.dp.toPx(), c + drop)
-        drawCircle(markColor, ringR, c, style = Stroke(stroke))
-        drawCircle(markColor, 1.1.dp.toPx(), c)
+        if (ringA > 0.01f) {
+            drawCircle(shade.copy(alpha = shade.alpha * ringA), ringR, c + drop, style = Stroke(stroke))
+            drawCircle(markColor.copy(alpha = ringA), ringR, c, style = Stroke(stroke))
+        }
+        drawCircle(shade, dotR, c + drop)
+        drawCircle(markColor, dotR, c)
+        if (cancelAnim > 0.01f) {
+            val arm = 8.dp.toPx() * cancelAnim
+            rotate(degrees = 90f * (1f - cancelAnim), pivot = c) {
+                val w = 2.dp.toPx()
+                drawLine(markColor.copy(alpha = cancelAnim), c + Offset(-arm, -arm), c + Offset(arm, arm), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(markColor.copy(alpha = cancelAnim), c + Offset(-arm, arm), c + Offset(arm, -arm), w, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
     }
 }
