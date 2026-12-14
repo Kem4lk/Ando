@@ -539,6 +539,44 @@ private fun BarFramePicker() {
             BarFrameStore.setFill(context, it)
         }
     }
+    if (shape != BarFrameShape.NONE && fill == BarFrameFill.GLASS) {
+        val dark = BarFrameStore.glassDark.value
+        Choices("Cam tonu", listOf(false, true), dark, { if (it) "Koyu" else "Açık" }, { d ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(36.dp)) {
+                listOf("camera" to Color(0xFF7B5CFA), "sms_new" to Color(0xFF1FA463)).forEach { (id, accent) ->
+                    Box(Modifier.size(34.dp).then(barFrame(accent, shape = shape, fill = fill, glassDark = d)), contentAlignment = Alignment.Center) {
+                        BarGlyph(id, accent, style, Modifier.size(18.dp))
+                    }
+                }
+            }
+        }) { BarFrameStore.setGlassDark(context, it) }
+        Text(
+            "Cam saydamlığı",
+            style = MaterialTheme.typography.labelLarge,
+            color = AndoTextSecondary,
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+        )
+        var opacity by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(BarFrameStore.glassOpacity.value) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Text("Saydam", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
+            androidx.compose.material3.Slider(
+                value = opacity,
+                onValueChange = {
+                    opacity = it
+                    BarFrameStore.glassOpacity.value = it
+                },
+                onValueChangeFinished = { BarFrameStore.setGlassOpacity(context, opacity) },
+                valueRange = 0.15f..1f,
+                colors = androidx.compose.material3.SliderDefaults.colors(
+                    thumbColor = AndoTextPrimary,
+                    activeTrackColor = AndoTextPrimary,
+                    inactiveTrackColor = AndoSoft,
+                ),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            Text("Dolu", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
+        }
+    }
 }
 
 /** A row of choices, the chosen one filled. */

@@ -1,5 +1,7 @@
 package com.ando.launcher.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import android.content.Context
@@ -98,9 +100,14 @@ object BarFrameStore {
 
     val shape = mutableStateOf(BarFrameShape.CIRCLE)
     val fill = mutableStateOf(BarFrameFill.PLAIN)
+    /** Glass: dark (smoked) instead of light, and how solid it is (0.15 clear … 1 solid). */
+    val glassDark = mutableStateOf(false)
+    val glassOpacity = mutableStateOf(0.6f)
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        glassDark.value = p.getBoolean("bar_glass_dark", false)
+        glassOpacity.value = p.getFloat("bar_glass_opacity", 0.6f)
         shape.value = BarFrameShape.values().firstOrNull { it.name == p.getString("bar_frame_shape", null) } ?: BarFrameShape.CIRCLE
         fill.value = BarFrameFill.values().firstOrNull { it.name == p.getString("bar_frame_fill", null) } ?: BarFrameFill.PLAIN
     }
@@ -108,6 +115,16 @@ object BarFrameStore {
     fun setShape(context: Context, value: BarFrameShape) {
         shape.value = value
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("bar_frame_shape", value.name) }
+    }
+
+    fun setGlassDark(context: Context, value: Boolean) {
+        glassDark.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("bar_glass_dark", value) }
+    }
+
+    fun setGlassOpacity(context: Context, value: Float) {
+        glassOpacity.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putFloat("bar_glass_opacity", value) }
     }
 
     fun setFill(context: Context, value: BarFrameFill) {
@@ -134,15 +151,48 @@ fun barFrame(
     lit: Boolean = false,
     shape: BarFrameShape = BarFrameStore.shape.value,
     fill: BarFrameFill = BarFrameStore.fill.value,
+    glassDark: Boolean = BarFrameStore.glassDark.value,
+    glassOpacity: Float = BarFrameStore.glassOpacity.value,
 ): Modifier {
     val outline = BarFrameStore.outline(shape)
     return when {
         lit -> Modifier.clip(outline).background(AndoTextPrimary)
         shape == BarFrameShape.NONE -> Modifier.clip(outline)
-        fill == BarFrameFill.GLASS -> liquidGlass(outline, elevation = 6.dp)
+        fill == BarFrameFill.GLASS -> barGlass(outline, glassDark, glassOpacity)
         fill == BarFrameFill.TINT -> Modifier.clip(outline).background(accent)
         else -> Modifier.clip(outline).background(AndoCard)
     }
+}
+
+/**
+ * Glass for the top bar icons: light (frosted white) or dark (smoked), as see-through as chosen,
+ * with a bright rim along the top and a gloss across the upper half.
+ */
+fun barGlass(shape: androidx.compose.ui.graphics.Shape, dark: Boolean, opacity: Float): Modifier {
+    val o = opacity.coerceIn(0.1f, 1f)
+    val base = if (dark) Color(0xFF16161A) else Color.White
+    return Modifier
+        .shadow((2 + 6 * o).dp, shape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
+        .clip(shape)
+        .background(base.copy(alpha = o * if (dark) 0.85f else 0.75f))
+        .background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (dark) 0.18f else 0.5f),
+                0.5f to Color.White.copy(alpha = if (dark) 0.04f else 0.1f),
+                1f to Color.White.copy(alpha = 0f),
+            ),
+        )
+        .border(
+            1.dp,
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (dark) 0.35f else 0.9f),
+                    Color.White.copy(alpha = if (dark) 0.06f else 0.2f),
+                    Color.White.copy(alpha = if (dark) 0.14f else 0.45f),
+                ),
+            ),
+            shape,
+        )
 }
 
 /** How the browser and phone buttons at the bottom look (Ayarlar → Alt bar ikonları). */
