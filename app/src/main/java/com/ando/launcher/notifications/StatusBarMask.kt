@@ -181,7 +181,9 @@ class StatusBarMask(private val service: AccessibilityService) {
         val density = service.resources.displayMetrics.density
         // Exactly as on the cards: a 22dp icon with rounded corners, the name in Manrope 13sp bold, 8dp apart.
         val iconSize = minOf((22 * density).toInt(), (height - 2 * density).toInt().coerceAtLeast((12 * density).toInt()))
-        var start = (9 * density).toInt()
+        // The icon sits as far from the left edge as from the top edge (a little below the bar's middle).
+        val iconTop = ((height - iconSize) / 2 + (2 * density).toInt()).coerceAtLeast(0)
+        var start = iconTop
         if (Build.VERSION.SDK_INT >= 30) {
             val cutout = windowManager.currentWindowMetrics.windowInsets.displayCutout
             val hole = cutout?.boundingRectTop
@@ -190,9 +192,8 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         val row = android.widget.LinearLayout(service).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // A little below the bar's middle.
-            setPadding(start, (4 * density).toInt(), (16 * density).toInt(), 0)
+            gravity = Gravity.TOP
+            setPadding(start, iconTop, (16 * density).toInt(), 0)
             setBackgroundColor(color)
         }
         val icon = android.widget.ImageView(service).apply {
@@ -222,8 +223,10 @@ class StatusBarMask(private val service: AccessibilityService) {
             }
         }
         row.addView(text, android.widget.LinearLayout.LayoutParams(
-            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize,
         ).apply { marginStart = (8 * density).toInt() })
+        // The name centred on the icon.
+        text.gravity = Gravity.CENTER_VERTICAL
         labelIcon = icon
         labelText = text
         labelPackage = null
