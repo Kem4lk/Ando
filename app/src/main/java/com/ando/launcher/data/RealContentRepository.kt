@@ -370,14 +370,24 @@ class RealContentRepository(private val context: Context) {
             launchPackage(pkg)
             return if (what.isBlank()) "${word.replaceFirstChar { it.titlecase(tr) }} açıldı" else "${word.replaceFirstChar { it.titlecase(tr) }}: \"$what\" panoda, arama kutusuna yapıştır"
         }
-        // "X'i aç": an app by its name.
-        Regex("^(.+?)('?[a-zçğıöşü]{0,3})?\\s+(aç|başlat)$").find(low)?.let { m ->
-            val name = m.groupValues[1].trim()
-            (launchable.firstOrNull { it.second.lowercase(tr) == name } ?: launchable.firstOrNull { it.second.lowercase(tr).startsWith(name) })
-                ?.let { (pkg, label) ->
-                    launchPackage(pkg)
-                    return "$label açıldı"
-                }
+        // An app by its name, alone or with "aç" ("Spotify", "Spotify'ı aç", "YouTube uygulamasını aç").
+        run {
+            val name = low
+                .replace(Regex("\\s+(uygulamasını|uygulaması|uygulamayı)?\\s*(aç|başlat|açar mısın|açsana)\\s*$"), "")
+                .replace(Regex("\\s+(uygulamasını|uygulaması)$"), "")
+                .trim().trimEnd('.', '!', '?')
+            if (name.length < 2 || name.split(' ').size > 4) return@run
+            val bare = name.substringBefore('\'')
+            fun labelOf(p: Pair<String, String>) = p.second.lowercase(tr)
+            val app = launchable.firstOrNull { labelOf(it) == name || labelOf(it) == bare }
+                // The recogniser glues the ending on ("spotifyı"): a label the words start with.
+                ?: launchable.filter { labelOf(it).length >= 3 && (bare.startsWith(labelOf(it)) && bare.length - labelOf(it).length <= 3) }
+                    .maxByOrNull { labelOf(it).length }
+                ?: launchable.firstOrNull { bare.length >= 4 && labelOf(it).startsWith(bare) }
+            if (app != null) {
+                launchPackage(app.first)
+                return "${app.second} açıldı"
+            }
         }
         // Everything else: Claude, as a new chat.
         val claude = "com.anthropic.claude".takeIf { isInstalled(it) } ?: lastAiApp()?.first
