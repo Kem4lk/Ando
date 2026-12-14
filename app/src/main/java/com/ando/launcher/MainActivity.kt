@@ -1265,6 +1265,10 @@ private fun AllAppsDrawer(
         val searchBackdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
         val searchBackdrop = remember(searchBackdropLayer) { com.ando.launcher.ui.Backdrop(searchBackdropLayer) }
         searchBackdrop.tick = { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+        val aiApps = remember(apps) {
+            listOf("com.anthropic.claude", "com.openai.chatgpt", "com.google.android.apps.bard")
+                .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+        }
         Box(Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp).then(Modifier.backdropSource(searchBackdrop))) {
             Row(
@@ -1278,7 +1282,7 @@ private fun AllAppsDrawer(
                         .height(52.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .background(AndoCard)
-                        .padding(horizontal = 16.dp),
+                        .padding(start = 16.dp, end = if (aiApps.isEmpty()) 16.dp else 10.dp),
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
                     Box(Modifier.padding(start = 10.dp).weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -1315,6 +1319,20 @@ private fun AllAppsDrawer(
                             contentDescription = "Temizle",
                             tint = AndoTextTertiary,
                             modifier = Modifier.size(22.dp).clip(CircleShape).clickable { query = "" },
+                        )
+                    }
+                    // Claude, ChatGPT and Gemini at the right end of the bar: a tap opens the app, or
+                    // asks it what is typed as a new chat.
+                    aiApps.forEachIndexed { i, app ->
+                        androidx.compose.foundation.Image(
+                            app.icon,
+                            contentDescription = if (query.isBlank()) app.label else "${app.label}: sor",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .padding(start = if (i == 0) 10.dp else 6.dp)
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable { if (query.isBlank()) onLaunch(app) else onAskAi(app.packageName, query.trim()) },
                         )
                     }
                 }
@@ -1412,44 +1430,6 @@ private fun AllAppsDrawer(
                         }
                     }
                 }
-            }
-        }
-        // Claude, ChatGPT and Gemini just left of the close button: a tap opens the app, or asks it
-        // what is typed in the search bar as a new chat.
-        val aiApps = remember(apps) {
-            listOf("com.anthropic.claude", "com.openai.chatgpt", "com.google.android.apps.bard")
-                .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
-        }
-        if (aiApps.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
-                    .padding(bottom = 14.dp)
-                    .height(64.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    aiApps.forEach { app ->
-                        androidx.compose.foundation.Image(
-                            app.icon,
-                            contentDescription = if (query.isBlank()) app.label else "${app.label}: sor",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier
-                                .size(46.dp)
-                                .shadow(8.dp, CircleShape)
-                                .clip(CircleShape)
-                                .clickable { if (query.isBlank()) onLaunch(app) else onAskAi(app.packageName, query.trim()) },
-                        )
-                    }
-                }
-                Spacer(Modifier.width(64.dp + 32.dp))
-                Spacer(Modifier.weight(1f))
             }
         }
         com.ando.launcher.ui.GlassCloseButton(
