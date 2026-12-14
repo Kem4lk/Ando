@@ -222,19 +222,22 @@ class StatusBarMask(private val service: AccessibilityService) {
     /** The strip: the bar's colour, with "icon  App name" at the left, clear of a camera hole there. */
     private fun buildStrip(height: Int): View {
         val density = service.resources.displayMetrics.density
-        // Exactly as on the cards: a 22dp icon with rounded corners, the name in Manrope 13sp bold, 8dp apart.
-        val iconSize = minOf((22 * density).toInt(), (height - 2 * density).toInt().coerceAtLeast((12 * density).toInt()))
-        // The icon sits as far from the left edge as from the top edge (a little below the bar's middle).
-        val iconTop = ((height - iconSize) / 2 + (2 * density).toInt()).coerceAtLeast(0)
-        var start = iconTop
-        var end = iconTop
-        if (Build.VERSION.SDK_INT >= 30) {
-            val cutout = windowManager.currentWindowMetrics.windowInsets.displayCutout
-            val hole = cutout?.boundingRectTop
-            val width = windowManager.currentWindowMetrics.bounds.width()
-            if (hole != null && !hole.isEmpty && hole.centerX() < width / 3) start = maxOf(start, hole.right + (6 * density).toInt())
-            if (hole != null && !hole.isEmpty && hole.centerX() > width * 2 / 3) end = maxOf(end, width - hole.left + (6 * density).toInt())
-        }
+        val hole: Rect? = if (Build.VERSION.SDK_INT >= 30) {
+            windowManager.currentWindowMetrics.windowInsets.displayCutout?.boundingRectTop?.takeUnless { it.isEmpty }
+        } else null
+        val width = screenBounds().width()
+        // The icon is as tall as the camera hole and level with it; with no hole, 22dp as on the
+        // cards. The name is Manrope 13sp bold, 8dp from it, as on the cards.
+        val maxIcon = (height - 2 * density).toInt().coerceAtLeast((12 * density).toInt())
+        val iconSize = (hole?.height() ?: (22 * density).toInt()).coerceIn((14 * density).toInt(), maxIcon)
+        val iconTop = (hole?.let { it.centerY() - iconSize / 2 } ?: ((height - iconSize) / 2 + (2 * density).toInt()))
+            .coerceIn(0, (height - iconSize).coerceAtLeast(0))
+        // A comfortable step in from each edge, and clear of a hole in a corner.
+        val inset = (20 * density).toInt()
+        var start = inset
+        var end = inset
+        if (hole != null && hole.centerX() < width / 3) start = maxOf(start, hole.right + (8 * density).toInt())
+        if (hole != null && hole.centerX() > width * 2 / 3) end = maxOf(end, width - hole.left + (8 * density).toInt())
         val row = android.widget.LinearLayout(service).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
