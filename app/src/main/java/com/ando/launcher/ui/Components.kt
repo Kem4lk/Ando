@@ -638,7 +638,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                         Text(
                             text = when {
                                 cancelArmed -> "Bırak: sil"
-                                sending -> "Gönderiliyor: " + live.ifBlank { "…" }
+                                sending -> live.ifBlank { "…" }
                                 live.isBlank() -> "Dinliyor…"
                                 else -> live
                             },
@@ -826,7 +826,7 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, li
         Text(
             text = when {
                 state.cancelArmed -> "Bırak: sil"
-                state.recording && state.sending -> "Gönderiliyor · $label: " + state.live.ifBlank { "…" }
+                state.recording && state.sending -> "$label: " + state.live.ifBlank { "…" }
                 state.recording -> state.live.ifBlank { listeningText ?: "Dinliyor · bırakınca yeni $label sohbeti" }
                 else -> state.note.removePrefix("✓").trim()
             },

@@ -426,23 +426,7 @@ class AndoScreenReaderService : AccessibilityService() {
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
                 )
             }
-            addView(
-                TextView(context).apply {
-                    text = "Gönderiliyor…"
-                    textSize = 13f
-                    setTextColor(0xFFFFFFFF.toInt())
-                    setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
-                    background = GradientDrawable().apply {
-                        cornerRadius = 20 * density
-                        setColor(0xE6202024.toInt())
-                    }
-                },
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-                ).apply { bottomMargin = (56 * density).toInt() },
-            )
+            // No "sending" label: the home screen's picture alone covers the app while it goes.
             // A tap lifts the cover (the message keeps going) so nothing can trap the screen.
             setOnClickListener { hideCover() }
         }
