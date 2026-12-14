@@ -79,10 +79,10 @@ object BarIconStyleStore {
 
 /** A top-bar shortcut's glyph in the bar's style: outlined, solid in one colour, or solid in its own colour. */
 @Composable
-fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier) {
+fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier, tint: Color = AndoTextPrimary) {
     when (style) {
-        BarIconStyle.LINE -> LineIcon(id, AndoTextPrimary, modifier)
-        BarIconStyle.FILL -> FilledIcon(id, AndoTextPrimary, AndoCard, modifier)
+        BarIconStyle.LINE -> LineIcon(id, tint, modifier)
+        BarIconStyle.FILL -> FilledIcon(id, tint, AndoCard, modifier)
         BarIconStyle.COLOR -> FilledIcon(id, accent, AndoCard, modifier)
     }
 }
@@ -242,6 +242,10 @@ private fun linePaths(id: String): List<String> = when (id) {
     )
     "music" -> listOf("M30 64a10 10 0 1 0 0.01 0z", "M70 56a10 10 0 1 0 0.01 0z", "M40 74V26l40-8v48")
     "maps" -> listOf("M50 10a28 28 0 0 1 28 28c0 20-28 50-28 50s-28-30-28-50a28 28 0 0 1 28-28z", "M50 38a9 9 0 1 0 0.01 0z")
+    // A gear drawn as one outline, no hole in the middle.
+    "settings" -> listOf(
+        "M42.0 18.0L43.3 7.5L56.7 7.5L58.0 18.0L67.0 21.7L75.3 15.2L84.8 24.7L78.3 33.0L82.0 42.0L92.5 43.3L92.5 56.7L82.0 58.0L78.3 67.0L84.8 75.3L75.3 84.8L67.0 78.3L58.0 82.0L56.7 92.5L43.3 92.5L42.0 82.0L33.0 78.3L24.7 84.8L15.2 75.3L21.7 67.0L18.0 58.0L7.5 56.7L7.5 43.3L18.0 42.0L21.7 33.0L15.2 24.7L24.7 15.2L33.0 21.7Z",
+    )
     "bank" -> listOf("M50 12l38 20h-76z", "M12 86H88", "M24 44v30", "M50 44v30", "M76 44v30")
     else -> emptyList()
 }

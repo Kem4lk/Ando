@@ -65,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.outlined.Settings as OutlinedSettings
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -206,7 +205,8 @@ fun TopBar(
                 val gap = 3.dp.toPx()
                 val cell = (size.width - gap) / 2f
                 val corner = androidx.compose.ui.geometry.CornerRadius(cell * 0.3f)
-                val line = 1.8.dp.toPx()
+                // As thin as the other line icons (7% of their width).
+                val line = 1.45.dp.toPx()
                 for (r in 0..1) for (c in 0..1) {
                     if (barStyle == BarIconStyle.LINE) {
                         drawRoundRect(
@@ -320,16 +320,25 @@ fun TopBar(
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                if (barStyle == BarIconStyle.LINE) Icons.Outlined.OutlinedSettings else Icons.Filled.Settings,
-                contentDescription = "Ayarlar",
-                tint = when {
-                    settingsOpen -> AndoBackground
-                    barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
-                    else -> AndoTextPrimary
-                },
-                modifier = Modifier.size(24.dp),
-            )
+            if (barStyle == BarIconStyle.LINE) {
+                // One thin outline, as thin as the other line icons.
+                BarGlyph(
+                    "settings", AndoTextPrimary, BarIconStyle.LINE,
+                    Modifier.size(21.dp).semantics { contentDescription = "Ayarlar" },
+                    tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = "Ayarlar",
+                    tint = when {
+                        settingsOpen -> AndoBackground
+                        barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
+                        else -> AndoTextPrimary
+                    },
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Box {
