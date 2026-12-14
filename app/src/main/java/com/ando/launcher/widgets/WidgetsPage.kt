@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,12 +122,40 @@ fun WidgetsPage(host: AppWidgetHost, onAdd: (AppWidgetProviderInfo) -> Unit, onC
             if (picking) {
                 RoundButton(Icons.Filled.ArrowBack, AndoCard, tint = AndoTextPrimary, description = "Geri") { picking = false }
             }
-            Text(
-                if (picking) "Widget ekle" else "Widget'lar",
-                style = MaterialTheme.typography.headlineSmall,
-                color = AndoTextPrimary,
-                modifier = Modifier.padding(start = if (picking) 12.dp else 4.dp).weight(1f),
-            )
+            if (picking) {
+                Text(
+                    "Widget ekle",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = AndoTextPrimary,
+                    modifier = Modifier.padding(start = 12.dp).weight(1f),
+                )
+            } else {
+                // In place of a title: the weather now, then the day and the date.
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
+                val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
+                val today = androidx.compose.runtime.remember {
+                    java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale("tr")).format(java.util.Date())
+                        .replaceFirstChar { it.titlecase(java.util.Locale("tr")) }
+                }
+                androidx.compose.foundation.layout.Column(Modifier.padding(start = 4.dp).weight(1f)) {
+                    Text(
+                        if (weather != null) "${weather.temperature}° · ${weather.condition}" else today,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = AndoTextPrimary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    if (weather != null) {
+                        Text(
+                            today,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AndoTextSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
             if (!picking) {
                 if (ids.isNotEmpty()) {
                     RoundButton(
