@@ -662,6 +662,9 @@ fun LookSettings() {
     // One part open at a time, the top icons first: less to take in at once.
     var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LookSection(4, open, { open = it }, "Tema", "Açık, koyu ya da gün içinde", Color(0xFF8E8E93), Icons.Filled.BrightnessMedium) {
+            ThemePicker()
+        }
         LookSection(0, open, { open = it }, "Üst ikonlar", "Stil, zemin ve cam", Color(0xFF7B5CFA), Icons.Filled.Widgets) {
             BarIconStylePicker()
             BarFramePicker()
