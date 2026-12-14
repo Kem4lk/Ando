@@ -1362,10 +1362,10 @@ private fun AllAppsDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(26.dp))
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(28.dp))
                         .background(AndoCard)
-                        .padding(start = 16.dp, end = if (aiApps.isEmpty()) 16.dp else 10.dp),
+                        .padding(start = 16.dp, end = if (aiApps.isEmpty()) 16.dp else 6.dp),
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
                     Box(Modifier.padding(start = 10.dp).weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -1412,8 +1412,8 @@ private fun AllAppsDrawer(
                             contentDescription = if (query.isBlank()) app.label else "${app.label}: sor",
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier
-                                .padding(start = if (i == 0) 10.dp else 6.dp)
-                                .size(32.dp)
+                                .padding(start = if (i == 0) 12.dp else 10.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .clickable { if (query.isBlank()) onLaunch(app) else onAskAi(app.packageName, query.trim()) },
                         )
