@@ -163,18 +163,22 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             SentBubbles(entry.key, entry.accent, "Gönderildi", entry.ownReplies)
         }
         if (entry.actions.isNotEmpty()) {
+            // Whatever button is used, the card has done its job and goes away by itself.
+            val poof = com.ando.launcher.ui.LocalPoof.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                 entry.actions.take(3).forEach { action ->
                     if (action.dismiss) {
-                        val poof = com.ando.launcher.ui.LocalPoof.current
                         Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = {
                             action.onClick()
                             poof()
                         })
                     } else if (action.done != null) {
-                        DoneActionPill(action, Modifier.weight(1f, fill = false))
+                        DoneActionPill(action, Modifier.weight(1f, fill = false), onSettled = poof)
                     } else {
-                        Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = action.onClick)
+                        Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = {
+                            action.onClick()
+                            poof()
+                        })
                     }
                 }
             }
@@ -187,8 +191,15 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
  * turns green, a tick pops in and the label says what was done ("Okundu").
  */
 @Composable
-private fun DoneActionPill(action: EntryAction, modifier: Modifier = Modifier) {
+private fun DoneActionPill(action: EntryAction, modifier: Modifier = Modifier, onSettled: () -> Unit = {}) {
     var done by remember(action.label) { mutableStateOf(false) }
+    // The green tick shows for a moment, then the card puffs away.
+    androidx.compose.runtime.LaunchedEffect(done) {
+        if (done) {
+            kotlinx.coroutines.delay(750)
+            onSettled()
+        }
+    }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val background by androidx.compose.animation.animateColorAsState(
         if (done) AndoGreen.copy(alpha = 0.16f) else com.ando.launcher.ui.theme.AndoSoft,
