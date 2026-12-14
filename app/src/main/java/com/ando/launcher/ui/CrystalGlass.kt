@@ -251,7 +251,22 @@ fun DrawScope.drawClearGlass(
     }
     // Just enough body to be seen on a plain background.
     // A light frost: the blur above, plus a faint milky veil.
-    drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.05f else 0.12f) else (if (dark) 0.10f else 0.24f)), r, c)
+    drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.16f else 0.26f) else (if (dark) 0.22f else 0.36f)), r, c)
+    // A bright sheen from the top: whiter at the top, fading by the middle, like light on a glass bead.
+    drawCircle(
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (dark) 0.30f else 0.45f),
+            0.55f to Color.White.copy(alpha = 0.04f),
+            1f to Color.Transparent,
+            startY = c.y - r, endY = c.y + r,
+        ),
+        r, c,
+    )
+    // A soft highlight at the top left.
+    drawCircle(
+        Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.35f else 0.5f), Color.Transparent), c + Offset(-r * 0.35f, -r * 0.42f), r * 0.55f),
+        r * 0.55f, c + Offset(-r * 0.35f, -r * 0.42f),
+    )
     // Light gathers where the finger presses (and follows it).
     if (press > 0.01f) {
         val at = if (touch.isSpecified) touch else c
@@ -265,8 +280,8 @@ fun DrawScope.drawClearGlass(
         drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = (0.22f + 0.3f * level) * listen), glow.copy(alpha = 0.06f * listen), Color.Transparent), c, r), r, c)
     }
     // The rim: a hairline that catches the light at top-left and bottom-right.
-    val peak = if (dark) 0.85f else 1f
-    val low = if (dark) 0.10f else 0.35f
+    val peak = 1f
+    val low = if (dark) 0.32f else 0.5f
     rotate(degrees = tilt.x * 50f, pivot = c) {
         drawCircle(
             Brush.sweepGradient(
@@ -279,11 +294,11 @@ fun DrawScope.drawClearGlass(
                 1f to Color.White.copy(alpha = low),
                 center = c,
             ),
-            radius = r - 0.6.dp.toPx(), center = c, style = Stroke(1.2.dp.toPx()),
+            radius = r - 0.8.dp.toPx(), center = c, style = Stroke(1.6.dp.toPx()),
         )
     }
     // A faint inner band gives the glass its thickness.
-    drawCircle(Color.White.copy(alpha = if (dark) 0.05f else 0.12f), r - 2.6.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+    drawCircle(Color.White.copy(alpha = if (dark) 0.10f else 0.18f), r - 2.8.dp.toPx(), c, style = Stroke(3.dp.toPx()))
     // Listening: rings around it that open with the voice.
     if (listen > 0.01f) {
         val ringColor = if (cancel) Color(0xFFB0B4BC) else Color(0xFFFF5A6B)
