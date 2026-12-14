@@ -1414,10 +1414,10 @@ private val SIDE_BOTTOM = 22.dp + 40.dp - 28.dp
 @Composable
 private fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
     val style = com.ando.launcher.notifications.StripStyle
-    val corners = style.corners.value
-    val radius = style.radius.value.dp.dp
+    val corners = style.home.corners.value
+    val radius = style.home.radius.value.dp.dp
     val app = AndoBackground
-    val strip = androidx.compose.ui.graphics.Color(style.stripColor(app.toArgb()))
+    val strip = androidx.compose.ui.graphics.Color(style.home.stripColor(app.toArgb()))
     // Inner corners hang below the strip over what follows, taking no room: the shortcut row
     // stays right under the strip whatever the corners and their size.
     Box(
@@ -1531,7 +1531,10 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
             // Görünüm: the top row previewed live above the choices, staying put as they scroll.
             if (deeper) {
                 // Which theme's look is being set (both are kept), then that look previewed.
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) { com.ando.launcher.ui.LookThemeTarget() }
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                    com.ando.launcher.ui.LookThemeTarget()
+                    com.ando.launcher.ui.LookPlaceTarget()
+                }
                 com.ando.launcher.ui.LookPreview()
             }
             Column(

@@ -68,6 +68,9 @@ import com.ando.launcher.ui.theme.AndoTheme
  * the accessibility service draws it as a small glass row at the bottom of whatever app is open.
  * A swipe down tucks it into a little handle; a tap on the handle brings it back.
  */
+/** True inside the dock drawn over other apps, so its buttons follow the in-app look. */
+val LocalInApp = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 object DockShared {
     private const val PREFS = "ando_settings"
     private const val KEY = "dock_everywhere"
@@ -103,6 +106,7 @@ object DockShared {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         everywhere.value = p.getBoolean(KEY, false)
         matchTop.value = p.getBoolean("dock_match_top", false)
+        AppDockLook.load(context)
     }
 
     fun setMatchTop(context: Context, value: Boolean) {
@@ -185,7 +189,11 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         val v = ComposeView(service).apply {
             setViewTreeLifecycleOwner(this@DockOverlay)
             setViewTreeSavedStateRegistryOwner(this@DockOverlay)
-            setContent { AndoTheme { Base { Dock() } } }
+            setContent {
+                AndoTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalInApp provides true) { Base { Dock() } }
+                }
+            }
             // Where the dock's fade begins, so the app's colour is read just above it.
             addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> reservedPx = bottom - top }
         }
@@ -313,7 +321,7 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     private fun DockButton(item: DockShared.Item, modifier: Modifier) {
         val content: @Composable () -> Unit = {
             val icon = item.icon
-            val style = BottomIconStyleStore.current.value
+            val style = AppDockLook.bottomStyle.value
             if (item.actionIcon && !(style == BottomIconStyle.ORIGINAL && icon != null)) {
                 ActionIcon(
                     id = item.key,
@@ -333,7 +341,7 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         val spoken = item.onSpoken
         if (spoken != null) {
             val talk = androidx.compose.runtime.remember(item.key) { TalkState() }
-            val match = DockShared.matchTop.value
+            val match = AppDockLook.matchTop.value
             HoldToTalkButton(
                 state = talk,
                 onTap = item.onClick,

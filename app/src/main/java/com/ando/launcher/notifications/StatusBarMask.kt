@@ -131,7 +131,7 @@ class StatusBarMask(private val service: AccessibilityService) {
             if (now - shotAt > 4_000) shoot("home")
             return hide()
         }
-        val key = StripStyle.signature()
+        val key = StripStyle.app.signature()
         if (key != styleKey) {
             hide()
             styleKey = key
@@ -318,8 +318,8 @@ class StatusBarMask(private val service: AccessibilityService) {
     }
 
     private fun inkColor(): Int {
-        val shown = if (stripBg?.plain == true) color else StripStyle.stripColor(color)
-        return StripStyle.inkOn(shown)
+        val shown = if (stripBg?.plain == true) color else StripStyle.app.stripColor(color)
+        return StripStyle.app.inkOn(shown)
     }
 
     /** The time and the weather icon at the right, mirroring the app's name and icon at the left. */
@@ -327,7 +327,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         val clock = clockText ?: return
         val icon = weatherIcon ?: return
         val hm = if (android.text.format.DateFormat.is24HourFormat(service)) "HH:mm" else "h:mm"
-        val pattern = when (StripStyle.clock.value) {
+        val pattern = when (StripStyle.app.clock.value) {
             StripStyle.Clock.TIME -> hm
             // A wide space (an em space) keeps the day and date apart from the time.
             StripStyle.Clock.DAY -> "EEE\u2003$hm"
@@ -475,7 +475,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         tintLabel()
         // Under the row, the strip's paint (two-tone and rounded corners, Ayarlar → Üst şerit).
         val density2 = service.resources.displayMetrics.density
-        val bg = StripDrawable(height, StripStyle.corners.value, StripStyle.radius.value.dp * density2).apply { appColor = color }
+        val bg = StripDrawable(height, StripStyle.app.corners.value, StripStyle.app.radius.value.dp * density2).apply { appColor = color }
         stripBg = bg
         val frame = android.widget.FrameLayout(service).apply { background = bg }
         frame.addView(row, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, height))
@@ -488,7 +488,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             // Inward corners curve down below the bar.
-            height + if (StripStyle.corners.value == StripStyle.Corners.INNER) (StripStyle.radius.value.dp * service.resources.displayMetrics.density).toInt() else 0,
+            height + if (StripStyle.app.corners.value == StripStyle.Corners.INNER) (StripStyle.app.radius.value.dp * service.resources.displayMetrics.density).toInt() else 0,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or

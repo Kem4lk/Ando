@@ -516,7 +516,8 @@ fun DockSideButton(
     description: String? = null,
     content: @Composable () -> Unit,
 ) {
-    if (!DockShared.matchTop.value) {
+    val match = if (LocalInApp.current) AppDockLook.matchTop.value else DockShared.matchTop.value
+    if (!match) {
         GlassIconButton(onClick = onClick, backdrop = backdrop, modifier = modifier, size = size, description = description, content = content)
         return
     }

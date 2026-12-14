@@ -17,6 +17,10 @@ object LookProfiles {
         "bottom_icon_style", "action_icon_style", "dock_match_top",
         "strip_tone", "strip_corners", "strip_radius", "strip_clock", "strip_on_home", "strip_home_size",
         "strip_strength", "strip_custom_color", "strip_ink",
+        // The look over apps (Görünüm → Uygulama içi).
+        "strip_tone@app", "strip_corners@app", "strip_radius@app", "strip_clock@app",
+        "strip_strength@app", "strip_custom_color@app", "strip_ink@app",
+        "dock_match_top@app", "bottom_icon_style@app",
     )
 
     private fun name(dark: Boolean) = if (dark) "dark" else "light"

@@ -224,6 +224,33 @@ object BottomIconStyleStore {
     }
 }
 
+/**
+ * The dock over apps, set on its own (Görünüm → Uygulama içi): crystal or the top icons' frame,
+ * and the browser and phone icons. Until set, it follows the dock on home.
+ */
+object AppDockLook {
+    private const val PREFS = "ando_settings"
+    val matchTop = mutableStateOf(false)
+    val bottomStyle = mutableStateOf(BottomIconStyle.ORIGINAL)
+
+    fun load(context: Context) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        matchTop.value = if (p.contains("dock_match_top@app")) p.getBoolean("dock_match_top@app", false) else p.getBoolean("dock_match_top", false)
+        val name = p.getString("bottom_icon_style@app", null) ?: p.getString("bottom_icon_style", null)
+        bottomStyle.value = BottomIconStyle.values().firstOrNull { it.name == name } ?: BottomIconStyle.ORIGINAL
+    }
+
+    fun setMatchTop(context: Context, value: Boolean) {
+        matchTop.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("dock_match_top@app", value) }
+    }
+
+    fun setBottomStyle(context: Context, value: BottomIconStyle) {
+        bottomStyle.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("bottom_icon_style@app", value.name) }
+    }
+}
+
 /** A top-bar shortcut's glyph in the bar's style: outlined, solid in one colour, or solid in its own colour. */
 @Composable
 fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier, tint: Color = AndoTextPrimary, tile: Color? = null) {

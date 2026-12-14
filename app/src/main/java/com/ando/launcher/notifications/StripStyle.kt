@@ -29,49 +29,23 @@ object StripStyle {
 
     private const val PREFS = "ando_settings"
 
-    val tone = mutableStateOf(Tone.SAME)
-    val corners = mutableStateOf(Corners.NONE)
-    val radius = mutableStateOf(Radius.M)
-    val clock = mutableStateOf(Clock.TIME)
+    /** The strip on home and the strip over apps, each set on its own (Görünüm → Ana ekran / Uygulama içi). */
+    val home = StripLook("")
+    val app = StripLook("@app")
+    /** Which of the two Görünüm is setting now. */
+    val editingApp = mutableStateOf(false)
+    val edit: StripLook get() = if (editingApp.value) app else home
+
     /** The same strip, in home's colour, across the top of the home screen too. */
     val onHome = mutableStateOf(false)
     val homeSize = mutableStateOf(HomeSize.ROOMY)
-    /** How far "Açık" and "Koyu" move from the app's colour (0.04–0.6). */
-    val strength = mutableStateOf(0.16f)
-    val custom = mutableStateOf(0xFF000000.toInt())
-    val ink = mutableStateOf(Ink.AUTO)
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        tone.value = Tone.values().firstOrNull { it.name == p.getString("strip_tone", null) } ?: Tone.SAME
-        corners.value = Corners.values().firstOrNull { it.name == p.getString("strip_corners", null) } ?: Corners.NONE
-        radius.value = Radius.values().firstOrNull { it.name == p.getString("strip_radius", null) } ?: Radius.M
-        clock.value = Clock.values().firstOrNull { it.name == p.getString("strip_clock", null) } ?: Clock.TIME
+        home.load(p)
+        app.load(p)
         onHome.value = p.getBoolean("strip_on_home", false)
         homeSize.value = HomeSize.values().firstOrNull { it.name == p.getString("strip_home_size", null) } ?: HomeSize.ROOMY
-        strength.value = p.getFloat("strip_strength", 0.16f).coerceIn(0.04f, 0.6f)
-        custom.value = p.getInt("strip_custom_color", 0xFF000000.toInt())
-        ink.value = Ink.values().firstOrNull { it.name == p.getString("strip_ink", null) } ?: Ink.AUTO
-    }
-
-    fun setTone(context: Context, value: Tone) {
-        tone.value = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_tone", value.name) }
-    }
-
-    fun setCorners(context: Context, value: Corners) {
-        corners.value = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_corners", value.name) }
-    }
-
-    fun setRadius(context: Context, value: Radius) {
-        radius.value = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_radius", value.name) }
-    }
-
-    fun setClock(context: Context, value: Clock) {
-        clock.value = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_clock", value.name) }
     }
 
     fun setOnHome(context: Context, value: Boolean) {
@@ -84,57 +58,14 @@ object StripStyle {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_home_size", value.name) }
     }
 
-    fun setStrength(context: Context, value: Float) {
-        strength.value = value.coerceIn(0.04f, 0.6f)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putFloat("strip_strength", strength.value) }
-    }
-
-    fun setCustom(context: Context, value: Int) {
-        custom.value = value
-        tone.value = Tone.CUSTOM
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
-            putInt("strip_custom_color", value)
-            putString("strip_tone", Tone.CUSTOM.name)
-        }
-    }
-
-    fun setInk(context: Context, value: Ink) {
-        ink.value = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_ink", value.name) }
-    }
-
-    /** What, besides the tone, changes the strip's paint and words (for redrawing them). */
-    fun signature(): String = "${tone.value}|${corners.value}|${radius.value}|${strength.value}|${custom.value}|${ink.value}"
-
-    /** The strip's colour for an app coloured [app] (opaque, whatever the app's colour). */
-    fun stripColor(app: Int, t: Tone = tone.value, amount: Float = strength.value, fixed: Int = custom.value): Int {
-        val a = app or 0xFF000000.toInt()
-        val c = when (t) {
-            Tone.SAME -> a
-            Tone.LIGHTER -> ColorUtils.blendARGB(a, android.graphics.Color.WHITE, amount)
-            Tone.DARKER -> ColorUtils.blendARGB(a, android.graphics.Color.BLACK, amount)
-            Tone.INVERSE -> {
-                val inv = android.graphics.Color.rgb(
-                    255 - android.graphics.Color.red(a), 255 - android.graphics.Color.green(a), 255 - android.graphics.Color.blue(a),
-                )
-                // A mid tone's opposite is the same mid tone: then the far end instead.
-                if (ColorUtils.calculateContrast(inv, a) >= 1.8) inv
-                else if (ColorUtils.calculateLuminance(a) > 0.2) 0xFF111114.toInt() else 0xFFF4F4F7.toInt()
-            }
-            Tone.CUSTOM -> fixed
-        }
-        return c or 0xFF000000.toInt()
-    }
-
     private const val LIGHT_INK = 0xFFFFFFFF.toInt()
     private const val DARK_INK = 0xFF111114.toInt()
 
     /**
      * The words' and icons' colour on a strip coloured [strip]: the chosen ink when it reads well
-     * enough there (WCAG's 4.5:1 for text), otherwise whichever of
-     * white and near-black stands out more.
+     * enough there (WCAG's 4.5:1 for text), otherwise whichever of white and near-black stands out more.
      */
-    fun inkOn(strip: Int, choice: Ink = ink.value): Int {
+    fun inkOn(strip: Int, choice: Ink): Int {
         val bg = strip or 0xFF000000.toInt()
         val onLight = ColorUtils.calculateContrast(DARK_INK, bg)
         val onDark = ColorUtils.calculateContrast(LIGHT_INK, bg)
@@ -145,17 +76,114 @@ object StripStyle {
             Ink.BLACK -> if (onLight >= 4.5) DARK_INK else best
             Ink.TINTED -> {
                 // The strip's own hue, pushed toward the far end until it reads.
-                val pole = best
                 var amount = 0.6f
-                var c = ColorUtils.blendARGB(bg, pole, amount)
+                var c = ColorUtils.blendARGB(bg, best, amount)
                 while (ColorUtils.calculateContrast(c, bg) < 4.5 && amount < 1f) {
                     amount = (amount + 0.08f).coerceAtMost(1f)
-                    c = ColorUtils.blendARGB(bg, pole, amount)
+                    c = ColorUtils.blendARGB(bg, best, amount)
                 }
                 c or 0xFF000000.toInt()
             }
         }
     }
+}
+
+/**
+ * One strip's look: its colour (the app's own or a second tone of it, or a fixed colour), the
+ * words' colour, its lower corners and what the time shows. Saved under keys ending in [suffix];
+ * the strip over apps starts from home's until it is set on its own.
+ */
+class StripLook internal constructor(private val suffix: String) {
+    private val prefs = "ando_settings"
+    val tone = mutableStateOf(StripStyle.Tone.SAME)
+    val corners = mutableStateOf(StripStyle.Corners.NONE)
+    val radius = mutableStateOf(StripStyle.Radius.M)
+    val clock = mutableStateOf(StripStyle.Clock.TIME)
+    /** How far "Açık" and "Koyu" move from the app's colour (0.04–0.6). */
+    val strength = mutableStateOf(0.16f)
+    val custom = mutableStateOf(0xFF000000.toInt())
+    val ink = mutableStateOf(StripStyle.Ink.AUTO)
+
+    private fun key(name: String) = "$name$suffix"
+
+    internal fun load(p: android.content.SharedPreferences) {
+        fun str(name: String): String? = p.getString(key(name), null) ?: p.getString(name, null)
+        tone.value = StripStyle.Tone.values().firstOrNull { it.name == str("strip_tone") } ?: StripStyle.Tone.SAME
+        corners.value = StripStyle.Corners.values().firstOrNull { it.name == str("strip_corners") } ?: StripStyle.Corners.NONE
+        radius.value = StripStyle.Radius.values().firstOrNull { it.name == str("strip_radius") } ?: StripStyle.Radius.M
+        clock.value = StripStyle.Clock.values().firstOrNull { it.name == str("strip_clock") } ?: StripStyle.Clock.TIME
+        strength.value = (if (p.contains(key("strip_strength"))) p.getFloat(key("strip_strength"), 0.16f) else p.getFloat("strip_strength", 0.16f)).coerceIn(0.04f, 0.6f)
+        custom.value = if (p.contains(key("strip_custom_color"))) p.getInt(key("strip_custom_color"), 0xFF000000.toInt()) else p.getInt("strip_custom_color", 0xFF000000.toInt())
+        ink.value = StripStyle.Ink.values().firstOrNull { it.name == str("strip_ink") } ?: StripStyle.Ink.AUTO
+    }
+
+    private fun save(context: Context, block: android.content.SharedPreferences.Editor.() -> Unit) {
+        context.getSharedPreferences(prefs, Context.MODE_PRIVATE).edit { block() }
+    }
+
+    fun setTone(context: Context, value: StripStyle.Tone) {
+        tone.value = value
+        save(context) { putString(key("strip_tone"), value.name) }
+    }
+
+    fun setCorners(context: Context, value: StripStyle.Corners) {
+        corners.value = value
+        save(context) { putString(key("strip_corners"), value.name) }
+    }
+
+    fun setRadius(context: Context, value: StripStyle.Radius) {
+        radius.value = value
+        save(context) { putString(key("strip_radius"), value.name) }
+    }
+
+    fun setClock(context: Context, value: StripStyle.Clock) {
+        clock.value = value
+        save(context) { putString(key("strip_clock"), value.name) }
+    }
+
+    fun setStrength(context: Context, value: Float) {
+        strength.value = value.coerceIn(0.04f, 0.6f)
+        save(context) { putFloat(key("strip_strength"), strength.value) }
+    }
+
+    fun setCustom(context: Context, value: Int) {
+        custom.value = value
+        tone.value = StripStyle.Tone.CUSTOM
+        save(context) {
+            putInt(key("strip_custom_color"), value)
+            putString(key("strip_tone"), StripStyle.Tone.CUSTOM.name)
+        }
+    }
+
+    fun setInk(context: Context, value: StripStyle.Ink) {
+        ink.value = value
+        save(context) { putString(key("strip_ink"), value.name) }
+    }
+
+    /** What changes the strip's paint and words (for redrawing them). */
+    fun signature(): String = "${tone.value}|${corners.value}|${radius.value}|${strength.value}|${custom.value}|${ink.value}"
+
+    /** The strip's colour for an app coloured [app] (opaque, whatever the app's colour). */
+    fun stripColor(app: Int, t: StripStyle.Tone = tone.value): Int {
+        val a = app or 0xFF000000.toInt()
+        val c = when (t) {
+            StripStyle.Tone.SAME -> a
+            StripStyle.Tone.LIGHTER -> ColorUtils.blendARGB(a, android.graphics.Color.WHITE, strength.value)
+            StripStyle.Tone.DARKER -> ColorUtils.blendARGB(a, android.graphics.Color.BLACK, strength.value)
+            StripStyle.Tone.INVERSE -> {
+                val inv = android.graphics.Color.rgb(
+                    255 - android.graphics.Color.red(a), 255 - android.graphics.Color.green(a), 255 - android.graphics.Color.blue(a),
+                )
+                // A mid tone's opposite is the same mid tone: then the far end instead.
+                if (ColorUtils.calculateContrast(inv, a) >= 1.8) inv
+                else if (ColorUtils.calculateLuminance(a) > 0.2) 0xFF111114.toInt() else 0xFFF4F4F7.toInt()
+            }
+            StripStyle.Tone.CUSTOM -> custom.value
+        }
+        return c or 0xFF000000.toInt()
+    }
+
+    fun inkOn(strip: Int, choice: StripStyle.Ink = ink.value): Int = StripStyle.inkOn(strip, choice)
 }
 
 /**
@@ -197,7 +225,7 @@ internal class StripDrawable(
     override fun draw(canvas: android.graphics.Canvas) {
         val w = bounds.width().toFloat()
         val b = barHeight.toFloat()
-        val strip = if (plain) appColor else StripStyle.stripColor(appColor)
+        val strip = if (plain) appColor else StripStyle.app.stripColor(appColor)
         if (plain || corners == StripStyle.Corners.NONE || radius <= 0f) {
             paint.color = strip
             canvas.drawRect(0f, 0f, w, b, paint)

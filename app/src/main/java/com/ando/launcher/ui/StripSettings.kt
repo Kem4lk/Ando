@@ -92,7 +92,7 @@ object StripPaint {
 }
 
 /** A colour that reads on [on]: near-black on light, near-white on dark. */
-private fun ink(on: Color): Color = Color(StripStyle.inkOn(on.toArgb()))
+private fun ink(on: Color): Color = Color(StripStyle.edit.inkOn(on.toArgb()))
 
 /** The sample app the previews show the strip over. */
 private val PreviewApp = Color(0xFF5B7CFA)
@@ -152,7 +152,7 @@ private fun DrawScope.drawPhoneTop(
     }
 }
 
-private fun stripFor(tone: StripStyle.Tone, app: Color): Int = StripStyle.stripColor(app.toArgb(), tone)
+private fun stripFor(tone: StripStyle.Tone, app: Color): Int = StripStyle.edit.stripColor(app.toArgb(), tone)
 
 /** The fixed strip colours, five to a row; the chosen one ringed. */
 @Composable
@@ -175,7 +175,7 @@ private fun StripSwatches(selected: Int, onPick: (Int) -> Unit) {
                     ) {
                         if (on) {
                             Canvas(Modifier.size(14.dp)) {
-                                val ink = Color(StripStyle.inkOn(c))
+                                val ink = Color(StripStyle.inkOn(c, StripStyle.Ink.AUTO))
                                 val w = size.width
                                 val p = Path().apply {
                                     moveTo(w * 0.12f, w * 0.52f)
@@ -241,7 +241,8 @@ private fun OptionRow(content: @Composable RowScope.() -> Unit) {
 @Composable
 fun StripStylePicker() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val s = StripStyle
+    val s = StripStyle.edit
+    val inApp = StripStyle.editingApp.value
     val tone = s.tone.value
     val corners = s.corners.value
     val radius = s.radius.value
@@ -262,7 +263,7 @@ fun StripStylePicker() {
     androidx.compose.animation.AnimatedVisibility(tone == StripStyle.Tone.LIGHTER || tone == StripStyle.Tone.DARKER) {
         Column {
             SectionTitle("Ton farkı")
-            var amount by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(s.strength.value) }
+            var amount by androidx.compose.runtime.remember(s) { androidx.compose.runtime.mutableFloatStateOf(s.strength.value) }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                 Text("Az", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
                 androidx.compose.material3.Slider(
@@ -290,9 +291,10 @@ fun StripStylePicker() {
             StripSwatches(selected = s.custom.value) { s.setCustom(context, it) }
         }
     }
+    if (inApp) {
     SectionTitle("Yazı ve simge rengi")
     OptionRow {
-        val shown = StripStyle.stripColor(PreviewApp.toArgb())
+        val shown = s.stripColor(PreviewApp.toArgb())
         StripStyle.Ink.values().forEach { k ->
             OptionCard(k == s.ink.value, k.label, { s.setInk(context, k) }) {
                 Box(
@@ -305,7 +307,7 @@ fun StripStylePicker() {
                 ) {
                     Text(
                         "Aa 20:25",
-                        color = Color(StripStyle.inkOn(shown, k)),
+                        color = Color(s.inkOn(shown, k)),
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -320,6 +322,7 @@ fun StripStylePicker() {
         color = AndoTextTertiary,
         modifier = Modifier.padding(start = 4.dp, top = 6.dp),
     )
+    }
     SectionTitle("Köşeler")
     OptionRow {
         StripStyle.Corners.values().forEach { c ->
@@ -338,6 +341,7 @@ fun StripStylePicker() {
             }
         }
     }
+    if (inApp) {
     SectionTitle("Saat")
     OptionRow {
         val samples = mapOf(
@@ -367,23 +371,26 @@ fun StripStylePicker() {
             }
         }
     }
+    }
+    if (!inApp) {
     SectionTitle("Ana ekran")
     OptionRow {
         listOf(false, true).forEach { on ->
-            OptionCard(on == s.onHome.value, if (on) "Şerit ana ekranda da" else "Sadece uygulamalarda", { s.setOnHome(context, on) }) {
-                Canvas(Modifier.fillMaxWidth().aspectRatio(1.6f)) { drawPhoneTop(tone, corners, radius, home = true, homeOn = on, slim = s.homeSize.value == StripStyle.HomeSize.SLIM) }
+            OptionCard(on == StripStyle.onHome.value, if (on) "Şerit ana ekranda da" else "Sadece uygulamalarda", { StripStyle.setOnHome(context, on) }) {
+                Canvas(Modifier.fillMaxWidth().aspectRatio(1.6f)) { drawPhoneTop(tone, corners, radius, home = true, homeOn = on, slim = StripStyle.homeSize.value == StripStyle.HomeSize.SLIM) }
             }
         }
     }
-    if (s.onHome.value) {
+    if (StripStyle.onHome.value) {
         SectionTitle("Ana ekranda şerit boyu")
         OptionRow {
             StripStyle.HomeSize.values().forEach { size ->
-                OptionCard(size == s.homeSize.value, size.label, { s.setHomeSize(context, size) }) {
+                OptionCard(size == StripStyle.homeSize.value, size.label, { StripStyle.setHomeSize(context, size) }) {
                     Canvas(Modifier.fillMaxWidth().aspectRatio(1.6f)) { drawPhoneTop(tone, corners, radius, home = true, homeOn = true, slim = size == StripStyle.HomeSize.SLIM) }
                 }
             }
         }
+    }
     }
 }
 
@@ -504,11 +511,14 @@ fun LookPreview() {
             }
         }
     }
-    val corners = StripStyle.corners.value
-    val radius = StripStyle.radius.value.dp.dp
+    val inApp = StripStyle.editingApp.value
+    val look = StripStyle.edit
+    val corners = look.corners.value
+    val radius = look.radius.value.dp.dp
     androidx.compose.foundation.layout.Column(
         androidx.compose.ui.Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
     ) {
+        if (!inApp) {
         PreviewLabel("Ana ekran")
         // Home: the top row, in the strip when the strip is on home too.
         androidx.compose.foundation.layout.Box(
@@ -521,7 +531,7 @@ fun LookPreview() {
         ) {
             val onHome = StripStyle.onHome.value
             val app = com.ando.launcher.ui.theme.AndoBackground
-            val strip = Color(StripStyle.stripColor(app.toArgb()))
+            val strip = Color(look.stripColor(app.toArgb()))
             androidx.compose.foundation.layout.Box(
                 androidx.compose.ui.Modifier
                     .fillMaxWidth()
@@ -538,8 +548,10 @@ fun LookPreview() {
                 androidx.compose.ui.Modifier.padding(top = 58.dp).height(if (onHome && corners == StripStyle.Corners.INNER) radius + 6.dp else 10.dp),
             )
         }
+        } else {
         PreviewLabel("Uygulama içinde")
         AppStripPreview(corners, radius)
+        }
     }
 }
 
@@ -558,11 +570,11 @@ private fun PreviewLabel(text: String) {
 private fun AppStripPreview(corners: StripStyle.Corners, radius: androidx.compose.ui.unit.Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = Color(0xFF0B5D4E)
-    val strip = Color(StripStyle.stripColor(app.toArgb()))
-    val ink = Color(StripStyle.inkOn(strip.toArgb()))
+    val strip = Color(StripStyle.app.stripColor(app.toArgb()))
+    val ink = Color(StripStyle.app.inkOn(strip.toArgb()))
     val weather = androidx.compose.runtime.remember { com.ando.launcher.data.WeatherStore.current(context) }
     val hm = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-    val pattern = when (StripStyle.clock.value) {
+    val pattern = when (StripStyle.app.clock.value) {
         StripStyle.Clock.TIME -> hm
         StripStyle.Clock.DAY -> "EEE $hm"
         StripStyle.Clock.DATE -> "d MMM $hm"
