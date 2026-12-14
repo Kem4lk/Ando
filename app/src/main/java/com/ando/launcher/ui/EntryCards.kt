@@ -483,26 +483,67 @@ private fun TrackBody(c: EntryContent.Track, entry: TimelineEntry) {
 /** A video: its thumbnail across the card with a play button on it, then its name and channel. */
 @Composable
 private fun VideoBody(c: EntryContent.Track, entry: TimelineEntry) {
+    // The play button plays the video right here, in the card; "YouTube'da aç" goes to the app.
+    var playing by remember(c.title) { mutableStateOf(false) }
+    var videoId by remember(c.title) { mutableStateOf(com.ando.launcher.ui.VideoIds.cached(c.title)) }
+    androidx.compose.runtime.LaunchedEffect(playing) {
+        if (playing && videoId == null) {
+            videoId = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.ando.launcher.ui.VideoIds.find(c.title, c.artist) }
+            // Not found (no network, or nothing matched): the app takes over.
+            if (videoId == null) {
+                playing = false
+                entry.onClick?.invoke()
+            }
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.Black.copy(alpha = 0.35f))
-            .clickable { entry.onClick?.invoke() },
+            .background(Color.Black)
+            .then(if (playing) Modifier else Modifier.clickable { playing = true }),
         contentAlignment = Alignment.Center,
     ) {
-        c.art?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        Box(
-            modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = "Devam et", tint = Color.White, modifier = Modifier.size(32.dp))
+        val id = videoId
+        if (playing && id != null) {
+            com.ando.launcher.ui.YouTubePlayer(id, Modifier.fillMaxSize())
+        } else {
+            c.art?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            Box(
+                modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (playing) {
+                    androidx.compose.material3.CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                } else {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = "Burada oynat", tint = Color.White, modifier = Modifier.size(32.dp))
+                }
+            }
         }
     }
-    CardTitle(c.title, maxLines = 2, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-    if (c.artist.isNotBlank()) {
-        CardText(c.artist, maxLines = 1, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.padding(top = 2.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+        Column(Modifier.weight(1f)) {
+            CardTitle(c.title, maxLines = 2, color = Color.White, style = MaterialTheme.typography.titleMedium)
+            if (c.artist.isNotBlank()) {
+                CardText(c.artist, maxLines = 1, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Text(
+            "YouTube'da aç",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            modifier = Modifier
+                .padding(start = 10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.14f))
+                .clickable {
+                    playing = false
+                    entry.onClick?.invoke()
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }
 

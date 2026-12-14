@@ -700,13 +700,28 @@ class RealContentRepository(private val context: Context) {
                         key = "notif-$pkg-${n.whenMillis}-${n.title}-${n.text.hashCode()}",
                         appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
                         meta = relativeTime(n.whenMillis), timestampMillis = n.whenMillis,
-                        content = EntryContent.Generic(n.title.ifBlank { name }, n.text),
+                        // A message from a person (an Instagram DM, Messenger, Signal…) is a chat card:
+                        // their picture, the conversation, and a reply box while the app allows answering.
+                        content = if (n.isMessage) {
+                            EntryContent.Chat(
+                                sender = n.title.ifBlank { name },
+                                text = n.text,
+                                avatar = n.avatar,
+                                groupName = n.conversationTitle?.takeIf { n.isGroup || it != n.title },
+                            )
+                        } else {
+                            EntryContent.Generic(n.title.ifBlank { name }, n.text)
+                        },
                         onClick = {
                             val opened = n.contentIntent?.let { it.launch() } ?: false
                             if (!opened && !openShortcut(pkg, n.shortcutId)) launchPackage(pkg)
                         },
                         reply = n.replyAction?.let { action ->
-                            ReplySpec(placeholder = "Yanıtla…", chips = emptyList(), sentLabel = "$name ile gönderildi") { text -> sendNotificationReply(action, text) }
+                            ReplySpec(
+                                placeholder = "Yanıtla…",
+                                chips = if (n.isMessage) listOf("Tamam 👍", "Birazdan dönerim") else emptyList(),
+                                sentLabel = "$name ile gönderildi",
+                            ) { text -> sendNotificationReply(action, text) }
                         },
                         actions = n.actions.map { button -> EntryAction(button.label) { button.intent.launch() } },
                     )

@@ -140,6 +140,9 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 replyAction = replyAction,
                 actions = allActions.toButtons(),
                 shortcutId = notification.shortcutId?.takeIf { it.isNotBlank() },
+                isMessage = notification.category == Notification.CATEGORY_MESSAGE ||
+                    extras.containsKey(Notification.EXTRA_MESSAGES) ||
+                    extras.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$MessagingStyle",
             ),
         )
     }

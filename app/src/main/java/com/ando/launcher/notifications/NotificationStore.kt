@@ -32,6 +32,8 @@ data class CapturedNotification(
     val actions: List<NotificationButton> = emptyList(),
     /** The app's conversation shortcut (a chat, a thread); unlike [contentIntent] it survives restarts. */
     val shortcutId: String? = null,
+    /** A message from a person (Instagram DM, Messenger, Signal, ...), not an app notice. */
+    val isMessage: Boolean = false,
 )
 
 data class NotificationButton(val label: String, val intent: PendingIntent)
@@ -107,6 +109,7 @@ object NotificationStore {
                     item.conversationTitle?.let { put("conversation", it) }
                     put("group", item.isGroup)
                     item.shortcutId?.let { put("shortcut", it) }
+                    if (item.isMessage) put("msg", true)
                 },
             )
         }
@@ -124,6 +127,7 @@ object NotificationStore {
                 conversationTitle = if (obj.has("conversation")) obj.optString("conversation") else null,
                 isGroup = obj.optBoolean("group", false),
                 shortcutId = obj.optString("shortcut").takeIf { it.isNotBlank() },
+                isMessage = obj.optBoolean("msg", false),
             )
         }
     }.getOrDefault(emptyList())
