@@ -2,37 +2,43 @@ package com.ando.launcher.notifications
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityWindowInfo
 
 /**
- * While Agentic Launcher is the phone's home app, the status bar is never seen, in any app: other
- * apps cannot be told to hide it, so a black strip is laid exactly over it whenever the system shows
- * it. The strip lets touches through (pulling the shade down still works) and steps aside while the
- * shade is open or when an app is already full screen.
+ * While Agentic Launcher is the phone's home app, the status bar is never seen, in any app. Other
+ * apps cannot be told to hide it, so a strip is laid exactly over it the moment the system shows it,
+ * painted the colour of the app just under it (read from a screenshot, Android 11+), so the app
+ * simply seems to run up to the top edge. The strip lets touches through (the shade still pulls
+ * down) and steps aside while the shade is open or when the app is already full screen.
  */
 class StatusBarMask(private val service: AccessibilityService) {
     private val handler = Handler(Looper.getMainLooper())
     private val windowManager = service.getSystemService(AccessibilityService.WINDOW_SERVICE) as WindowManager
     private var view: View? = null
     private var shownHeight = 0
+    private var color = Color.BLACK
     private var homeCheckedAt = 0L
     private var isHome = false
     private var running = false
+    private var shotAt = 0L
+    private var shooting = false
 
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
             runCatching { update() }
-            handler.postDelayed(this, 250)
+            handler.postDelayed(this, 200)
         }
     }
 
@@ -48,6 +54,13 @@ class StatusBarMask(private val service: AccessibilityService) {
         hide()
     }
 
+    /** A window changed: look again right away instead of at the next tick. */
+    fun poke() {
+        if (!running) return
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
     private fun update() {
         val now = System.currentTimeMillis()
         if (now - homeCheckedAt > 5_000) {
@@ -59,7 +72,7 @@ class StatusBarMask(private val service: AccessibilityService) {
             }.getOrDefault(false)
         }
         if (!isHome) return hide()
-        val screen = windowManager.currentWindowMetricsBounds()
+        val screen = screenBounds()
         val bounds = Rect()
         var bar: Rect? = null
         var shadeOpen = false
@@ -70,7 +83,47 @@ class StatusBarMask(private val service: AccessibilityService) {
             else if (bounds.top <= 0 && bounds.height() in 1..(screen.height() / 8) && bounds.width() >= screen.width() * 0.8) bar = Rect(bounds)
         }
         val found = bar
-        if (found == null || shadeOpen) hide() else show(found.bottom)
+        if (found == null || shadeOpen) return hide()
+        show(found.bottom)
+        if (now - shotAt > 350) sampleColor(found.bottom, screen.width())
+    }
+
+    /** Reads the app's colour a little below the status bar and paints the strip with it. */
+    private fun sampleColor(barBottom: Int, width: Int) {
+        if (Build.VERSION.SDK_INT < 30 || shooting) return
+        shooting = true
+        shotAt = System.currentTimeMillis()
+        runCatching {
+            service.takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                service.mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                        shooting = false
+                        val buffer = result.hardwareBuffer
+                        runCatching {
+                            val full = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: return@runCatching
+                            val y = (barBottom + 3).coerceAtMost(full.height - 1)
+                            val line = Bitmap.createBitmap(full, 0, y, minOf(width, full.width), 1)
+                            val soft = line.copy(Bitmap.Config.ARGB_8888, false)
+                            val picks = listOf(0.08f, 0.3f, 0.5f, 0.7f, 0.92f).map { soft.getPixel((it * (soft.width - 1)).toInt(), 0) or 0xFF000000.toInt() }
+                            // The colour most of the row agrees on; else the middle one.
+                            val chosen = picks.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key ?: picks[2]
+                            soft.recycle(); line.recycle(); full.recycle()
+                            if (chosen != color) {
+                                color = chosen
+                                view?.setBackgroundColor(color)
+                            }
+                        }
+                        buffer.close()
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        shooting = false
+                    }
+                },
+            )
+        }.onFailure { shooting = false }
     }
 
     private fun show(height: Int) {
@@ -94,7 +147,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (current != null) {
             runCatching { windowManager.updateViewLayout(current, params) }
         } else {
-            val strip = View(service).apply { setBackgroundColor(Color.BLACK) }
+            val strip = View(service).apply { setBackgroundColor(color) }
             if (runCatching { windowManager.addView(strip, params) }.isSuccess) view = strip
         }
         shownHeight = height
@@ -107,13 +160,13 @@ class StatusBarMask(private val service: AccessibilityService) {
         shownHeight = 0
     }
 
-    private fun WindowManager.currentWindowMetricsBounds(): Rect =
+    private fun screenBounds(): Rect =
         if (Build.VERSION.SDK_INT >= 30) {
-            currentWindowMetrics.bounds
+            windowManager.currentWindowMetrics.bounds
         } else {
             val metrics = android.util.DisplayMetrics()
             @Suppress("DEPRECATION")
-            defaultDisplay.getRealMetrics(metrics)
+            windowManager.defaultDisplay.getRealMetrics(metrics)
             Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
         }
 }

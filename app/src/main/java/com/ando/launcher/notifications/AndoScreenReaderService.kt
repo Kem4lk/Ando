@@ -48,6 +48,10 @@ class AndoScreenReaderService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Any window coming or going: the status bar may have just appeared.
+        if (event != null && (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) {
+            statusBarMask?.poke()
+        }
         val packageName = event?.packageName?.toString() ?: return
         if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
         // Replies stream in as hundreds of content changes; one read per burst is enough.
