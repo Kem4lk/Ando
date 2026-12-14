@@ -904,17 +904,17 @@ fun LauncherScreen(
             .then(com.ando.launcher.ui.liquidGlass(RoundedCornerShape(50)))
             .clickable { currentOnPullDown() }
             .height(50.dp)
-            .padding(horizontal = 34.dp)
+            .padding(horizontal = 30.dp)
             .semantics { contentDescription = "Ara" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         // No words: a ring with a dot in its middle.
         val mark = AndoTextPrimary
-        androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+        androidx.compose.foundation.Canvas(Modifier.size(28.dp)) {
             val stroke = 2.2.dp.toPx()
             drawCircle(mark, radius = size.minDimension / 2 - stroke / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            drawCircle(mark, radius = 3.dp.toPx())
+            drawCircle(mark, radius = 2.dp.toPx())
         }
     }
     // WhatsApp, bottom left, opposite the AI button (hidden while that one is listening).
