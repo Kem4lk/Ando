@@ -145,6 +145,7 @@ import com.ando.launcher.data.USAGE_ACCESS
 import com.ando.launcher.model.ContactAvatar
 import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
 import androidx.compose.ui.layout.layout
@@ -1366,18 +1367,18 @@ private fun AllAppsDrawer(
                 .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
         }
         Box(Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp).then(Modifier.backdropSource(searchBackdrop))) {
+        // The apps scroll up beneath the search bar, which is glass: they show through it.
+        Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp).then(Modifier.backdropSource(searchBackdrop))) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
+                modifier = Modifier.align(Alignment.TopCenter).zIndex(1f).fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
                         .height(56.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(AndoCard)
+                        .then(com.ando.launcher.ui.liquidGlass(RoundedCornerShape(28.dp)))
                         .padding(start = 16.dp, end = if (aiApps.isEmpty()) 16.dp else 6.dp),
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
@@ -1440,7 +1441,8 @@ private fun AllAppsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 state = gridState,
                 // Room at the bottom so the last row clears the glass close button.
-                contentPadding = PaddingValues(bottom = 64.dp + 28.dp),
+                // Room at the top for the glass search bar the apps pass beneath.
+                contentPadding = PaddingValues(top = 10.dp + 56.dp + 14.dp, bottom = 64.dp + 28.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 gridItems(if (searching) appResults.take(8) else appResults, key = { "app-" + it.packageName }) { app ->
