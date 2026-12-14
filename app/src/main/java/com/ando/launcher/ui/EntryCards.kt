@@ -823,6 +823,20 @@ private fun SocialBody(c: EntryContent.Social, entry: TimelineEntry) {
             CardText(c.text, maxLines = 6, color = AndoTextPrimary, modifier = Modifier.padding(top = 3.dp))
         }
     }
+    // The post itself (the liked photo), as big as the card allows, never taller than wide.
+    c.picture?.let { pic ->
+        val ratio = (pic.width.toFloat() / pic.height.coerceAtLeast(1)).coerceIn(0.8f, 1.91f)
+        androidx.compose.foundation.Image(
+            bitmap = pic,
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .clip(RoundedCornerShape(16.dp)),
+        )
+    }
 }
 
 private val TEMPERATURE = Regex("""(-?\d{1,2})\s?°""")

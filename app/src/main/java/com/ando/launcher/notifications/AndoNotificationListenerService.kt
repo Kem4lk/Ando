@@ -13,6 +13,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.ando.launcher.data.AppCatalog
 import com.ando.launcher.util.toImageBitmap
 
@@ -128,6 +129,9 @@ class AndoNotificationListenerService : NotificationListenerService() {
             ?: runCatching { Notification.WearableExtender(notification).actions.firstOrNull { it.hasFreeFormInput() } }.getOrNull()
 
         val avatar = largeIconOf(notification, 96)
+        // The big picture (a liked post, a shared photo), kept a sensible size and on disk.
+        val pictureBitmap = pictureOf(notification)
+        if (pictureBitmap != null) NotificationPictures.save(applicationContext, packageName, sbn.postTime, pictureBitmap)
         // One-to-one chats carry the person's profile picture; keep it for the contacts strip.
         if (known && avatar != null && !isGroup && title.isNotBlank()) {
             com.ando.launcher.data.AvatarCache.save(applicationContext, title, avatar)
@@ -150,6 +154,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 isMessage = notification.category == Notification.CATEGORY_MESSAGE ||
                     extras.containsKey(Notification.EXTRA_MESSAGES) ||
                     extras.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$MessagingStyle",
+                picture = pictureBitmap?.asImageBitmap(),
             ),
         )
     }
@@ -161,6 +166,22 @@ class AndoNotificationListenerService : NotificationListenerService() {
         filter { it.remoteInputs.isNullOrEmpty() && it.actionIntent != null && !it.title.isNullOrBlank() }
             .take(3)
             .map { NotificationButton(it.title.toString(), it.actionIntent) }
+
+    /** The notification's big picture (BigPictureStyle), scaled to at most 720px across. */
+    private fun pictureOf(notification: Notification): android.graphics.Bitmap? = runCatching {
+        val extras = notification.extras
+        @Suppress("DEPRECATION")
+        val raw: android.graphics.Bitmap? = (extras.getParcelable(Notification.EXTRA_PICTURE) as? android.graphics.Bitmap)
+            ?: if (Build.VERSION.SDK_INT >= 31) {
+                (extras.getParcelable(Notification.EXTRA_PICTURE_ICON) as? android.graphics.drawable.Icon)
+                    ?.loadDrawable(applicationContext)
+                    ?.toBitmap()
+            } else null
+        raw?.let { b ->
+            if (b.width <= 720) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            else android.graphics.Bitmap.createScaledBitmap(b, 720, (b.height * 720f / b.width).toInt().coerceAtLeast(1), true)
+        }
+    }.getOrNull()
 
     private fun largeIconOf(notification: Notification, sizePx: Int): ImageBitmap? = runCatching {
         notification.getLargeIcon()?.loadDrawable(applicationContext)?.toImageBitmap(sizePx)

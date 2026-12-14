@@ -801,7 +801,10 @@ class RealContentRepository(private val context: Context) {
                 "mail" -> EntryContent.Email(sender = title, subject = n.text)
                 "chrome" -> EntryContent.Web(title, n.text)
                 "maps" -> EntryContent.Place(title, n.text)
-                in SOCIAL_APP_IDS -> EntryContent.Social(author = title, text = n.text, avatar = n.avatar)
+                in SOCIAL_APP_IDS -> EntryContent.Social(
+                    author = title, text = n.text, avatar = n.avatar,
+                    picture = n.picture ?: com.ando.launcher.notifications.NotificationPictures.load(context, installedPackage, n.whenMillis),
+                )
                 else -> EntryContent.Generic(title, n.text)
             }
             TimelineEntry(

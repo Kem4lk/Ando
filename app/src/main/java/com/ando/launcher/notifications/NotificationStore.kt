@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +35,33 @@ data class CapturedNotification(
     val shortcutId: String? = null,
     /** A message from a person (Instagram DM, Messenger, Signal, ...), not an app notice. */
     val isMessage: Boolean = false,
+    /** The picture the notification shows big (the liked post, a shared photo...), if any. */
+    val picture: ImageBitmap? = null,
 )
+
+/**
+ * Notification pictures kept on the phone (app cache), so a card still shows its photo after the
+ * app restarts. Named by app and time; the oldest are dropped beyond a few dozen.
+ */
+object NotificationPictures {
+    private fun dir(context: Context) = java.io.File(context.cacheDir, "notification_pictures").apply { mkdirs() }
+    private fun file(context: Context, pkg: String, whenMillis: Long) = java.io.File(dir(context), "${pkg}_$whenMillis.jpg")
+
+    fun save(context: Context, pkg: String, whenMillis: Long, bitmap: android.graphics.Bitmap) {
+        runCatching {
+            file(context, pkg, whenMillis).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+            dir(context).listFiles()?.sortedByDescending { it.lastModified() }?.drop(60)?.forEach { it.delete() }
+        }
+    }
+
+    private val memory = android.util.LruCache<String, ImageBitmap>(12)
+
+    fun load(context: Context, pkg: String, whenMillis: Long): ImageBitmap? = runCatching {
+        val f = file(context, pkg, whenMillis)
+        memory.get(f.name) ?: if (!f.exists()) null else
+            android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap()?.also { memory.put(f.name, it) }
+    }.getOrNull()
+}
 
 data class NotificationButton(val label: String, val intent: PendingIntent)
 
