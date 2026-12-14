@@ -269,6 +269,12 @@ private fun linePaths(id: String): List<String> = when (id) {
     "settings" -> listOf(
         "M42.0 18.0L43.3 7.5L56.7 7.5L58.0 18.0L67.0 21.7L75.3 15.2L84.8 24.7L78.3 33.0L82.0 42.0L92.5 43.3L92.5 56.7L82.0 58.0L78.3 67.0L84.8 75.3L75.3 84.8L67.0 78.3L58.0 82.0L56.7 92.5L43.3 92.5L42.0 82.0L33.0 78.3L24.7 84.8L15.2 75.3L21.7 67.0L18.0 58.0L7.5 56.7L7.5 43.3L18.0 42.0L21.7 33.0L15.2 24.7L24.7 15.2L33.0 21.7Z",
     )
+    // A pencil, tip at the bottom left: the top bar's settings button.
+    "edit" -> listOf(
+        "M16 84l5-21l46-46a9 9 0 0 1 13 0l3 3a9 9 0 0 1 0 13l-46 46z",
+        "M59 25l16 16",
+        "M21 63l16 16",
+    )
     "bank" -> listOf("M50 12l38 20h-76z", "M12 86H88", "M24 44v30", "M50 44v30", "M76 44v30")
     else -> emptyList()
 }

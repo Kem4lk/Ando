@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.BatteryStd
@@ -173,7 +174,7 @@ fun TopBar(
     endShortcuts: List<QuickAction> = emptyList(),
     onGrantPermission: (String) -> Unit = {},
 ) {
-    val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
+    val rotation by animateFloatAsState(if (settingsOpen) -20f else 0f, label = "pencil")
     val barStyle = BarIconStyleStore.current.value
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         // The time, in place of a heading; a tap opens the clock app.
@@ -323,13 +324,13 @@ fun TopBar(
             if (barStyle == BarIconStyle.LINE) {
                 // One thin outline, as thin as the other line icons.
                 BarGlyph(
-                    "settings", AndoTextPrimary, BarIconStyle.LINE,
+                    "edit", AndoTextPrimary, BarIconStyle.LINE,
                     Modifier.size(21.dp).semantics { contentDescription = "Ayarlar" },
                     tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
                 )
             } else {
                 Icon(
-                    Icons.Filled.Settings,
+                    Icons.Filled.Edit,
                     contentDescription = "Ayarlar",
                     tint = when {
                         settingsOpen -> AndoBackground
