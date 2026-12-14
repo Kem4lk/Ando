@@ -70,6 +70,11 @@ class AndoNotificationListenerService : NotificationListenerService() {
         // The listener is alive even when the home screen is not; any notification is a chance to look for an update.
         com.ando.launcher.update.Updater.check(applicationContext)
         val notification = sbn.notification
+        // A WhatsApp call (ringing or ongoing): remembered, so the phone button can show WhatsApp
+        // when that was the last call.
+        if (notification.category == Notification.CATEGORY_CALL && sbn.packageName in WHATSAPP_PACKAGES) {
+            getSharedPreferences("ando_settings", MODE_PRIVATE).edit().putLong("last_whatsapp_call", System.currentTimeMillis()).apply()
+        }
         val flags = notification.flags
         // "3 new messages from 2 chats" summaries duplicate the per-chat notifications.
         if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -322,6 +327,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
 
     private companion object {
         val IGNORED_LIVE_PACKAGES = setOf("android", "com.android.systemui")
+        val WHATSAPP_PACKAGES = setOf("com.whatsapp", "com.whatsapp.w4b")
         val LIVE_CATEGORIES = setOf(
             Notification.CATEGORY_NAVIGATION,
             Notification.CATEGORY_CALL,

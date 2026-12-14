@@ -1209,6 +1209,68 @@ class RealContentRepository(private val context: Context) {
         return launchFirst(pkg)
     }
 
+    /**
+     * WhatsApp's package when the last call was a WhatsApp call (newer than the last call in the
+     * phone's call log, or than the dialer's last use when the call log cannot be read).
+     */
+    private fun lastWhatsAppCall(): String? {
+        val wa = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { isInstalled(it) } ?: return null
+        val waCall = context.getSharedPreferences("ando_settings", Context.MODE_PRIVATE).getLong("last_whatsapp_call", 0L)
+        if (waCall <= 0L) return null
+        val phoneCall = if (hasPermission(Manifest.permission.READ_CALL_LOG)) {
+            runCatching {
+                context.contentResolver.query(
+                    CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.DATE), null, null, "${CallLog.Calls.DATE} DESC",
+                )?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
+            }.getOrDefault(0L)
+        } else {
+            val dialer = runCatching { (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage }.getOrNull()
+            runCatching {
+                val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                val now = System.currentTimeMillis()
+                usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(30), now)[dialer]?.lastTimeUsed ?: 0L
+            }.getOrDefault(0L)
+        }
+        return wa.takeIf { waCall > phoneCall }
+    }
+
+    /** Of the apps that open any web page, the one opened most recently (in the last two weeks). */
+    private fun lastUsedBrowser(): String? {
+        val browsers = packageManager.queryIntentActivities(
+            // A neutral address: apps that only open their own sites are left out.
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE), PackageManager.MATCH_ALL,
+        ).map { it.activityInfo.packageName }.distinct().filter { it != "android" && "resolver" !in it }
+        if (browsers.isEmpty()) return null
+        val used = runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val now = System.currentTimeMillis()
+            usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(14), now)
+        }.getOrNull().orEmpty()
+        return browsers.filter { (used[it]?.lastTimeUsed ?: 0L) > 0L }.maxByOrNull { used[it]?.lastTimeUsed ?: 0L }
+    }
+
+    private var waCallIcon: ImageBitmap? = null
+
+    /** WhatsApp's call icon: a white handset on WhatsApp green. */
+    private fun whatsAppCallIcon(): ImageBitmap {
+        waCallIcon?.let { return it }
+        val px = 144
+        val bitmap = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0xFF25D366.toInt()
+        canvas.drawCircle(px / 2f, px / 2f, px / 2f, paint)
+        val phone = androidx.core.graphics.PathParser.createPathFromPathData(
+            "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z",
+        )
+        val scale = px * 0.5f / 24f
+        canvas.translate(px * 0.25f, px * 0.25f)
+        canvas.scale(scale, scale)
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawPath(phone, paint)
+        return bitmap.asImageBitmap().also { waCallIcon = it }
+    }
+
     /** Which app a quick action opens: the phone's default for it where there is one. */
     private fun appBehind(id: String): String? {
         // How long each app was used this month: with no default set, the one you use wins.
@@ -1228,7 +1290,8 @@ class RealContentRepository(private val context: Context) {
         fun installed(vararg packages: String): String? = mostUsed(packages.filter { isInstalled(it) })
         return when (id) {
             "camera" -> resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-            "web" -> resolve(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+            // The browser used last (Chrome, Samsung Internet, Firefox...), else the default one.
+            "web" -> lastUsedBrowser() ?: resolve(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
             "calendar_add" -> resolve(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
                 ?: installed("com.google.android.calendar", "com.samsung.android.calendar")
             "phone_dial" -> resolve(Intent(Intent.ACTION_DIAL))
@@ -1679,6 +1742,17 @@ class RealContentRepository(private val context: Context) {
         }
         // Each action opens one known app, and shows that same app's icon in the "Uygulama" set.
         return actions.map { action ->
+            // The phone button follows the last call: a WhatsApp call shows WhatsApp's call icon and opens WhatsApp.
+            if (action.id == "phone_dial") {
+                val wa = runCatching { lastWhatsAppCall() }.getOrNull()
+                if (wa != null) {
+                    return@map action.copy(
+                        label = "WhatsApp araması",
+                        appIcon = whatsAppCallIcon(),
+                        onClick = { runCatching { packageManager.getLaunchIntentForPackage(wa)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
+                    )
+                }
+            }
             val pkg = runCatching { appBehind(action.id) }.getOrNull() ?: return@map action
             val fallback = action.onClick
             action.copy(
