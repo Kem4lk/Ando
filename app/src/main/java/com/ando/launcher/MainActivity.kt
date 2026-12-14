@@ -889,7 +889,9 @@ fun LauncherScreen(
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
     // Camera and messages sit in the top bar beside the widgets button.
     val barActions = remember(quickActions) { listOf("camera", "sms_new").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
-    val topActions = remember(quickActions) { quickActions.filter { it.id !in setOf("web", "phone_dial", "camera", "sms_new") } }
+    // Music sits at the right of the top bar, just left of settings.
+    val barEndActions = remember(quickActions) { quickActions.filter { it.id == "music" } }
+    val topActions = remember(quickActions) { quickActions.filter { it.id !in setOf("web", "phone_dial", "camera", "sms_new", "music") } }
     val pullModifier = Modifier.pointerInput(threshold) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -943,7 +945,7 @@ fun LauncherScreen(
     ) {
         item(key = "top-bar") { TopBar(
                 settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
-                shortcuts = barActions, onGrantPermission = onGrantPermission,
+                shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
             ) }
         if (settingsOpen) {
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }

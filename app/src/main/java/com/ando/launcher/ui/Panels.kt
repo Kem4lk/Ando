@@ -122,6 +122,32 @@ fun liveProgress(progress: Int, progressMax: Int, vararg texts: String): Triple<
     return Triple(0, 0, null)
 }
 
+/** A round, monochrome shortcut in the top bar (camera, messages, music). */
+@Composable
+private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit) {
+    val missing = action.missingPermission
+    Box(
+        modifier = Modifier
+            .padding(end = 8.dp)
+            .size(46.dp)
+            .clip(CircleShape)
+            .background(AndoCard)
+            .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Monochrome, like the rest of the bar: line icons whatever set the shortcuts use.
+        ActionIcon(
+            id = action.id,
+            accent = AndoTextPrimary,
+            style = ActionIconStyle.LINE,
+            enabled = missing == null,
+            contentDescription = action.label,
+            box = 46.dp,
+            glyph = 24.dp,
+        )
+    }
+}
+
 @Composable
 fun TopBar(
     settingsOpen: Boolean,
@@ -131,6 +157,8 @@ fun TopBar(
     onRestore: (String) -> Unit = {},
     /** Shortcuts kept right beside the widgets button (camera, messages). */
     shortcuts: List<QuickAction> = emptyList(),
+    /** Shortcuts on the right, just left of settings (music). */
+    endShortcuts: List<QuickAction> = emptyList(),
     onGrantPermission: (String) -> Unit = {},
 ) {
     val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
@@ -174,29 +202,7 @@ fun TopBar(
             }
         }
         // Camera and messages, right next to it, the same size.
-        shortcuts.forEach { action ->
-            val missing = action.missingPermission
-            Box(
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(AndoCard)
-                    .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
-                contentAlignment = Alignment.Center,
-            ) {
-                // Monochrome, like the rest of the bar: line icons whatever set the shortcuts use.
-                ActionIcon(
-                    id = action.id,
-                    accent = AndoTextPrimary,
-                    style = ActionIconStyle.LINE,
-                    enabled = missing == null,
-                    contentDescription = action.label,
-                    box = 46.dp,
-                    glyph = 24.dp,
-                )
-            }
-        }
+        shortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
@@ -256,6 +262,7 @@ fun TopBar(
             }
         }
         Spacer(Modifier.weight(1f))
+        endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
         // Settings, then the time at the far right.
         Box(
             modifier = Modifier
