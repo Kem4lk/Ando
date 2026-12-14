@@ -177,13 +177,16 @@ fun DrawScope.drawClearGlass(
     val c = center
     // It floats: a soft shadow gathered in a flat pool well below its middle (never seen through the glass).
     clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }, androidx.compose.ui.graphics.ClipOp.Difference) {
-        val sc = c + Offset(0f, r * 1.12f)
-        val sr = r * 0.9f
-        withTransform({ scale(1f, 0.3f, pivot = sc) }) {
+        val sc = c + Offset(0f, r * 1.32f)
+        val sr = r * 1.15f
+        withTransform({ scale(1f, 0.36f, pivot = sc) }) {
+            // Long, even falloff: a blurred shadow with no edge.
             drawCircle(
                 Brush.radialGradient(
-                    0f to Color.Black.copy(alpha = if (dark) 0.42f else 0.20f),
-                    0.45f to Color.Black.copy(alpha = if (dark) 0.20f else 0.09f),
+                    0f to Color.Black.copy(alpha = if (dark) 0.32f else 0.15f),
+                    0.3f to Color.Black.copy(alpha = if (dark) 0.22f else 0.10f),
+                    0.6f to Color.Black.copy(alpha = if (dark) 0.09f else 0.04f),
+                    0.85f to Color.Black.copy(alpha = if (dark) 0.025f else 0.01f),
                     1f to Color.Transparent,
                     center = sc, radius = sr,
                 ),
