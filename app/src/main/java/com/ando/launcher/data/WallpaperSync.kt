@@ -4,7 +4,6 @@ import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import com.ando.launcher.R
 
 /**
  * Keeps the home-screen wallpaper the same plain colour as Ando's background (light or dark,
@@ -18,7 +17,14 @@ object WallpaperSync {
     /** Slow (writes the wallpaper): call off the main thread. */
     fun apply(context: Context) {
         runCatching {
-            val color = context.resources.getColor(R.color.ando_background, context.theme)
+            // Ando's background as chosen (Ayarlar → Tema), not the phone's own light or dark.
+            com.ando.launcher.ui.theme.ThemeStore.refresh(context)
+            val color = android.graphics.Color.argb(
+                255,
+                (com.ando.launcher.ui.theme.AndoBackground.red * 255).toInt(),
+                (com.ando.launcher.ui.theme.AndoBackground.green * 255).toInt(),
+                (com.ando.launcher.ui.theme.AndoBackground.blue * 255).toInt(),
+            )
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (prefs.getInt(KEY_COLOR, 0) == color && prefs.contains(KEY_COLOR)) return
             val manager = WallpaperManager.getInstance(context)

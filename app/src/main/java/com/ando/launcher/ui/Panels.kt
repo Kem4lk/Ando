@@ -414,6 +414,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
                 }
             }
         }
+        ThemePicker()
         // The looks (icons, strip, colours) one level deeper.
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -589,6 +590,57 @@ private fun BarFramePicker() {
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             )
             Text("Dolu", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
+        }
+    }
+}
+
+/** Ayarlar → Tema: light, dark, or changing with the day (the default). */
+@Composable
+private fun ThemePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val selected = com.ando.launcher.ui.theme.ThemeStore.mode
+    Text(
+        "Tema",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        com.ando.launcher.ui.theme.ThemeMode.values().forEach { mode ->
+            val isSelected = mode == selected
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .clickable { com.ando.launcher.ui.theme.ThemeStore.set(context, mode) }
+                    .padding(vertical = 10.dp),
+            ) {
+                // A little round picture: white, black, or half and half with a sun and moon line.
+                androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
+                    val r = size.minDimension / 2f
+                    val light = Color(0xFFF4F4F7)
+                    val dark = Color(0xFF16161B)
+                    when (mode) {
+                        com.ando.launcher.ui.theme.ThemeMode.LIGHT -> drawCircle(light, r)
+                        com.ando.launcher.ui.theme.ThemeMode.DARK -> drawCircle(dark, r)
+                        com.ando.launcher.ui.theme.ThemeMode.AUTO -> {
+                            drawArc(light, 90f, 180f, true)
+                            drawArc(dark, -90f, 180f, true)
+                        }
+                    }
+                    drawCircle(Color(0x33888890), r - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                }
+                Text(
+                    mode.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isSelected) AndoTextPrimary else AndoTextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
     }
 }

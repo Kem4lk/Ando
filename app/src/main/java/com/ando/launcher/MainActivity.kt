@@ -353,6 +353,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.BarIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarFrameStore.load(applicationContext)
         com.ando.launcher.ui.DockShared.load(applicationContext)
+        com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)
         com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.StripStyle.load(applicationContext)
         com.ando.launcher.lock.LockScreenSettings.load(applicationContext)
@@ -364,6 +365,11 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AndoTheme {
+                // The window behind the screens follows the chosen theme too.
+                val darkNow = com.ando.launcher.ui.theme.AndoPalette.dark
+                androidx.compose.runtime.LaunchedEffect(darkNow) {
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(AndoBackground.toArgb()))
+                }
                 val tick by refreshTick
                 val notificationSnapshot by NotificationStore.byPackage.collectAsState()
                 val mediaSnapshot by MediaHistoryStore.byPackage.collectAsState()
@@ -840,6 +846,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.ando.launcher.ui.theme.ThemeStore.refresh(applicationContext)
         com.ando.launcher.ui.LaunchMotion.gone()
         hideStatusBar()
         window.decorView.removeCallbacks(barsWatch)

@@ -147,6 +147,7 @@ class AndoScreenReaderService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)
         statusBarMask = StatusBarMask(this).also { it.start() }
         lockTrigger = com.ando.launcher.lock.LockOverlay(this).also { it.start() }
         dock = com.ando.launcher.ui.DockOverlay(this).also { it.start() }
