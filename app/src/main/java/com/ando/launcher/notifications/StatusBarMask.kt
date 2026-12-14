@@ -397,9 +397,9 @@ class StatusBarMask(private val service: AccessibilityService) {
             .coerceIn(0, (height - iconSize).coerceAtLeast(0))
         // A comfortable step in from each edge, and clear of a hole in a corner.
         val inset = (20 * density).toInt()
-        // A little more room at the left, before the app's icon.
+        // A little more room at each side: the time sits as far from the right edge as the app's icon from the left.
         var start = inset + (8 * density).toInt()
-        var end = inset
+        var end = start
         if (hole != null && hole.centerX() < width / 3) start = maxOf(start, hole.right + (8 * density).toInt())
         if (hole != null && hole.centerX() > width * 2 / 3) end = maxOf(end, width - hole.left + (8 * density).toInt())
         val row = android.widget.LinearLayout(service).apply {

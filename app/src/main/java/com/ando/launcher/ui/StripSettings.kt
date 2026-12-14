@@ -598,7 +598,7 @@ private fun AppStripPreview(corners: StripStyle.Corners, radius: androidx.compos
     ) {
         androidx.compose.foundation.layout.Row(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            modifier = androidx.compose.ui.Modifier.fillMaxWidth().height(bar).padding(start = 18.dp, end = 14.dp),
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth().height(bar).padding(start = 18.dp, end = 18.dp),
         ) {
             androidx.compose.foundation.layout.Box(
                 androidx.compose.ui.Modifier.size(16.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF25D366)),
