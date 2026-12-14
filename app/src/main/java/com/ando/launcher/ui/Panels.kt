@@ -407,6 +407,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
         }
         BarIconStylePicker()
         BottomIconStylePicker()
+        StripStylePicker()
         ActionIconStylePicker()
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -459,6 +460,55 @@ private fun BarIconStylePicker() {
                     color = if (isSelected) AndoTextPrimary else AndoTextSecondary,
                     maxLines = 1,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Üst şerit": the strip over the status bar in the app's colour or a second tone of it, and its
+ * lower corners straight, rounded inward or outward, in S, M or L.
+ */
+@Composable
+private fun StripStylePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val style = com.ando.launcher.notifications.StripStyle
+    Text(
+        "Üst şerit",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+    )
+    ChoiceRow(com.ando.launcher.notifications.StripStyle.Tone.values().toList(), style.tone.value, { it.label }) { style.setTone(context, it) }
+    Spacer(Modifier.height(6.dp))
+    ChoiceRow(com.ando.launcher.notifications.StripStyle.Corners.values().toList(), style.corners.value, { it.label }) { style.setCorners(context, it) }
+    if (style.corners.value != com.ando.launcher.notifications.StripStyle.Corners.NONE) {
+        Spacer(Modifier.height(6.dp))
+        ChoiceRow(com.ando.launcher.notifications.StripStyle.Radius.values().toList(), style.radius.value, { it.label }) { style.setRadius(context, it) }
+    }
+}
+
+/** A row of choices, the chosen one filled. */
+@Composable
+private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        options.forEach { option ->
+            val isSelected = option == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isSelected) AndoTextPrimary else AndoSoft)
+                    .clickable { onPick(option) }
+                    .padding(vertical = 9.dp),
+            ) {
+                Text(
+                    label(option),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) AndoBackground else AndoTextPrimary,
+                    maxLines = 1,
                 )
             }
         }

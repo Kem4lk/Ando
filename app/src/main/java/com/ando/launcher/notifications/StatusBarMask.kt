@@ -37,6 +37,9 @@ class StatusBarMask(private val service: AccessibilityService) {
     private var rightState = ""
     private var labelPackage: String? = null
     private var shownHeight = 0
+    private var stripBg: StripDrawable? = null
+    /** The strip style the shown strip was built with; a change rebuilds it. */
+    private var styleKey = ""
     private var color = Color.BLACK
     private var homeCheckedAt = 0L
     private var isHome = false
@@ -59,6 +62,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (running) return
         running = true
         active = this
+        StripStyle.load(service)
         handler.post(tick)
     }
 
@@ -102,12 +106,19 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         val found = bar
         if (found == null || shadeOpen) return hide()
+        val key = "${StripStyle.tone.value}|${StripStyle.corners.value}|${StripStyle.radius.value}"
+        if (key != styleKey) {
+            hide()
+            styleKey = key
+        }
         if (launcherInFront) {
             setColor(homeColor)
             show(found.bottom)
             blankLabels()
+            stripBg?.plain = true
             return
         }
+        stripBg?.plain = false
         // Another app came to the front: its known colour right away, and a fresh reading as soon as allowed.
         val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
         if (pkg != null && pkg != frontPackage) {
@@ -140,7 +151,8 @@ class StatusBarMask(private val service: AccessibilityService) {
                             val y = (barBottom + 1).coerceAtMost(full.height - 1)
                             val line = Bitmap.createBitmap(full, 0, y, minOf(width, full.width), 1)
                             val soft = line.copy(Bitmap.Config.ARGB_8888, false)
-                            val picks = listOf(0.04f, 0.2f, 0.35f, 0.5f, 0.65f, 0.8f, 0.96f).map { soft.getPixel((it * (soft.width - 1)).toInt(), 0) or 0xFF000000.toInt() }
+                            // Clear of the corners, where an inward-rounded strip reaches below the bar.
+                            val picks = listOf(0.12f, 0.24f, 0.37f, 0.5f, 0.63f, 0.76f, 0.88f).map { soft.getPixel((it * (soft.width - 1)).toInt(), 0) or 0xFF000000.toInt() }
                             // The colour most of the row agrees on; else the middle one.
                             val chosen = picks.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key ?: picks[3]
                             soft.recycle(); line.recycle(); full.recycle()
@@ -161,7 +173,7 @@ class StatusBarMask(private val service: AccessibilityService) {
     private fun setColor(value: Int) {
         if (value == color) return
         color = value
-        view?.setBackgroundColor(value)
+        stripBg?.appColor = value
         tintLabel()
     }
 
@@ -173,7 +185,8 @@ class StatusBarMask(private val service: AccessibilityService) {
     }
 
     private fun inkColor(): Int {
-        val light = androidx.core.graphics.ColorUtils.calculateLuminance(color) > 0.5
+        val shown = if (stripBg?.plain == true) color else StripStyle.stripColor(color)
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(shown) > 0.5
         return if (light) 0xFF16161B.toInt() else 0xFFF2F2F5.toInt()
     }
 
@@ -252,7 +265,6 @@ class StatusBarMask(private val service: AccessibilityService) {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
             setPadding(start, iconTop, end, 0)
-            setBackgroundColor(color)
         }
         val icon = android.widget.ImageView(service).apply {
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -310,7 +322,13 @@ class StatusBarMask(private val service: AccessibilityService) {
         labelText = text
         labelPackage = null
         tintLabel()
-        return row
+        // Under the row, the strip's paint (two-tone and rounded corners, Ayarlar → Üst şerit).
+        val density2 = service.resources.displayMetrics.density
+        val bg = StripDrawable(height, StripStyle.corners.value, StripStyle.radius.value.dp * density2).apply { appColor = color }
+        stripBg = bg
+        val frame = android.widget.FrameLayout(service).apply { background = bg }
+        frame.addView(row, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, height))
+        return frame
     }
 
     private fun show(height: Int) {
@@ -318,13 +336,14 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (current != null && height == shownHeight) return
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            height,
+            // Inward corners curve down below the bar.
+            height + if (StripStyle.corners.value == StripStyle.Corners.INNER) (StripStyle.radius.value.dp * service.resources.displayMetrics.density).toInt() else 0,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.OPAQUE,
+            PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             if (Build.VERSION.SDK_INT >= 28) {
@@ -356,6 +375,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         val current = view ?: return
         runCatching { windowManager.removeView(current) }
         view = null
+        stripBg = null
         labelIcon = null
         labelText = null
         clockText = null
