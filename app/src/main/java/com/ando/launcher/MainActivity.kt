@@ -145,6 +145,8 @@ import com.ando.launcher.data.USAGE_ACCESS
 import com.ando.launcher.model.ContactAvatar
 import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
 import com.ando.launcher.model.TimelineEntry
 import com.ando.launcher.notifications.AndoNotificationListenerService
 import com.ando.launcher.notifications.LiveStore
@@ -960,10 +962,38 @@ fun LauncherScreen(
     // The top bar and the shortcut row stay put; only the feed scrolls.
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(110.dp) }
+    // The shortcut row tucks away while scrolling down the feed and comes back on the way up (or at
+    // the top); the top bar stays. It follows a spring, so it settles with a little give.
+    val appsReveal = remember { androidx.compose.animation.core.Animatable(1f) }
+    var appsShown by remember { mutableStateOf(true) }
+    val revealSlop = with(density) { 28.dp.toPx() }
+    val revealConnection = remember(revealSlop) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var travel = 0f
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                val dy = available.y
+                // A change of direction starts the count again, so a small wobble does nothing.
+                if (dy != 0f && (dy > 0f) != (travel > 0f)) travel = 0f
+                travel += dy
+                if (travel < -revealSlop) appsShown = false
+                if (travel > revealSlop) appsShown = true
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    val atTop by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40 } }
+    androidx.compose.runtime.LaunchedEffect(appsShown, atTop, settingsOpen) {
+        val show = appsShown || atTop || settingsOpen
+        appsReveal.animateTo(
+            if (show) 1f else 0f,
+            if (show) androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 340f)
+            else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 520f),
+        )
+    }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().imePadding().then(pullModifier).then(Modifier.backdropSource(backdrop)),
+        modifier = Modifier.fillMaxSize().imePadding().nestedScroll(revealConnection).then(pullModifier).then(Modifier.backdropSource(backdrop)),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -1044,11 +1074,12 @@ fun LauncherScreen(
     }
     // The fixed header: cards scrolling up pass beneath it and fade out under its gradient.
     Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
-            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+            // The list's top space follows the full header only, so the cards do not jump while the
+            // shortcut row tucks away; the fade simply moves up with it.
+            .onSizeChanged { if (appsReveal.value >= 0.999f) headerHeight = with(density) { it.height.toDp() } }
             // Solid ground behind the two rows, then a clear fade below them that cards slip into.
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -1065,7 +1096,20 @@ fun LauncherScreen(
             settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
             shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
         )
-        if (topActions.isNotEmpty()) QuickActionsGrid(actions = topActions, onGrantPermission = onGrantPermission)
+        if (topActions.isNotEmpty()) {
+            Box(
+                Modifier.layout { measurable, constraints ->
+                    // The row's space closes with it (never below nothing, even as the spring overshoots).
+                    val placeable = measurable.measure(constraints)
+                    val h = (placeable.height * appsReveal.value.coerceIn(0f, 1f)).roundToInt()
+                    layout(placeable.width, h) { placeable.placeRelative(0, 0) }
+                },
+            ) {
+                Box(Modifier.padding(top = 14.dp)) {
+                    QuickActionsGrid(actions = topActions, onGrantPermission = onGrantPermission, reveal = { appsReveal.value })
+                }
+            }
+        }
     }
     // Holding the AI button: what is said fills the space left of it, in place of search.
     val talk = remember { com.ando.launcher.ui.TalkState() }

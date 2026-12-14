@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.Settings as OutlinedSettings
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -502,7 +503,13 @@ private fun ActionIconStylePicker() {
 
 /** Things you'd *do* (take a photo, add an event…) as a 3-column grid of tiles. */
 @Composable
-fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> Unit) {
+fun QuickActionsGrid(
+    actions: List<QuickAction>,
+    onGrantPermission: (String) -> Unit,
+    /** 1 = shown, 0 = tucked away; read only while drawing. The icons follow it one after another, left to right. */
+    reveal: () -> Float = { 1f },
+) {
+    val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     // All in one row across, no frames: the icons themselves grow to fill the width, evenly spaced.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val row = actions.take(8)
@@ -513,10 +520,21 @@ fun QuickActionsGrid(actions: List<QuickAction>, onGrantPermission: (String) -> 
             horizontalArrangement = if (n > 1) Arrangement.SpaceBetween else Arrangement.Center,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            row.forEach { action ->
+            row.forEachIndexed { i, action ->
                 val missing = action.missingPermission
                 Box(
                     modifier = Modifier
+                        .graphicsLayer {
+                            // A wave: each icon starts a little after the one to its left.
+                            val p = reveal()
+                            val local = (p * 1.5f - 0.5f * i / (n - 1).coerceAtLeast(1)).coerceAtMost(1.15f)
+                            val shown = local.coerceIn(0f, 1f)
+                            alpha = shown * shown
+                            val sc = 0.55f + 0.45f * local.coerceAtLeast(0f)
+                            scaleX = sc
+                            scaleY = sc
+                            translationY = -(1f - shown) * lift
+                        }
                         .size(box)
                         .clip(RoundedCornerShape(box * 0.28f))
                         .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
