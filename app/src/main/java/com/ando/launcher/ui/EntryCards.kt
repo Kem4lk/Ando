@@ -868,3 +868,47 @@ private fun GenericBody(title: String, text: String) {
     CardTitle(title, maxLines = 2)
     CardText(text, maxLines = 3, modifier = Modifier.padding(top = 3.dp))
 }
+
+
+/** A card that is only an app's name and time (an app was opened): it can share a row with others. */
+fun isCompactEntry(entry: TimelineEntry): Boolean =
+    entry.content is EntryContent.AppOpened && (entry.content as EntryContent.AppOpened).page == null &&
+        entry.reply == null && entry.ownReplies.isEmpty() && entry.actions.isEmpty()
+
+/**
+ * Up to three app cards side by side. Two keep the usual line (icon, name, time); three stack the
+ * icon and time above the name so the name still fits.
+ */
+@Composable
+fun CompactEntryRow(
+    entries: List<TimelineEntry>,
+    tile: @Composable (TimelineEntry, @Composable () -> Unit) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        entries.forEach { entry ->
+            Box(Modifier.weight(1f)) {
+                tile(entry) {
+                    FeedCard(onClick = entry.onClick) {
+                        if (entries.size < 3) {
+                            SourceLine(entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta)
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                AppGlyph(entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent)
+                                Spacer(Modifier.weight(1f))
+                                Text(entry.meta, style = MaterialTheme.typography.labelMedium, color = AndoTextTertiary, maxLines = 1)
+                            }
+                            Text(
+                                entry.appName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AndoTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

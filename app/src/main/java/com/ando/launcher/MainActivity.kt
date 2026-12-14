@@ -883,7 +883,25 @@ fun LauncherScreen(
         timeline.forEach { rows += it.timestampMillis to it }
         live.forEach { rows += it.item.postTime to it }
         nowPlaying?.let { rows += Long.MAX_VALUE to it }
-        rows.sortedByDescending { it.first }.map { it.second }
+        // App cards that are only a name and a time share a row, up to three, when nothing else
+        // comes between them.
+        val out = ArrayList<Any>()
+        var run = ArrayList<TimelineEntry>()
+        fun flush() {
+            if (run.size == 1) out += run[0] else if (run.size > 1) out += CompactRow(run)
+            run = ArrayList()
+        }
+        rows.sortedByDescending { it.first }.forEach { (_, row) ->
+            if (row is TimelineEntry && com.ando.launcher.ui.isCompactEntry(row)) {
+                run += row
+                if (run.size == 3) flush()
+            } else {
+                flush()
+                out += row
+            }
+        }
+        flush()
+        out
     }
     val currentOnWidgetsDrag by rememberUpdatedState(onWidgetsDrag)
     val currentOnWidgetsDragEnd by rememberUpdatedState(onWidgetsDragEnd)
@@ -976,6 +994,7 @@ fun LauncherScreen(
             items(feed, key = { row ->
                 when (row) {
                     is TimelineEntry -> row.key
+                    is CompactRow -> "row-" + row.entries.first().key
                     is LiveUi -> "live-" + row.item.key
                     else -> "now-playing"
                 }
@@ -983,6 +1002,7 @@ fun LauncherScreen(
                 // Cards of one kind reuse each other's layout while scrolling.
                 when (row) {
                     is TimelineEntry -> row.content::class.java.simpleName
+                    is CompactRow -> "compact-row"
                     is LiveUi -> "live"
                     else -> "now-playing"
                 }
@@ -993,6 +1013,13 @@ fun LauncherScreen(
                         is TimelineEntry -> com.ando.launcher.ui.PoofAway(onGone = { onDismiss(row) }) {
                             SwipeAway(onDismissed = { onDismiss(row) }) {
                                 EntryCard(row, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+                            }
+                        }
+                        is CompactRow -> com.ando.launcher.ui.CompactEntryRow(row.entries) { entry, card ->
+                            androidx.compose.runtime.key(entry.key) {
+                                com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
+                                    SwipeAway(onDismissed = { onDismiss(entry) }) { card() }
+                                }
                             }
                         }
                         is LiveUi -> SwipeAway(onDismissed = { onHideLive(row.item.key) }) { LiveCard(row) }
@@ -1168,6 +1195,9 @@ fun LauncherScreen(
 
 /** How far the fixed header's fade reaches below its two rows. */
 private val HEADER_FADE = 30.dp
+
+/** Up to three app cards shown side by side in the feed. */
+private class CompactRow(val entries: List<TimelineEntry>)
 
 /** Universal search + every launchable app. Opened by pulling down on the home feed or swiping
  *  in from the left edge; closed with back, "Kapat", a swipe to the left, or a swipe down from the top. */
