@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.provider.Settings
 import com.ando.launcher.notifications.AiChatStore
 import com.ando.launcher.notifications.launch
+import com.ando.launcher.notifications.fireQuietly
 import com.ando.launcher.notifications.ChatSentStore
 import com.ando.launcher.notifications.AndoScreenReaderService
 import android.Manifest
@@ -409,6 +410,16 @@ class RealContentRepository(private val context: Context) {
         return EntryContent.Generic(w.condition, range, weather = true, temperature = w.temperature)
     }
 
+    /** A notification button: background ones ("Okundu", "Arşivle") fire quietly, the rest open their screen. */
+    private fun notificationAction(button: com.ando.launcher.notifications.NotificationButton): EntryAction {
+        val done = com.ando.launcher.notifications.quietDoneLabel(button.label)
+        return if (done != null) {
+            EntryAction(button.label, done) { button.intent.fireQuietly() }
+        } else {
+            EntryAction(button.label) { button.intent.launch() }
+        }
+    }
+
     private fun isWeatherApp(pkg: String, name: String): Boolean {
         val l = (pkg + " " + name).lowercase(java.util.Locale("tr"))
         return "weather" in l || "hava" in l || "meteo" in l || "accuweather" in l || "forecast" in l || pkg == "com.sec.android.daemonapp"
@@ -744,7 +755,7 @@ class RealContentRepository(private val context: Context) {
                                 sentLabel = "$name ile gönderildi",
                             ) { text -> sendNotificationReply(action, text) }
                         },
-                        actions = n.actions.map { button -> EntryAction(button.label) { button.intent.launch() } },
+                        actions = n.actions.map { button -> notificationAction(button) },
                     )
                 }
             }
@@ -811,7 +822,7 @@ class RealContentRepository(private val context: Context) {
                     }
                     else -> null
                 },
-                actions = n.actions.map { button -> EntryAction(button.label) { button.intent.launch() } },
+                actions = n.actions.map { button -> notificationAction(button) },
             )
         }
     }

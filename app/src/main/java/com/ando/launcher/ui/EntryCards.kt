@@ -76,6 +76,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ando.launcher.model.CallKind
+import com.ando.launcher.model.EntryAction
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.Check
 import com.ando.launcher.model.EntryContent
 import com.ando.launcher.model.FileCategory
 import com.ando.launcher.model.TimelineEntry
@@ -160,9 +165,68 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         if (entry.actions.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                 entry.actions.take(3).forEach { action ->
-                    Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = action.onClick)
+                    if (action.done != null) {
+                        DoneActionPill(action, Modifier.weight(1f, fill = false))
+                    } else {
+                        Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = action.onClick)
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * A button that works in the background ("Okundu olarak işaretle"): the app stays shut; the pill
+ * turns green, a tick pops in and the label says what was done ("Okundu").
+ */
+@Composable
+private fun DoneActionPill(action: EntryAction, modifier: Modifier = Modifier) {
+    var done by remember(action.label) { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val background by androidx.compose.animation.animateColorAsState(
+        if (done) AndoGreen.copy(alpha = 0.16f) else com.ando.launcher.ui.theme.AndoSoft,
+        androidx.compose.animation.core.tween(260), label = "doneBg",
+    )
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (done) AndoGreen else AndoTextPrimary, androidx.compose.animation.core.tween(260), label = "doneTint",
+    )
+    val tick by androidx.compose.animation.core.animateFloatAsState(
+        if (done) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "tick",
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(background)
+            .clickable(enabled = !done) {
+                done = true
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                action.onClick()
+            }
+            .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        if (tick > 0.01f) {
+            Icon(
+                Icons.Filled.Check, contentDescription = null, tint = tint,
+                modifier = Modifier.size(17.dp).graphicsLayer { scaleX = tick; scaleY = tick; alpha = tick.coerceIn(0f, 1f) },
+            )
+            Spacer(Modifier.width(5.dp))
+        }
+        androidx.compose.animation.AnimatedContent(
+            targetState = if (done) action.done.orEmpty() else action.label,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(220)) { it / 2 }) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                        androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(180)) { -it / 2 })
+            },
+            label = "doneLabel",
+        ) { text ->
+            Text(text, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
