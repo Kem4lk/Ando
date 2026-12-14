@@ -110,7 +110,7 @@ half4 main(float2 p) {
     if (r > 1.02) return half4(0.0);
     float edge = smoothstep(0.58, 1.0, r);
     float s = mix(0.9, 1.0, r) + strength * 0.42 * edge * edge * edge;
-    float fringe = 0.03 * edge * edge;
+    float fringe = 0.018 * edge * edge;
     half4 g = content.eval(center + d * s);
     half4 col = g;
     col.r = content.eval(center + d * (s + fringe)).r;
