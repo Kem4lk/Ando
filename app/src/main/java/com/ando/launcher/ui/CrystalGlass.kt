@@ -1,5 +1,13 @@
 package com.ando.launcher.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -321,4 +329,65 @@ fun DrawScope.drawClearGlass(
             }
         }
     }
+}
+
+/**
+ * The same clear glass as the home screen's middle button, showing an ×: it closes whatever it
+ * sits on. It gives under the finger, light gathers at the touch, and a ring of light spreads out
+ * as it closes.
+ */
+@Composable
+fun GlassCloseButton(onClick: () -> Unit, backdrop: Backdrop?, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 64.dp) {
+    val motion = remember { GlassMotion() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val currentOnClick by androidx.compose.runtime.rememberUpdatedState(onClick)
+    var pressed by remember { mutableStateOf(false) }
+    val press = animateFloatAsState(if (pressed) 1f else 0f, androidx.compose.animation.core.tween(140), label = "closePress")
+    val scale = animateFloatAsState(if (pressed) 0.93f else 1f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "closeScale")
+    val lensLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val lens = remember { Lens.create() }
+    val origin = remember { arrayOf(Offset.Zero) }
+    val tilt = rememberTilt()
+    val dark = com.ando.launcher.ui.theme.AndoPalette.dark
+    val markColor = com.ando.launcher.ui.theme.AndoTextPrimary
+    androidx.compose.foundation.layout.Box(
+        modifier
+            .size(size)
+            .onGloballyPositioned { origin[0] = it.positionInRoot() }
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .drawBehind {
+                drawClearGlass(
+                    backdrop = backdrop, lensLayer = lensLayer, lens = lens, selfOrigin = origin[0],
+                    tilt = tilt(), press = press.value, listen = 0f, level = 0f, cancel = false,
+                    mark = true, dark = dark, markColor = markColor,
+                    ripple = motion.ripple.value, touch = motion.touch.value, cancelAnim = 1f,
+                )
+            }
+            .semantics { contentDescription = "Kapat" }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    pressed = true
+                    motion.touch.value = down.position
+                    view.buzz(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        motion.touch.value = change.position
+                        if (!change.pressed) { up = change; break }
+                    }
+                    pressed = false
+                    val inside = up != null && up.position.x in 0f..this.size.width.toFloat() && up.position.y in 0f..this.size.height.toFloat()
+                    if (inside) {
+                        view.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        scope.launch {
+                            motion.pulse()
+                        }
+                        // Closes as the ring starts out, so it feels instant.
+                        currentOnClick()
+                    }
+                }
+            },
+    )
 }

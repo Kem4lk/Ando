@@ -84,6 +84,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -1188,7 +1189,12 @@ private fun AllAppsDrawer(
             .then(swipeDownToClose),
         color = AndoBackground,
     ) {
-        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp)) {
+        // Closed by the glass button at the bottom, which sits just above the keyboard.
+        val searchBackdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        val searchBackdrop = remember(searchBackdropLayer) { com.ando.launcher.ui.Backdrop(searchBackdropLayer) }
+        searchBackdrop.tick = { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+        Box(Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp).then(Modifier.backdropSource(searchBackdrop))) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
@@ -1240,12 +1246,6 @@ private fun AllAppsDrawer(
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier.padding(start = 10.dp).size(40.dp).clip(CircleShape).background(AndoCard).clickable { onClose() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Kapat", tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
-                }
             }
             val searching = query.isNotBlank()
             LazyVerticalGrid(
@@ -1253,6 +1253,8 @@ private fun AllAppsDrawer(
                 verticalArrangement = Arrangement.spacedBy(if (searching) 8.dp else 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 state = gridState,
+                // Room at the bottom so the last row clears the glass close button.
+                contentPadding = PaddingValues(bottom = 64.dp + 28.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 gridItems(if (searching) appResults.take(8) else appResults, key = { "app-" + it.packageName }) { app ->
@@ -1339,6 +1341,15 @@ private fun AllAppsDrawer(
                     }
                 }
             }
+        }
+        com.ando.launcher.ui.GlassCloseButton(
+            onClick = onClose,
+            backdrop = searchBackdrop,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
+                .padding(bottom = 14.dp),
+        )
         }
     }
 }
