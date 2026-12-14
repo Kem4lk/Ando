@@ -330,12 +330,25 @@ fun DrawScope.drawClearGlass(
         val dotR = (1.1.dp.toPx() + (5.5.dp.toPx() + 8.dp.toPx() * level - 1.1.dp.toPx()) * listen) * (1f - 0.85f * cancelAnim)
         // The mark is drawn as a negative of whatever lies behind it: white in difference mode
         // turns every colour under it into its opposite, so it reads on any wallpaper or card.
-        val neg = Color.White
+        // The middle is a second tone of glass: a softly frosted lens inside the clear one.
+        val coreR = r * 0.56f
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color.White.copy(alpha = if (dark) 0.16f else 0.34f),
+                0.7f to Color.White.copy(alpha = if (dark) 0.10f else 0.22f),
+                1f to Color.White.copy(alpha = if (dark) 0.05f else 0.12f),
+                center = c + Offset(-coreR * 0.2f, -coreR * 0.25f), radius = coreR * 1.2f,
+            ),
+            coreR, c,
+        )
+        drawCircle(Color.White.copy(alpha = if (dark) 0.14f else 0.3f), coreR - 0.5.dp.toPx(), c, style = Stroke(1.dp.toPx()))
+        // The ring and dot, quieter: a half-strength negative of what lies behind.
+        val neg = Color.White.copy(alpha = 0.5f)
         val inv = androidx.compose.ui.graphics.BlendMode.Difference
         if (ringA > 0.01f) {
-            drawCircle(neg.copy(alpha = ringA), ringR, c, style = Stroke(stroke), blendMode = inv)
+            drawCircle(neg.copy(alpha = 0.5f * ringA), ringR, c, style = Stroke(stroke * 0.85f), blendMode = inv)
         }
-        drawCircle(neg, dotR, c, blendMode = inv)
+        drawCircle(neg.copy(alpha = 0.5f + 0.5f * listen), dotR, c, blendMode = inv)
         if (cancelAnim > 0.01f) {
             val arm = 8.dp.toPx() * cancelAnim
             rotate(degrees = 90f * (1f - cancelAnim), pivot = c) {
