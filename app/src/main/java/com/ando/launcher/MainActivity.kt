@@ -1515,6 +1515,9 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
             },
             label = "settings",
         ) { deeper ->
+            Column(Modifier.fillMaxSize()) {
+            // Görünüm: the top row previewed live above the choices, staying put as they scroll.
+            if (deeper) com.ando.launcher.ui.LookPreview()
             Column(
                 Modifier
                     .fillMaxSize()
@@ -1524,6 +1527,7 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
                     .padding(bottom = 24.dp),
             ) {
                 if (deeper) com.ando.launcher.ui.LookSettings() else SettingsSheet(onOpen, onOpenLook = { look = true })
+            }
             }
         }
     }

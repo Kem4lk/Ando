@@ -1,6 +1,14 @@
 package com.ando.launcher.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -379,6 +387,143 @@ fun ShadePicker() {
             OptionCard(b == blocked, if (b) "Hiç açılmasın" else "Açılabilsin", { com.ando.launcher.notifications.ShadeBlock.set(context, b) }) {
                 Canvas(Modifier.fillMaxWidth().aspectRatio(1.1f)) { drawShadePreview(b) }
             }
+        }
+    }
+}
+
+/**
+ * Ayarlar → Görünüm, on top: the top row as it looks right now, on home and inside an app, so
+ * every choice below shows at once. Taps on it do nothing.
+ */
+@androidx.compose.runtime.Composable
+fun LookPreview() {
+    val samples = androidx.compose.runtime.remember {
+        listOf(
+            com.ando.launcher.model.QuickAction("camera", "Kamera", androidx.compose.material.icons.Icons.Filled.CameraAlt, Color(0xFF7B5CFA), onClick = {}),
+            com.ando.launcher.model.QuickAction("sms_new", "Mesaj", androidx.compose.material.icons.Icons.Filled.Sms, Color(0xFF1FA463), onClick = {}),
+        )
+    }
+    val music = androidx.compose.runtime.remember {
+        listOf(com.ando.launcher.model.QuickAction("music", "Müzik", androidx.compose.material.icons.Icons.Filled.MusicNote, Color(0xFFFF2D55), onClick = {}))
+    }
+    val inert = androidx.compose.ui.Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+            }
+        }
+    }
+    val corners = StripStyle.corners.value
+    val radius = StripStyle.radius.value.dp.dp
+    androidx.compose.foundation.layout.Column(
+        androidx.compose.ui.Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+    ) {
+        PreviewLabel("Ana ekran")
+        // Home: the top row, in the strip when the strip is on home too.
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier
+                .fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                .border(1.dp, com.ando.launcher.ui.theme.AndoDivider, androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                .background(com.ando.launcher.ui.theme.AndoBackground)
+                .then(inert),
+        ) {
+            val onHome = StripStyle.onHome.value
+            val app = com.ando.launcher.ui.theme.AndoBackground
+            val strip = Color(StripStyle.stripColor(app.toArgb()))
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        if (onHome) {
+                            with(StripPaint) { drawStrip(strip, app, corners, radius.toPx(), size.height) }
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                TopBar(settingsOpen = false, onToggleSettings = {}, shortcuts = samples, endShortcuts = music)
+            }
+            androidx.compose.foundation.layout.Spacer(
+                androidx.compose.ui.Modifier.padding(top = 58.dp).height(if (onHome && corners == StripStyle.Corners.INNER) radius + 6.dp else 10.dp),
+            )
+        }
+        PreviewLabel("Uygulama içinde")
+        AppStripPreview(corners, radius)
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun PreviewLabel(text: String) {
+    androidx.compose.material3.Text(
+        text,
+        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+        color = com.ando.launcher.ui.theme.AndoTextSecondary,
+        modifier = androidx.compose.ui.Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
+    )
+}
+
+/** The strip over an app (a dark green chat app here), with its name, the weather and the time. */
+@androidx.compose.runtime.Composable
+private fun AppStripPreview(corners: StripStyle.Corners, radius: androidx.compose.ui.unit.Dp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = Color(0xFF0B5D4E)
+    val strip = Color(StripStyle.stripColor(app.toArgb()))
+    val ink = if (strip.luminance() < 0.5f) Color.White else Color(0xFF111114)
+    val weather = androidx.compose.runtime.remember { com.ando.launcher.data.WeatherStore.current(context) }
+    val hm = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+    val pattern = when (StripStyle.clock.value) {
+        StripStyle.Clock.TIME -> hm
+        StripStyle.Clock.DAY -> "EEE $hm"
+        StripStyle.Clock.DATE -> "d MMM $hm"
+        StripStyle.Clock.FULL -> "EEE d $hm"
+    }
+    val time = java.text.SimpleDateFormat(pattern, java.util.Locale("tr")).format(java.util.Date())
+    val bar = 34.dp
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier
+            .fillMaxWidth()
+            .height(bar + 62.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+            .background(app)
+            .drawBehind {
+                with(StripPaint) { drawStrip(strip, app, corners, radius.toPx(), bar.toPx()) }
+                // The app's own content, roughly: a title line and two message bubbles.
+                val y = bar.toPx() + (if (corners == StripStyle.Corners.INNER) radius.toPx() else 0f) + 8.dp.toPx()
+                drawRoundRect(Color.White.copy(alpha = 0.22f), androidx.compose.ui.geometry.Offset(16.dp.toPx(), y), androidx.compose.ui.geometry.Size(size.width * 0.38f, 10.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                drawRoundRect(Color.White.copy(alpha = 0.12f), androidx.compose.ui.geometry.Offset(16.dp.toPx(), y + 18.dp.toPx()), androidx.compose.ui.geometry.Size(size.width * 0.55f, 14.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(7.dp.toPx()))
+            },
+    ) {
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth().height(bar).padding(start = 18.dp, end = 14.dp),
+        ) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.size(16.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF25D366)),
+            )
+            androidx.compose.material3.Text(
+                "WhatsApp",
+                fontFamily = com.ando.launcher.ui.theme.Manrope,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 13.sp,
+                color = ink,
+                modifier = androidx.compose.ui.Modifier.padding(start = 8.dp).weight(1f),
+            )
+            WeatherGlyph(weather?.code ?: 1, weather?.isDay ?: true, ink, androidx.compose.ui.Modifier.size(20.dp))
+            androidx.compose.material3.Text(
+                "${weather?.temperature ?: 18}°",
+                fontFamily = com.ando.launcher.ui.theme.Manrope,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 13.sp,
+                color = ink,
+            )
+            androidx.compose.material3.Text(
+                time,
+                fontFamily = com.ando.launcher.ui.theme.Manrope,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 13.sp,
+                color = ink,
+                modifier = androidx.compose.ui.Modifier.padding(start = 10.dp),
+            )
         }
     }
 }
