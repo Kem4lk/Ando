@@ -7,4 +7,4 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/screen_reader_description"
     android:notificationTimeout="500"
-    android:packageNames="com.anthropic.claude,com.openai.chatgpt,com.google.android.apps.bard,com.whatsapp,com.whatsapp.w4b,com.android.chrome" />
+    android:packageNames="com.anthropic.claude,com.openai.chatgpt,com.google.android.apps.bard,com.whatsapp,com.whatsapp.w4b,com.android.chrome,notion.id" />

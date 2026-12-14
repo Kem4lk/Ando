@@ -111,9 +111,22 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
     FeedCard(background = background, onClick = entry.onClick) {
         // An AI conversation shows its status (Çalışıyor, Hazır, ...) where the time would be.
         val aiStatus = content as? EntryContent.AiConversation
+        // An app visit names the page that was open (Notion), at the far right before the time.
+        val page = (content as? EntryContent.AppOpened)?.page
         SourceLine(
             entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta, onDark = dark,
-            metaContent = aiStatus?.let { c -> @Composable { AiStatus(c) } },
+            metaContent = aiStatus?.let { c -> @Composable { AiStatus(c) } } ?: page?.let { p ->
+                @Composable {
+                    Text(
+                        "$p · ${entry.meta}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AndoTextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 220.dp),
+                    )
+                }
+            },
         )
         // A card that is only its source line keeps the same space below it as above.
         val bodyless = content is EntryContent.AppOpened && entry.reply == null && entry.ownReplies.isEmpty() && entry.actions.isEmpty()

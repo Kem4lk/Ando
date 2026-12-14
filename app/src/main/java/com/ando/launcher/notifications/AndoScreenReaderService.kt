@@ -49,7 +49,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event?.packageName?.toString() ?: return
-        if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES) || pending) return
+        if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
         // Replies stream in as hundreds of content changes; one read per burst is enough.
         pending = true
         handler.postDelayed({
@@ -68,6 +68,10 @@ class AndoScreenReaderService : AccessibilityService() {
         }
         if (root.packageName?.toString() in BROWSER_PACKAGES) {
             capturePage(root)
+            return
+        }
+        if (root.packageName?.toString() in PAGE_PACKAGES) {
+            captureAppPage(root)
             return
         }
         val seen = read(root) ?: return
@@ -329,6 +333,40 @@ class AndoScreenReaderService : AccessibilityService() {
         WebVisitStore.record(applicationContext, url, title)
     }
 
+    // ---- Notion: the name of the page on screen ----
+
+    private fun captureAppPage(root: AccessibilityNodeInfo) {
+        val pkg = root.packageName?.toString() ?: return
+        val screen = Rect()
+        root.getBoundsInScreen(screen)
+        if (screen.height() <= 0) return
+        val topEnd = screen.top + (screen.height() * 0.4f).toInt()
+        var webTitle = ""
+        var heading = ""
+        var firstText = ""
+        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        var visited = 0
+        val bounds = Rect()
+        while (queue.isNotEmpty() && visited++ < 600) {
+            val node = queue.removeFirst()
+            if (node.isEditable && node.isFocused) return // typing in search, not a page
+            val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+            if (node.className?.toString() == "android.webkit.WebView" && webTitle.isEmpty()) webTitle = text
+            if (text.length in 2..120 && !isUiLabel(text)) {
+                node.getBoundsInScreen(bounds)
+                if (bounds.centerY() in screen.top..topEnd) {
+                    if (heading.isEmpty() && android.os.Build.VERSION.SDK_INT >= 28 && node.isHeading) heading = text
+                    if (firstText.isEmpty() && bounds.height() > 0) firstText = text
+                }
+            }
+            for (i in 0 until node.childCount) runCatching { node.getChild(i) }.getOrNull()?.let { queue.add(it) }
+        }
+        val title = listOf(webTitle, heading, firstText)
+            .map { it.replace(Regex("""\s*[|–-]\s*Notion$"""), "").trim() }
+            .firstOrNull { it.length >= 2 && !it.equals("Notion", ignoreCase = true) } ?: return
+        AppPageStore.record(applicationContext, pkg, title)
+    }
+
     // ---- WhatsApp: the messages you send in the app itself (they never come as notifications) ----
 
     private fun captureSent(root: AccessibilityNodeInfo) {
@@ -575,6 +613,7 @@ class AndoScreenReaderService : AccessibilityService() {
         val AI_PACKAGES = APP_NAMES.keys
         val CHAT_PACKAGES = setOf("com.whatsapp", "com.whatsapp.w4b")
         val BROWSER_PACKAGES = setOf("com.android.chrome")
+        val PAGE_PACKAGES = setOf("notion.id")
 
         /** The top bar often holds a model picker ("Sonnet 4.5", "ChatGPT 5", "2.5 Flash") instead of a title. */
         val MODEL_NAME = Regex("(?i)^(chatgpt|gpt|claude|gemini|sonnet|opus|haiku|fable|mythos|flash|o\\d)\\b|\\b(flash|sonnet|opus|haiku|thinking|pro)\\s*$")

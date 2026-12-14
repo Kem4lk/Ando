@@ -584,7 +584,7 @@ class RealContentRepository(private val context: Context) {
                     content = when {
                         tab != null -> EntryContent.Web(tab.title.ifBlank { webDomain(tab.url) }, "")
                         isWeatherApp(pkg, name) -> weatherContent() ?: EntryContent.AppOpened(span[0], span[1])
-                        else -> EntryContent.AppOpened(span[0], span[1])
+                        else -> EntryContent.AppOpened(span[0], span[1], com.ando.launcher.notifications.AppPageStore.pageAt(context, pkg, span[0], span[1]))
                     },
                     onClick = { if (tab == null || !openWebPage(tab.url)) launchPackage(pkg) },
                 )
