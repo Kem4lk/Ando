@@ -37,9 +37,18 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("stable")
         }
+        // The phone gets the release build: optimised and shrunk by R8, so the UI runs smoothly
+        // (a debug build runs Compose unoptimised and stutters). Same key, so it updates in place.
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("stable")
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {

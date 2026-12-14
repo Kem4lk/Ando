@@ -43,8 +43,11 @@ import androidx.lifecycle.LifecycleEventObserver
  * How the phone is tilted, smoothed: x is -1 (left) … 1 (right), y is 0 (upright) … 1 (flat).
  * The light on the crystal follows it. The sensor runs only while the home screen is on screen.
  */
+val NO_TILT: () -> Offset = { Offset.Zero }
+
+/** Read the returned tilt only while drawing: it then repaints without recomposing anything. */
 @Composable
-fun rememberTilt(): Offset {
+fun rememberTilt(): () -> Offset {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var rawX by remember { mutableStateOf(0f) }
@@ -54,8 +57,11 @@ fun rememberTilt(): Offset {
         val sensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val listener = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
-                rawX = (-e.values[0] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
-                rawY = (e.values[2] / SensorManager.GRAVITY_EARTH).coerceIn(0f, 1f)
+                val x = (-e.values[0] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+                val y = (e.values[2] / SensorManager.GRAVITY_EARTH).coerceIn(0f, 1f)
+                // A hand is never still: tiny tremors are ignored, so the light only moves on purpose.
+                if (kotlin.math.abs(x - rawX) > 0.03f) rawX = x
+                if (kotlin.math.abs(y - rawY) > 0.03f) rawY = y
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
         }
@@ -77,9 +83,9 @@ fun rememberTilt(): Offset {
         }
     }
     val soft = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessVeryLow)
-    val x by animateFloatAsState(rawX, soft, label = "tiltX")
-    val y by animateFloatAsState(rawY, soft, label = "tiltY")
-    return Offset(x, y)
+    val x = animateFloatAsState(rawX, soft, label = "tiltX")
+    val y = animateFloatAsState(rawY, soft, label = "tiltY")
+    return remember(x, y) { { Offset(x.value, y.value) } }
 }
 
 /**

@@ -285,6 +285,17 @@ class MainActivity : ComponentActivity() {
             advanceGrantQueue()
         }
 
+    /** Asks for the screen's highest refresh rate (90/120 Hz) at full resolution, so scrolling and animations run at it. */
+    private fun useFastestRefreshRate() = runCatching {
+        @Suppress("DEPRECATION")
+        val screen = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return@runCatching
+        val current = screen.mode
+        val best = screen.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return@runCatching
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -292,6 +303,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         hideStatusBar()
+        useFastestRefreshRate()
         // Returning home shows the home screen in place: no zoom or fade of its own.
         if (Build.VERSION.SDK_INT >= 34) {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
@@ -928,6 +940,13 @@ fun LauncherScreen(
                 when (row) {
                     is TimelineEntry -> row.key
                     is LiveUi -> "live-" + row.item.key
+                    else -> "now-playing"
+                }
+            }, contentType = { row ->
+                // Cards of one kind reuse each other's layout while scrolling.
+                when (row) {
+                    is TimelineEntry -> row.content::class.java.simpleName
+                    is LiveUi -> "live"
                     else -> "now-playing"
                 }
             }) { row ->

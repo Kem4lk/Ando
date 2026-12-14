@@ -874,16 +874,17 @@ fun HoldToTalkButton(
     // Liquid: it swells under the finger, breathes with the voice, and settles back with a soft wobble.
     val jelly = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.5f, stiffness = 380f)
     val voiceNow = state.level
-    val crystalScale by androidx.compose.animation.core.animateFloatAsState(
+    // Animated values are read only while drawing, so they repaint the button without recomposing it.
+    val crystalScale = androidx.compose.animation.core.animateFloatAsState(
         when { listening -> 1.12f + 0.05f * voiceNow; pressed -> 1.1f; else -> 1f }, jelly, label = "crystalScale",
     )
     val lensLayer = if (crystal) androidx.compose.ui.graphics.rememberGraphicsLayer() else null
     val lens = remember { if (crystal) Lens.create() else null }
     val selfOrigin = remember { arrayOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val press by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, tween(140), label = "press")
-    val listen by androidx.compose.animation.core.animateFloatAsState(if (listening) 1f else 0f, tween(260), label = "listen")
-    val voice by androidx.compose.animation.core.animateFloatAsState(state.level, androidx.compose.animation.core.spring(stiffness = 300f), label = "voice")
-    val tilt = if (crystal) rememberTilt() else androidx.compose.ui.geometry.Offset.Zero
+    val press = androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, tween(140), label = "press")
+    val listen = androidx.compose.animation.core.animateFloatAsState(if (listening) 1f else 0f, tween(260), label = "listen")
+    val voice = androidx.compose.animation.core.animateFloatAsState(state.level, androidx.compose.animation.core.spring(stiffness = 300f), label = "voice")
+    val tilt = if (crystal) rememberTilt() else NO_TILT
     val context = LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val currentOnSpoken by androidx.compose.runtime.rememberUpdatedState(onSpoken)
@@ -923,14 +924,20 @@ fun HoldToTalkButton(
         modifier = modifier
             .size(size)
             .then(if (crystal) Modifier.onGloballyPositioned { selfOrigin[0] = it.positionInRoot() } else Modifier)
-            .scale(if (crystal) crystalScale else if (state.recording && !state.sending) 1.2f else 1f)
+            .then(
+                if (crystal) {
+                    Modifier.graphicsLayer { scaleX = crystalScale.value; scaleY = crystalScale.value }
+                } else {
+                    Modifier.scale(if (state.recording && !state.sending) 1.2f else 1f)
+                },
+            )
             .then(
                 if (crystal) {
                     val dark = com.ando.launcher.ui.theme.AndoPalette.dark
                     Modifier.drawBehind {
                         drawClearGlass(
                             backdrop = backdrop, lensLayer = lensLayer, lens = lens, selfOrigin = selfOrigin[0],
-                            tilt = tilt, press = press, listen = listen, level = voice, cancel = state.cancelArmed,
+                            tilt = tilt(), press = press.value, listen = listen.value, level = voice.value, cancel = state.cancelArmed,
                             mark = !listening, dark = dark, markColor = AndoTextPrimary,
                         )
                     }
