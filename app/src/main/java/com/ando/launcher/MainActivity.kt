@@ -205,6 +205,11 @@ private const val REQUEST_WIDGET_CONFIGURE = 0x5741
 private const val SHOW_CONTACTS = false
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** Opens the settings page right away (the top edge pulled down in any app). */
+        const val EXTRA_OPEN_SETTINGS = "ando_open_settings"
+    }
+
 
     private lateinit var repository: RealContentRepository
     private lateinit var allAppsRepository: AllAppsRepository
@@ -332,6 +337,7 @@ class MainActivity : ComponentActivity() {
         }
         com.ando.launcher.notifications.HomeSnapshot.attach(window)
         com.ando.launcher.ui.LaunchMotion.attach(this)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true) settingsOpenState.value = true
         // Everything home opens grows out of the spot that was touched.
         val launching = com.ando.launcher.ui.LaunchMotion.wrap(applicationContext)
         repository = RealContentRepository(launching)
@@ -759,6 +765,14 @@ class MainActivity : ComponentActivity() {
     /** The home gesture while Ando is already showing: back to the plain home feed. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Pulled down from the top edge in any app: our own settings page, not the phone's shade.
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
+            closeInstantly.value = false
+            drawerOpenState.value = false
+            widgetsOpenState.value = false
+            settingsOpenState.value = true
+            return
+        }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)

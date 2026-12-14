@@ -53,6 +53,7 @@ class AndoScreenReaderService : AccessibilityService() {
             statusBarMask?.poke()
             lockTrigger?.onEvent(event)
             dock?.poke()
+            shadeGuard?.update()
         }
         val packageName = event?.packageName?.toString() ?: return
         if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
@@ -140,6 +141,8 @@ class AndoScreenReaderService : AccessibilityService() {
     private var lockTrigger: com.ando.launcher.lock.LockOverlay? = null
     /** The bottom dock over other apps (Ayarlar → Alt dock). */
     private var dock: com.ando.launcher.ui.DockOverlay? = null
+    /** Keeps the phone's own notification shade from being pulled down. */
+    private var shadeGuard: ShadeGuard? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -147,6 +150,7 @@ class AndoScreenReaderService : AccessibilityService() {
         statusBarMask = StatusBarMask(this).also { it.start() }
         lockTrigger = com.ando.launcher.lock.LockOverlay(this).also { it.start() }
         dock = com.ando.launcher.ui.DockOverlay(this).also { it.start() }
+        shadeGuard = ShadeGuard(this).also { it.update() }
     }
 
     override fun onDestroy() {
@@ -155,6 +159,8 @@ class AndoScreenReaderService : AccessibilityService() {
         lockTrigger?.stop()
         dock?.stop()
         dock = null
+        shadeGuard?.hide()
+        shadeGuard = null
         lockTrigger = null
         hideCover()
         if (instance === this) instance = null
