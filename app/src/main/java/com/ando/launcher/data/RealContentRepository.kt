@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.telephony.SmsManager
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -157,6 +158,7 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
         PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Rounded.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
         PermissionItem(Manifest.permission.READ_CONTACTS, "Kişiler", "Aramada kişileri, numaraları, notları bulmak için", Icons.Filled.Person, Color(0xFF0E9AA7), hasPermission(Manifest.permission.READ_CONTACTS)),
+        PermissionItem(Manifest.permission.ACCESS_COARSE_LOCATION, "Konum", "Hava durumu kartı için (yaklaşık konum)", Icons.Filled.LocationOn, Color(0xFF2E9BF0), hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)),
         PermissionItem(Manifest.permission.READ_CALENDAR, "Takvim", "Aramada etkinlikleri bulmak için", Icons.Filled.Event, Color(0xFFEA4335), hasPermission(Manifest.permission.READ_CALENDAR)),
         PermissionItem(MANAGE_STORAGE_ACCESS, "Dosyalar", "İndirilenler ve belgeler", Icons.Filled.FolderOpen, Color(0xFFE89A0C), hasFilesAccess()),
         PermissionItem(INSTALL_ACCESS, "Otomatik güncelleme", "Yeni sürümleri kendiliğinden kurar", Icons.Filled.SystemUpdate, Color(0xFF7B5CFA), Updater.canInstall(context)),
@@ -399,6 +401,14 @@ class RealContentRepository(private val context: Context) {
         return "Web'de aranıyor"
     }
 
+    /** Today's weather where the phone is, or a hint to allow location. */
+    private fun weatherContent(): EntryContent.Generic? {
+        if (!WeatherStore.hasLocation(context)) return EntryContent.Generic("Hava durumu", "Görmek için Ayarlar'dan konum izni ver", weather = true)
+        val w = WeatherStore.current(context) ?: return null
+        val range = if (w.high != null && w.low != null) "En yüksek ${w.high}° · en düşük ${w.low}°" else ""
+        return EntryContent.Generic(w.condition, range, weather = true, temperature = w.temperature)
+    }
+
     private fun isWeatherApp(pkg: String, name: String): Boolean {
         val l = (pkg + " " + name).lowercase(java.util.Locale("tr"))
         return "weather" in l || "hava" in l || "meteo" in l || "accuweather" in l || "forecast" in l || pkg == "com.sec.android.daemonapp"
@@ -571,7 +581,11 @@ class RealContentRepository(private val context: Context) {
                     key = "opened-$pkg",
                     appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
                     meta = relativeTime(span[1]), timestampMillis = span[1],
-                    content = if (tab != null) EntryContent.Web(tab.title.ifBlank { webDomain(tab.url) }, "") else EntryContent.AppOpened(span[0], span[1]),
+                    content = when {
+                        tab != null -> EntryContent.Web(tab.title.ifBlank { webDomain(tab.url) }, "")
+                        isWeatherApp(pkg, name) -> weatherContent() ?: EntryContent.AppOpened(span[0], span[1])
+                        else -> EntryContent.AppOpened(span[0], span[1])
+                    },
                     onClick = { if (tab == null || !openWebPage(tab.url)) launchPackage(pkg) },
                 )
             }

@@ -639,7 +639,7 @@ private val TEMPERATURE = Regex("""(-?\d{1,2})\s?°""")
 @Composable
 private fun WeatherBody(c: EntryContent.Generic) {
     val all = c.title + " " + c.text
-    val temp = TEMPERATURE.find(all)?.groupValues?.get(1)
+    val temp = c.temperature?.toString() ?: TEMPERATURE.find(all)?.groupValues?.get(1)
     val l = all.lowercase(java.util.Locale("tr"))
     val sky = when {
         Regex("fırtına|gök gürült|thunder|storm").containsMatchIn(l) -> "⛈️"
