@@ -1004,7 +1004,13 @@ fun LauncherScreen(
     val currentOnOpenWidgets by rememberUpdatedState(onOpenWidgets)
     val feed: List<Any> = remember(timeline, live, nowPlaying) {
         val rows = ArrayList<Pair<Long, Any>>()
-        timeline.forEach { rows += it.timestampMillis to it }
+        // Each app's cards side by side in one row, swiped through left and right (newest first);
+        // the row sits where the app's newest card would.
+        timeline.groupBy { it.appName }.values.forEach { cards ->
+            val sorted = cards.sortedByDescending { it.timestampMillis }
+            if (sorted.size == 1) rows += sorted[0].timestampMillis to sorted[0]
+            else rows += sorted[0].timestampMillis to AppStack(sorted)
+        }
         live.forEach { rows += it.item.postTime to it }
         nowPlaying?.let { rows += Long.MAX_VALUE to it }
         // App cards that are only a name and a time share a row, up to three, when nothing else
@@ -1151,6 +1157,7 @@ fun LauncherScreen(
                 when (row) {
                     is TimelineEntry -> row.key
                     is CompactRow -> "row-" + row.entries.first().key
+                    is AppStack -> "stack-" + row.entries.first().appName
                     is LiveUi -> "live-" + row.item.key
                     else -> "now-playing"
                 }
@@ -1159,6 +1166,7 @@ fun LauncherScreen(
                 when (row) {
                     is TimelineEntry -> row.content::class.java.simpleName
                     is CompactRow -> "compact-row"
+                    is AppStack -> "app-stack"
                     is LiveUi -> "live"
                     else -> "now-playing"
                 }
@@ -1178,6 +1186,11 @@ fun LauncherScreen(
                                 }
                             }
                         }
+                        is AppStack -> AppCardStack(
+                            row.entries,
+                            onDismiss = onDismiss,
+                            onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
+                        )
                         is LiveUi -> SwipeAway(onDismissed = { onHideLive(row.item.key) }) { LiveCard(row) }
                         is NowPlayingUi -> SwipeAway(onDismissed = { onHideLive("np|" + row.playing.packageName + "|" + row.playing.title) }) { NowPlayingCard(row) }
                     }
@@ -1557,6 +1570,68 @@ private val HEADER_FADE = 30.dp
 
 /** Up to three app cards shown side by side in the feed. */
 private class CompactRow(val entries: List<TimelineEntry>)
+
+/** One app's cards (two or more, newest first), side by side in one swipeable row. */
+private class AppStack(val entries: List<TimelineEntry>)
+
+/**
+ * One app's cards side by side: swiped left and right, the next card peeking in at the edge, with
+ * a dot for each card and "Temizle" to clear them all. A card's own actions still put it away.
+ */
+@Composable
+private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry) -> Unit, onRequestMic: () -> Unit) {
+    val pager = androidx.compose.foundation.pager.rememberPagerState { entries.size }
+    val first = entries.first()
+    Column {
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pager,
+            pageSpacing = 10.dp,
+            // The next card shows at the right edge, so it is clear there is more.
+            contentPadding = PaddingValues(end = if (entries.size > 1) 26.dp else 0.dp),
+            verticalAlignment = Alignment.Top,
+            key = { entries.getOrNull(it)?.key ?: it },
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val entry = entries.getOrNull(page) ?: return@HorizontalPager
+            com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
+                EntryCard(entry, onRequestMic = onRequestMic)
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, top = 8.dp),
+        ) {
+            entries.indices.take(8).forEach { i ->
+                val on = i == pager.currentPage
+                val w by androidx.compose.animation.core.animateDpAsState(if (on) 16.dp else 6.dp, label = "stackDot")
+                Box(
+                    Modifier
+                        .padding(end = 5.dp)
+                        .height(6.dp)
+                        .width(w)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (on) first.accent else AndoTextTertiary.copy(alpha = 0.35f)),
+                )
+            }
+            Text(
+                "${pager.currentPage + 1}/${entries.size} · ${first.appName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = AndoTextTertiary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 4.dp).weight(1f),
+            )
+            Text(
+                "Temizle",
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { entries.forEach(onDismiss) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
 
 /** Universal search + every launchable app. Opened by pulling down on the home feed or swiping
  *  in from the left edge; closed with back, "Kapat", a swipe to the left, or a swipe down from the top. */
