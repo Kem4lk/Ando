@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
@@ -480,6 +481,7 @@ private fun BarIconStylePicker() {
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                     .clickable { BarIconStyleStore.set(context, style) }
                     .padding(vertical = 8.dp),
             ) {
@@ -537,6 +539,7 @@ private fun BarFramePicker() {
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                         .clickable { onPick(option) }
                         .padding(vertical = 8.dp),
                 ) {
@@ -621,6 +624,7 @@ private fun ThemePicker() {
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                     .clickable { com.ando.launcher.ui.theme.ThemeStore.set(context, mode) }
                     .padding(vertical = 10.dp),
             ) {
@@ -655,12 +659,133 @@ private fun ThemePicker() {
 /** Ayarlar → Görünüm: how the icons, the strip and the colours look. */
 @Composable
 fun LookSettings() {
-    FeedCard {
-        BarIconStylePicker()
-        BarFramePicker()
-        BottomIconStylePicker()
-        StripStylePicker()
-        ActionIconStylePicker()
+    // One part open at a time, the top icons first: less to take in at once.
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LookSection(0, open, { open = it }, "Üst ikonlar", "Stil, zemin ve cam", Color(0xFF7B5CFA), Icons.Filled.Widgets) {
+            BarIconStylePicker()
+            BarFramePicker()
+        }
+        LookSection(1, open, { open = it }, "Alt dock", "Butonların görünüşü", Color(0xFF1FA463), Icons.Filled.CheckCircle) {
+            DockMatchPicker()
+            BottomIconStylePicker()
+        }
+        LookSection(2, open, { open = it }, "Üst şerit", "Renk, köşeler, saat", Color(0xFFFF8A00), Icons.Filled.BrightnessMedium) {
+            StripStylePicker()
+        }
+        LookSection(3, open, { open = it }, "Kısayollar", "Ana ekrandaki ikon seti", Color(0xFF2470F0), Icons.Filled.Bolt) {
+            ActionIconStylePicker()
+        }
+    }
+}
+
+/**
+ * One part of Görünüm: a soft coloured badge, a title and a hint; a tap opens it (closing the
+ * others) with a gentle spring, the arrow turning.
+ */
+@Composable
+private fun LookSection(
+    index: Int,
+    open: Int,
+    onOpen: (Int) -> Unit,
+    title: String,
+    hint: String,
+    tint: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    content: @Composable () -> Unit,
+) {
+    val expanded = open == index
+    val turn by animateFloatAsState(if (expanded) 90f else 0f, label = "lookArrow")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(AndoCard)
+            .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f)),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpen(if (expanded) -1 else index) }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.16f)),
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = AndoTextPrimary)
+                Text(hint, style = MaterialTheme.typography.labelMedium, color = AndoTextSecondary)
+            }
+            Icon(
+                Icons.Filled.ArrowForward,
+                contentDescription = null,
+                tint = AndoTextTertiary,
+                modifier = Modifier.size(20.dp).rotate(turn),
+            )
+        }
+        if (expanded) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 16.dp)) { content() }
+        }
+    }
+}
+
+/** Alt dock: clear crystal glass, or the same frame as the top icons. */
+@Composable
+private fun DockMatchPicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val match = DockShared.matchTop.value
+    Text(
+        "Dock butonları",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        listOf(false to "Kristal cam", true to "Üst ikonlarla aynı").forEach { (value, label) ->
+            val isSelected = value == match
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                    .clickable { DockShared.setMatchTop(context, value) }
+                    .padding(vertical = 10.dp),
+            ) {
+                Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) {
+                    if (value) {
+                        Box(Modifier.size(38.dp).then(barFrame(Color(0xFF25D366))), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0xFF25D366)))
+                        }
+                    } else {
+                        // A small crystal bead.
+                        androidx.compose.foundation.Canvas(Modifier.size(38.dp)) {
+                            val r = size.minDimension / 2f
+                            drawCircle(Color.White.copy(alpha = if (com.ando.launcher.ui.theme.AndoPalette.dark) 0.06f else 0.4f), r)
+                            drawCircle(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), Color.Transparent)),
+                                r,
+                            )
+                            drawCircle(Color.White.copy(alpha = 0.7f), r - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                            drawCircle(Color(0xFF25D366), r * 0.5f)
+                        }
+                    }
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isSelected) AndoTextPrimary else AndoTextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
     }
 }
 
@@ -721,6 +846,7 @@ private fun BottomIconStylePicker() {
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                     .clickable { BottomIconStyleStore.set(context, style) }
                     .padding(vertical = 8.dp),
             ) {
@@ -773,6 +899,7 @@ private fun ActionIconStylePicker() {
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                     .clickable { ActionIconStyleStore.set(context, style) }
                     .padding(vertical = 8.dp),
             ) {

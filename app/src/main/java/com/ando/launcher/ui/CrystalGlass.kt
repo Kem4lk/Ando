@@ -2,6 +2,7 @@ package com.ando.launcher.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -252,12 +253,18 @@ fun DrawScope.drawClearGlass(
     }
     // Just enough body to be seen on a plain background.
     // A light frost: the blur above, plus a faint milky veil.
-    drawCircle(Color.White.copy(alpha = if (bent) (if (dark) 0.16f else 0.26f) else (if (dark) 0.22f else 0.36f)), r, c)
+    // Dark theme: smoked glass, a dark tint with only a breath of white, instead of a milky one.
+    if (dark) {
+        drawCircle(Color(0xFF0E0E12).copy(alpha = if (bent) 0.42f else 0.55f), r, c)
+        drawCircle(Color.White.copy(alpha = 0.05f), r, c)
+    } else {
+        drawCircle(Color.White.copy(alpha = if (bent) 0.26f else 0.36f), r, c)
+    }
     // A bright sheen from the top: whiter at the top, fading by the middle, like light on a glass bead.
     drawCircle(
         Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.30f else 0.45f),
-            0.55f to Color.White.copy(alpha = 0.04f),
+            0f to Color.White.copy(alpha = if (dark) 0.16f else 0.45f),
+            0.55f to Color.White.copy(alpha = if (dark) 0.02f else 0.04f),
             1f to Color.Transparent,
             startY = c.y - r, endY = c.y + r,
         ),
@@ -265,7 +272,7 @@ fun DrawScope.drawClearGlass(
     )
     // A soft highlight at the top left.
     drawCircle(
-        Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.35f else 0.5f), Color.Transparent), c + Offset(-r * 0.35f, -r * 0.42f), r * 0.55f),
+        Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.18f else 0.5f), Color.Transparent), c + Offset(-r * 0.35f, -r * 0.42f), r * 0.55f),
         r * 0.55f, c + Offset(-r * 0.35f, -r * 0.42f),
     )
     // Light gathers where the finger presses (and follows it).
@@ -281,8 +288,8 @@ fun DrawScope.drawClearGlass(
         drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = (0.22f + 0.3f * level) * listen), glow.copy(alpha = 0.06f * listen), Color.Transparent), c, r), r, c)
     }
     // The rim: a hairline that catches the light at top-left and bottom-right.
-    val peak = 1f
-    val low = if (dark) 0.32f else 0.5f
+    val peak = if (dark) 0.6f else 1f
+    val low = if (dark) 0.16f else 0.5f
     rotate(degrees = tilt.x * 50f, pivot = c) {
         drawCircle(
             Brush.sweepGradient(
@@ -489,6 +496,60 @@ fun GlassIconButton(
         androidx.compose.foundation.layout.Box(
             Modifier.size(size * 0.7f).clip(androidx.compose.foundation.shape.CircleShape),
             contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) { content() }
+    }
+}
+
+
+/**
+ * A dock button beside the middle one: clear crystal glass, or (Ayarlar → Görünüm → Alt dock →
+ * "Üst ikonlarla aynı") the same frame as the top row's buttons: round or rounded, plain, glass
+ * or coloured, or none.
+ */
+@Composable
+fun DockSideButton(
+    onClick: () -> Unit,
+    backdrop: Backdrop?,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 56.dp,
+    description: String? = null,
+    content: @Composable () -> Unit,
+) {
+    if (!DockShared.matchTop.value) {
+        GlassIconButton(onClick = onClick, backdrop = backdrop, modifier = modifier, size = size, description = description, content = content)
+        return
+    }
+    val framed = BarFrameStore.shape.value != BarFrameShape.NONE
+    val outline = BarFrameStore.outline(BarFrameStore.shape.value)
+    var pressed by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.92f else 1f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "dockPress",
+    )
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.foundation.layout.Box(
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(barFrame(accent))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    pressed = true
+                    val up = waitForUpOrCancellation()
+                    pressed = false
+                    if (up != null) {
+                        view.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        onClick()
+                    }
+                }
+            }
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+            modifier = Modifier.size(if (framed) size * 0.62f else size * 0.86f).clip(if (framed) outline else androidx.compose.foundation.shape.CircleShape),
         ) { content() }
     }
 }

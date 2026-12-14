@@ -1261,12 +1261,12 @@ fun LauncherScreen(
     androidx.compose.runtime.SideEffect {
         val dock = com.ando.launcher.ui.DockShared
         dock.left.value = listOfNotNull(
-            browserAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.onClick) },
-            whatsApp?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon) { onOpenApp(pkg) } },
+            browserAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, a.onClick) },
+            whatsApp?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon, androidx.compose.ui.graphics.Color(0xFF25D366)) { onOpenApp(pkg) } },
         )
         dock.right.value = listOfNotNull(
-            lastAi?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon) { onOpenApp(pkg) } },
-            phoneAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.onClick) },
+            lastAi?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon, androidx.compose.ui.graphics.Color(0xFFD97757)) { onOpenApp(pkg) } },
+            phoneAction?.let { a -> com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent, a.onClick) },
         )
     }
     // WhatsApp and the AI button sit right beside the middle one: 40dp half of it + 12dp gap + 28dp half of theirs.
@@ -1304,9 +1304,10 @@ fun LauncherScreen(
     listOfNotNull(browserAction?.let { it to -outerBeside }, phoneAction?.let { it to outerBeside }).forEach { (action, dx) ->
         val missing = action.missingPermission
         // Glass, like the middle button, with the icon set inside it.
-        com.ando.launcher.ui.GlassIconButton(
+        com.ando.launcher.ui.DockSideButton(
             onClick = { if (missing != null) onGrantPermission(missing) else action.onClick() },
             backdrop = backdrop,
+            accent = action.accent,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
@@ -1338,9 +1339,10 @@ fun LauncherScreen(
     // WhatsApp, just left of the middle button.
     if (whatsApp != null) {
         val (pkg, name, icon) = whatsApp
-        com.ando.launcher.ui.GlassIconButton(
+        com.ando.launcher.ui.DockSideButton(
             onClick = { onOpenApp(pkg) },
             backdrop = backdrop,
+            accent = androidx.compose.ui.graphics.Color(0xFF25D366),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bars.calculateBottomPadding() + SIDE_BOTTOM)
@@ -1370,8 +1372,9 @@ fun LauncherScreen(
             onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
             onSpoken = { text -> onAskAi(pkg, text); null },
             size = SIDE_BUTTON,
-            crystal = true,
+            crystal = !com.ando.launcher.ui.DockShared.matchTop.value,
             crystalIcon = true,
+            frame = if (com.ando.launcher.ui.DockShared.matchTop.value) com.ando.launcher.ui.barFrame(androidx.compose.ui.graphics.Color(0xFFD97757)) else null,
             backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

@@ -983,6 +983,8 @@ fun HoldToTalkButton(
     backdrop: Backdrop? = null,
     /** With [crystal]: no ring-and-dot; [content] sits inside the glass, which makes a rim around it. */
     crystalIcon: Boolean = false,
+    /** Not crystal: this frame at rest (the top row's, see [barFrame]) instead of a plain card. */
+    frame: Modifier? = null,
     content: @Composable () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -1070,6 +1072,8 @@ fun HoldToTalkButton(
                             hold = motion.hold.value, ripple = motion.ripple.value, touch = motion.touch.value, cancelAnim = cancelAnim.value,
                         )
                     }
+                } else if (frame != null && !(state.recording && !state.sending)) {
+                    frame
                 } else if (glass && !(state.recording && !state.sending)) {
                     liquidGlass(CircleShape)
                 } else {

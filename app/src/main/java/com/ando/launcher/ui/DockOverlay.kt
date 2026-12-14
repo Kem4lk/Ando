@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,7 +71,7 @@ object DockShared {
     private const val PREFS = "ando_settings"
     private const val KEY = "dock_everywhere"
 
-    class Item(val key: String, val label: String, val icon: ImageBitmap?, val onClick: () -> Unit)
+    class Item(val key: String, val label: String, val icon: ImageBitmap?, val accent: Color = Color(0xFF8E8E93), val onClick: () -> Unit)
 
     /** Left of the middle button (browser, WhatsApp) and right of it (AI app, phone). */
     val left = mutableStateOf<List<Item>>(emptyList())
@@ -78,9 +79,18 @@ object DockShared {
 
     val everywhere = mutableStateOf(false)
     val tucked = mutableStateOf(false)
+    /** The dock's buttons in the top row's frame instead of crystal glass (Görünüm → Alt dock). */
+    val matchTop = mutableStateOf(false)
 
     fun load(context: Context) {
-        everywhere.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        everywhere.value = p.getBoolean(KEY, false)
+        matchTop.value = p.getBoolean("dock_match_top", false)
+    }
+
+    fun setMatchTop(context: Context, value: Boolean) {
+        matchTop.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("dock_match_top", value) }
     }
 
     fun set(context: Context, value: Boolean) {
@@ -158,10 +168,12 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         val v = ComposeView(service).apply {
             setViewTreeLifecycleOwner(this@DockOverlay)
             setViewTreeSavedStateRegistryOwner(this@DockOverlay)
-            setContent { AndoTheme { Dock() } }
+            setContent { AndoTheme { Base { Dock() } } }
+            // Where the dock's fade begins, so the app's colour is read just above it.
+            addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> reservedPx = bottom - top }
         }
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -170,7 +182,9 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = navBarHeight() + (6 * service.resources.displayMetrics.density).toInt()
+            // Down to the screen's bottom edge: the dock's ground runs under the gesture bar too.
+            y = 0
+            flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
         }
         runCatching { wm.addView(v, params) }.onSuccess {
@@ -182,6 +196,7 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     private fun hide() {
         view?.let { runCatching { wm.removeViewImmediate(it) } }
         view = null
+        reservedPx = 0
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         }
@@ -255,7 +270,7 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
 
     @Composable
     private fun DockButton(item: DockShared.Item) {
-        GlassIconButton(onClick = item.onClick, backdrop = null, size = 50.dp, description = item.label) {
+        DockSideButton(onClick = item.onClick, backdrop = null, accent = item.accent, size = 50.dp, description = item.label) {
             val icon = item.icon
             if (icon != null) {
                 Image(icon, contentDescription = item.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -265,9 +280,52 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         }
     }
 
+    /**
+     * The dock's ground: the app's own colour just above the dock (read from the screen), fading in
+     * from clear over the top 28dp, so the app's content runs into the dock without a seam, and
+     * reaching under the gesture bar to the screen's edge.
+     */
+    @Composable
+    private fun Base(content: @Composable () -> Unit) {
+        val tucked by DockShared.tucked
+        val sampled by appBottom
+        val ground by androidx.compose.animation.animateColorAsState(
+            sampled?.let { Color(it) } ?: com.ando.launcher.ui.theme.AndoBackground,
+            tween(260), label = "ground",
+        )
+        val nav = with(androidx.compose.ui.platform.LocalDensity.current) { navBarHeight().toDp() }
+        androidx.compose.foundation.layout.Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!tucked) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(28.dp)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground))),
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (tucked) Color.Transparent else ground)
+                    .padding(bottom = nav),
+            ) { content() }
+        }
+    }
+
     companion object {
         @Volatile
         var instance: DockOverlay? = null
+
+        /** The dock window's height in pixels while shown (0 when hidden). */
+        @Volatile
+        var reservedPx = 0
+
+        /** The app's colour just above the dock, from the latest screen reading. */
+        val appBottom = mutableStateOf<Int?>(null)
     }
 }
 

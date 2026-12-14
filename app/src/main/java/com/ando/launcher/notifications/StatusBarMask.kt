@@ -187,6 +187,7 @@ class StatusBarMask(private val service: AccessibilityService) {
                             // The colour most of the row agrees on; else the middle one.
                             val chosen = picks.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key ?: picks[3]
                             soft.recycle(); line.recycle()
+                            readDockGround(full)
                             keepFrame(full, frontPackage)
                             frontPackage?.let { colorByPackage[it] = chosen }
                             setColor(chosen)
@@ -216,6 +217,20 @@ class StatusBarMask(private val service: AccessibilityService) {
         frameKey = key
         frameAt = System.currentTimeMillis()
         if (old != null && old !== bitmap && shadeCover?.drawable.let { it !is android.graphics.drawable.BitmapDrawable || it.bitmap !== old }) old.recycle()
+    }
+
+    /** The app's colour just above the dock over apps, so the dock's ground matches it. */
+    private fun readDockGround(full: Bitmap) {
+        val reserved = com.ando.launcher.ui.DockOverlay.reservedPx
+        if (reserved <= 0) return
+        runCatching {
+            val y = (full.height - reserved - 2).coerceIn(0, full.height - 1)
+            val row = Bitmap.createBitmap(full, 0, y, full.width, 1).copy(Bitmap.Config.ARGB_8888, false)
+            val picks = listOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f).map { row.getPixel((it * (row.width - 1)).toInt(), 0) or 0xFF000000.toInt() }
+            row.recycle()
+            val chosen = picks.groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= 2 }?.key ?: picks[2]
+            com.ando.launcher.ui.DockOverlay.appBottom.value = chosen
+        }
     }
 
     /** Only keeps a picture of the screen (home's), no colour reading. */
