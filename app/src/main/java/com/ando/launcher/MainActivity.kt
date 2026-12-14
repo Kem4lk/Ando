@@ -901,10 +901,9 @@ fun LauncherScreen(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bars.calculateBottomPadding() + 30.dp)
-            .then(com.ando.launcher.ui.liquidGlass(RoundedCornerShape(50)))
+            .size(50.dp)
+            .then(com.ando.launcher.ui.liquidGlass(CircleShape))
             .clickable { currentOnPullDown() }
-            .height(50.dp)
-            .padding(horizontal = 30.dp)
             .semantics { contentDescription = "Ara" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
