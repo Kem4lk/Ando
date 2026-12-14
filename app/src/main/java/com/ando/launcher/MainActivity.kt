@@ -622,11 +622,19 @@ class MainActivity : ComponentActivity() {
     /** Ando's own screens never show the status bar or the home bar; the camera cutout keeps its gap. */
     private fun hideStatusBar() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            // Status bar and the gesture/home bar both stay hidden; a swipe from an edge only
-            // peeks them for a moment instead of acting, so the home screen does not move.
-            hide(WindowInsetsCompat.Type.systemBars())
+            // Only the status bar is hidden. The navigation bar is left in place but see-through:
+            // hidden, a swipe up from the bottom edge brought back both bars for a moment; in place,
+            // that swipe is just the home gesture and nothing shows.
+            hide(WindowInsetsCompat.Type.statusBars())
+            show(WindowInsetsCompat.Type.navigationBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
     }
 
     /**
@@ -636,9 +644,7 @@ class MainActivity : ComponentActivity() {
     private val barsWatch = object : Runnable {
         override fun run() {
             val insets = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
-            if (insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == true ||
-                insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) == true
-            ) {
+            if (insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == true) {
                 hideStatusBar()
             }
             window.decorView.postDelayed(this, 2000)
@@ -841,7 +847,9 @@ fun LauncherScreen(
     onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
-    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+    // The see-through navigation bar is not counted: the buttons keep the place they had when it
+    // was hidden (only the thin gesture line, if the phone shows it, sits under them).
+    val bars = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues()
     // Pulling down while already at the top of the feed opens search + all apps. The finger is
     // watched directly (before the list sees it), so this does not depend on how the list
     // reports overscroll.
