@@ -330,6 +330,7 @@ class MainActivity : ComponentActivity() {
         AiChatStore.load(applicationContext)
         com.ando.launcher.ui.ActionIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarIconStyleStore.load(applicationContext)
+        com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.ChatSentStore.load(applicationContext)
         com.ando.launcher.notifications.WebVisitStore.load(applicationContext)
         widgetHost = android.appwidget.AppWidgetHost(applicationContext, WidgetStore.HOST_ID)
@@ -1171,16 +1172,26 @@ fun LauncherScreen(
                 .offset(x = dx),
             size = SIDE_BUTTON,
         ) {
-            com.ando.launcher.ui.ActionIcon(
-                id = action.id,
-                accent = action.accent,
-                style = com.ando.launcher.ui.ActionIconStyleStore.current.value,
-                enabled = missing == null,
-                contentDescription = action.label,
-                box = SIDE_BUTTON * 0.7f,
-                glyph = SIDE_BUTTON * 0.56f,
-                appIcon = action.appIcon,
-            )
+            // The real app's own icon (Chrome, Telefon...), or a line icon (Ayarlar → Alt bar ikonları).
+            val appIcon = action.appIcon
+            if (com.ando.launcher.ui.BottomIconStyleStore.current.value == com.ando.launcher.ui.BottomIconStyle.ORIGINAL && appIcon != null) {
+                androidx.compose.foundation.Image(
+                    appIcon,
+                    contentDescription = action.label,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (missing == null) 1f else 0.4f },
+                )
+            } else {
+                com.ando.launcher.ui.ActionIcon(
+                    id = action.id,
+                    accent = action.accent,
+                    style = if (com.ando.launcher.ui.BottomIconStyleStore.current.value == com.ando.launcher.ui.BottomIconStyle.LINE) com.ando.launcher.ui.ActionIconStyle.LINE else com.ando.launcher.ui.ActionIconStyle.COLOR,
+                    enabled = missing == null,
+                    contentDescription = action.label,
+                    box = SIDE_BUTTON * 0.7f,
+                    glyph = SIDE_BUTTON * 0.5f,
+                )
+            }
         }
     }
     // WhatsApp, just left of the middle button.

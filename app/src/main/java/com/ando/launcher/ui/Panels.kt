@@ -406,6 +406,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
             }
         }
         BarIconStylePicker()
+        BottomIconStylePicker()
         ActionIconStylePicker()
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -450,6 +451,60 @@ private fun BarIconStylePicker() {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(30.dp)) {
                     BarGlyph("camera", Color(0xFF7B5CFA), style, Modifier.size(24.dp))
                     BarGlyph("sms_new", Color(0xFF1FA463), style, Modifier.size(24.dp))
+                }
+                Text(
+                    style.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isSelected) AndoTextPrimary else AndoTextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** "Alt bar ikonları": the browser and phone at the bottom as the real apps' icons, or as line icons. */
+@Composable
+private fun BottomIconStylePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val selected = BottomIconStyleStore.current.value
+    // The phone's browser, to show what "Orijinal" looks like.
+    val browserIcon = androidx.compose.runtime.remember {
+        runCatching {
+            val pm = context.packageManager
+            val pkg = pm.resolveActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")),
+                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
+            )?.activityInfo?.packageName?.takeUnless { it == "android" } ?: return@runCatching null
+            pm.getApplicationIcon(pkg).toImageBitmap()
+        }.getOrNull()
+    }
+    Text(
+        "Alt bar ikonları",
+        style = MaterialTheme.typography.labelLarge,
+        color = AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        BottomIconStyle.values().forEach { style ->
+            val isSelected = style == selected
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) AndoSoft else Color.Transparent)
+                    .clickable { BottomIconStyleStore.set(context, style) }
+                    .padding(vertical = 8.dp),
+            ) {
+                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                    if (style == BottomIconStyle.ORIGINAL && browserIcon != null) {
+                        Image(browserIcon, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
+                    } else {
+                        ActionIcon("web", Color(0xFF1A73E8), if (style == BottomIconStyle.LINE) ActionIconStyle.LINE else ActionIconStyle.COLOR, enabled = true, contentDescription = null, box = 30.dp, glyph = 24.dp)
+                    }
                 }
                 Text(
                     style.label,

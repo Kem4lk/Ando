@@ -77,6 +77,29 @@ object BarIconStyleStore {
     }
 }
 
+/** How the browser and phone buttons at the bottom look (Ayarlar → Alt bar ikonları). */
+enum class BottomIconStyle(val label: String) {
+    ORIGINAL("Orijinal"),
+    LINE("Çizgi"),
+}
+
+object BottomIconStyleStore {
+    private const val PREFS = "ando_settings"
+    private const val KEY = "bottom_icon_style"
+
+    val current = mutableStateOf(BottomIconStyle.ORIGINAL)
+
+    fun load(context: Context) {
+        val name = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        current.value = BottomIconStyle.values().firstOrNull { it.name == name } ?: BottomIconStyle.ORIGINAL
+    }
+
+    fun set(context: Context, style: BottomIconStyle) {
+        current.value = style
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY, style.name) }
+    }
+}
+
 /** A top-bar shortcut's glyph in the bar's style: outlined, solid in one colour, or solid in its own colour. */
 @Composable
 fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier, tint: Color = AndoTextPrimary) {
