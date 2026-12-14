@@ -111,6 +111,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1048,9 +1051,17 @@ fun LauncherScreen(
     // Music sits with them on the left.
     val barEndActions = emptyList<QuickAction>()
     val topActions = remember(quickActions) { quickActions.filter { it.id !in setOf("web", "phone_dial", "camera", "sms_new", "music") } }
-    val pullModifier = Modifier.pointerInput(threshold) {
+    // Where the feed sits on screen, to tell which card row a touch lands on.
+    val feedOrigin = remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val pullModifier = Modifier
+        .onGloballyPositioned { feedOrigin.value = it.positionInRoot() }
+        .pointerInput(threshold) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // On an app's row of cards past its first card, a swipe to the right goes back a card
+            // instead: the widget page is left alone.
+            val atRoot = down.position + feedOrigin.value
+            if (CardStackZones.blocks(atRoot)) return@awaitEachGesture
             // A swipe to the right anywhere on the feed pulls the widget page in from the left,
             // following the finger (to the left, cards swipe away). Pulling down opens nothing.
             var following = false
@@ -1497,6 +1508,14 @@ private val HEADER_FADE = 30.dp
 /** Up to three app cards shown side by side in the feed. */
 private class CompactRow(val entries: List<TimelineEntry>)
 
+/** Where each app's row of cards is on screen, and whether it is past its first card. */
+private object CardStackZones {
+    val zones = HashMap<String, Pair<androidx.compose.ui.geometry.Rect, androidx.compose.foundation.pager.PagerState>>()
+
+    fun blocks(at: androidx.compose.ui.geometry.Offset): Boolean =
+        zones.values.any { (rect, pager) -> rect.contains(at) && (pager.currentPage > 0 || pager.isScrollInProgress) }
+}
+
 /** One app's cards (two or more, newest first), side by side in one swipeable row. */
 private class AppStack(val entries: List<TimelineEntry>)
 
@@ -1508,7 +1527,15 @@ private class AppStack(val entries: List<TimelineEntry>)
 private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry) -> Unit, onRequestMic: () -> Unit) {
     val pager = androidx.compose.foundation.pager.rememberPagerState { entries.size }
     val first = entries.first()
-    Column {
+    val zoneKey = first.appName
+    androidx.compose.runtime.DisposableEffect(zoneKey) {
+        onDispose { CardStackZones.zones.remove(zoneKey) }
+    }
+    Column(
+        Modifier.onGloballyPositioned {
+            CardStackZones.zones[zoneKey] = it.boundsInRoot() to pager
+        },
+    ) {
         androidx.compose.foundation.pager.HorizontalPager(
             state = pager,
             pageSpacing = 10.dp,
