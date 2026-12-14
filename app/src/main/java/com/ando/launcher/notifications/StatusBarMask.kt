@@ -236,10 +236,9 @@ class StatusBarMask(private val service: AccessibilityService) {
             windowManager.currentWindowMetrics.windowInsets.displayCutout?.boundingRectTop?.takeUnless { it.isEmpty }
         } else null
         val width = screenBounds().width()
-        // The icon is as tall as the camera hole and level with it; with no hole, 22dp as on the
-        // cards. The name is Manrope 13sp bold, 8dp from it, as on the cards.
+        // The icon is 22dp round, as on the cards, level with the camera hole where there is one. The name is Manrope 13sp bold, 8dp from it, as on the cards.
         val maxIcon = (height - 2 * density).toInt().coerceAtLeast((12 * density).toInt())
-        val iconSize = (hole?.height() ?: (22 * density).toInt()).coerceIn((14 * density).toInt(), maxIcon)
+        val iconSize = (22 * density).toInt().coerceAtMost(maxIcon)
         val iconTop = (hole?.let { it.centerY() - iconSize / 2 } ?: ((height - iconSize) / 2 + (2 * density).toInt()))
             .coerceIn(0, (height - iconSize).coerceAtLeast(0))
         // A comfortable step in from each edge, and clear of a hole in a corner.
@@ -297,7 +296,12 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         row.addView(clock, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize))
         val weather = android.widget.ImageView(service).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
-        row.addView(weather, android.widget.LinearLayout.LayoutParams(iconSize, iconSize).apply { marginStart = (8 * density).toInt() })
+        // The weather icon a little smaller than the app's (70%), centred on the same line.
+        val weatherSize = (iconSize * 0.7f).toInt()
+        row.addView(weather, android.widget.LinearLayout.LayoutParams(weatherSize, weatherSize).apply {
+            marginStart = (8 * density).toInt()
+            topMargin = (iconSize - weatherSize) / 2
+        })
         clockText = clock
         weatherIcon = weather
         rightState = ""
