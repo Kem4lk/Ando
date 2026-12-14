@@ -200,7 +200,7 @@ fun TopBar(
             val tint = AndoTextPrimary
             val colours = listOf(Color(0xFF4285F4), Color(0xFFEA4335), Color(0xFFFBBC05), Color(0xFF34A853))
             androidx.compose.foundation.Canvas(
-                Modifier.size(20.dp).semantics { contentDescription = "Widget'lar" },
+                Modifier.size(if (barStyle == BarIconStyle.LINE) 16.dp else 20.dp).semantics { contentDescription = "Widget'lar" },
             ) {
                 val gap = 3.dp.toPx()
                 val cell = (size.width - gap) / 2f
