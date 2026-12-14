@@ -578,8 +578,9 @@ fun QuickActionsGrid(
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val row = actions.take(8)
         val n = row.size.coerceAtLeast(1)
-        val gap = 10.dp
-        val box = minOf(64.dp, (maxWidth - gap * (n - 1)) / n)
+        // A little smaller than the full width allows, with more room between them.
+        val gap = 18.dp
+        val box = minOf(56.dp, (maxWidth - gap * (n - 1)) / n)
         Row(
             horizontalArrangement = if (n > 1) Arrangement.SpaceBetween else Arrangement.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -612,7 +613,7 @@ fun QuickActionsGrid(
                         enabled = missing == null,
                         contentDescription = if (missing != null) "${action.label} (izin gerekli)" else action.label,
                         box = box,
-                        glyph = box * 0.8f,
+                        glyph = box * 0.76f,
                         appIcon = action.appIcon,
                     )
                 }
