@@ -212,7 +212,8 @@ fun TopBar(
             androidx.compose.foundation.Canvas(
                 Modifier.size(if (barStyle == BarIconStyle.LINE) 16.dp else 20.dp).semantics { contentDescription = "Widget'lar" },
             ) {
-                val gap = 3.dp.toPx()
+                // The squares close together: a narrow gap (wider for outlines, so their lines stay apart).
+                val gap = (if (barStyle == BarIconStyle.LINE) 2.dp else 1.5.dp).toPx()
                 val cell = (size.width - gap) / 2f
                 val corner = androidx.compose.ui.geometry.CornerRadius(cell * 0.3f)
                 // As thin as the other line icons (7% of their width).
@@ -662,28 +663,43 @@ private fun ThemePicker() {
 fun LookSettings() {
     // One part open at a time, the top icons first: less to take in at once.
     var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
-    val inApp = com.ando.launcher.notifications.StripStyle.editingApp.value
+    val dockTab = com.ando.launcher.notifications.StripStyle.editingDock.value
+    val inApp = com.ando.launcher.notifications.StripStyle.editingApp.value && !dockTab
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (inApp) {
             Text(
-                "Uygulamaların içinde üst şerit ve alt dock görünür; buradaki seçimler yalnız onlara uygulanır.",
+                "Uygulamaların içindeki üst şerit; buradaki seçimler yalnız ona uygulanır.",
                 style = MaterialTheme.typography.labelMedium,
                 color = AndoTextSecondary,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
-        if (!inApp) LookSection(0, open, { open = it }, "Üst ikonlar", "Stil, zemin ve cam", Color(0xFF7B5CFA), Icons.Filled.Widgets) {
+        if (!inApp && !dockTab) LookSection(0, open, { open = it }, "Üst ikonlar", "Stil, zemin ve cam", Color(0xFF7B5CFA), Icons.Filled.Widgets) {
             BarIconStylePicker()
             BarFramePicker()
         }
-        LookSection(1, open, { open = it }, "Alt dock", "Butonların görünüşü", Color(0xFF1FA463), Icons.Filled.CheckCircle) {
-            DockMatchPicker()
-            BottomIconStylePicker()
+        if (dockTab) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(AndoCard)
+                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
+            ) {
+                DockMatchPicker()
+                BottomIconStylePicker()
+                Text(
+                    "Dock ana ekranda ve uygulamaların içinde aynı görünür.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AndoTextTertiary,
+                    modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+                )
+            }
         }
-        LookSection(2, open, { open = it }, "Üst şerit", "Renk, köşeler, saat", Color(0xFFFF8A00), Icons.Filled.BrightnessMedium) {
+        if (!dockTab) LookSection(2, open, { open = it }, "Üst şerit", "Renk, köşeler, saat", Color(0xFFFF8A00), Icons.Filled.BrightnessMedium) {
             StripStylePicker()
         }
-        if (!inApp) LookSection(3, open, { open = it }, "Kısayollar", "Ana ekrandaki ikon seti", Color(0xFF2470F0), Icons.Filled.Bolt) {
+        if (!inApp && !dockTab) LookSection(3, open, { open = it }, "Kısayollar", "Ana ekrandaki ikon seti", Color(0xFF2470F0), Icons.Filled.Bolt) {
             ActionIconStylePicker()
         }
         LookDefaults()
@@ -810,7 +826,12 @@ private fun LookSection(
 /** Görünüm: setting the look on home or the one over apps (the strip and the dock there). */
 @Composable
 fun LookPlaceTarget() {
-    val inApp = com.ando.launcher.notifications.StripStyle.editingApp.value
+    val style = com.ando.launcher.notifications.StripStyle
+    val place = when {
+        style.editingDock.value -> 2
+        style.editingApp.value -> 1
+        else -> 0
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -819,8 +840,8 @@ fun LookPlaceTarget() {
             .background(AndoCard)
             .padding(5.dp),
     ) {
-        listOf(false to "Ana ekran", true to "Uygulama içi").forEach { (app, label) ->
-            val selected = app == inApp
+        listOf(0 to "Ana ekran", 1 to "Uygulama içi", 2 to "Dock").forEach { (tab, label) ->
+            val selected = tab == place
             val bg by androidx.compose.animation.animateColorAsState(if (selected) AndoTextPrimary else Color.Transparent, label = "lookPlace")
             Row(
                 horizontalArrangement = Arrangement.Center,
@@ -829,21 +850,29 @@ fun LookPlaceTarget() {
                     .weight(1f)
                     .clip(RoundedCornerShape(18.dp))
                     .background(bg)
-                    .clickable { com.ando.launcher.notifications.StripStyle.editingApp.value = app }
+                    .clickable {
+                        style.editingApp.value = tab == 1
+                        style.editingDock.value = tab == 2
+                    }
                     .padding(vertical = 11.dp),
             ) {
                 Icon(
-                    if (app) Icons.Filled.Widgets else Icons.Filled.Home,
+                    when (tab) {
+                        0 -> Icons.Filled.Home
+                        1 -> Icons.Filled.Widgets
+                        else -> Icons.Filled.CheckCircle
+                    },
                     contentDescription = null,
                     tint = if (selected) AndoBackground else AndoTextSecondary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
                     label,
-                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
                     color = if (selected) AndoBackground else AndoTextSecondary,
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = 6.dp),
                 )
             }
         }
@@ -910,8 +939,7 @@ fun LookThemeTarget() {
 @Composable
 private fun DockMatchPicker() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val inApp = com.ando.launcher.notifications.StripStyle.editingApp.value
-    val match = if (inApp) AppDockLook.matchTop.value else DockShared.matchTop.value
+    val match = DockShared.matchTop.value
     Text(
         "Dock butonları",
         style = MaterialTheme.typography.labelLarge,
@@ -928,7 +956,10 @@ private fun DockMatchPicker() {
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (isSelected) AndoSoft else Color.Transparent)
                     .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
-                    .clickable { if (inApp) AppDockLook.setMatchTop(context, value) else DockShared.setMatchTop(context, value) }
+                    .clickable {
+                        DockShared.setMatchTop(context, value)
+                        AppDockLook.setMatchTop(context, value)
+                    }
                     .padding(vertical = 10.dp),
             ) {
                 Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) {
@@ -993,8 +1024,7 @@ private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, o
 @Composable
 private fun BottomIconStylePicker() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val inApp = com.ando.launcher.notifications.StripStyle.editingApp.value
-    val selected = if (inApp) AppDockLook.bottomStyle.value else BottomIconStyleStore.current.value
+    val selected = BottomIconStyleStore.current.value
     // The phone's browser, to show what "Orijinal" looks like.
     val browserIcon = androidx.compose.runtime.remember {
         runCatching {
@@ -1022,7 +1052,10 @@ private fun BottomIconStylePicker() {
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (isSelected) AndoSoft else Color.Transparent)
                     .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AndoTextPrimary else AndoTextTertiary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
-                    .clickable { if (inApp) AppDockLook.setBottomStyle(context, style) else BottomIconStyleStore.set(context, style) }
+                    .clickable {
+                        BottomIconStyleStore.set(context, style)
+                        AppDockLook.setBottomStyle(context, style)
+                    }
                     .padding(vertical = 8.dp),
             ) {
                 Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {

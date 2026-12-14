@@ -34,6 +34,8 @@ object StripStyle {
     val app = StripLook("@app")
     /** Which of the two Görünüm is setting now. */
     val editingApp = mutableStateOf(false)
+    /** Görünüm's third tab: the dock (one look, on home and over apps alike). */
+    val editingDock = mutableStateOf(false)
     val edit: StripLook get() = if (editingApp.value) app else home
 
     /** The same strip, in home's colour, across the top of the home screen too. */
