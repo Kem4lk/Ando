@@ -199,9 +199,10 @@ class StatusBarMask(private val service: AccessibilityService) {
         val hm = if (android.text.format.DateFormat.is24HourFormat(service)) "HH:mm" else "h:mm"
         val pattern = when (StripStyle.clock.value) {
             StripStyle.Clock.TIME -> hm
-            StripStyle.Clock.DAY -> "EEE $hm"
-            StripStyle.Clock.DATE -> "d MMM $hm"
-            StripStyle.Clock.FULL -> "EEE d MMM $hm"
+            // A wide space (an em space) keeps the day and date apart from the time.
+            StripStyle.Clock.DAY -> "EEE\u2003$hm"
+            StripStyle.Clock.DATE -> "d MMM\u2003$hm"
+            StripStyle.Clock.FULL -> "EEE d MMM\u2003$hm"
         }
         val time = java.text.SimpleDateFormat(pattern, java.util.Locale("tr")).format(java.util.Date())
         val weather = com.ando.launcher.data.WeatherStore.current(service)
@@ -312,7 +313,8 @@ class StatusBarMask(private val service: AccessibilityService) {
         // Across from them: the weather icon and the temperature, then the time (with the day or
         // date if chosen, Ayarlar → Üst şerit), in the same type and size as the name.
         val weather = android.widget.ImageView(service).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
-        val weatherSize = (iconSize * 0.85f).toInt()
+        // Half as large again as before (1.5 × 85% of the app icon).
+        val weatherSize = (iconSize * 1.28f).toInt()
         row.addView(weather, android.widget.LinearLayout.LayoutParams(weatherSize, weatherSize).apply {
             topMargin = (iconSize - weatherSize) / 2
         })
