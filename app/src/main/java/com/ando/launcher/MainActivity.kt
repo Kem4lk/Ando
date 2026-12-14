@@ -911,9 +911,9 @@ fun LauncherScreen(
     val browserAction = quickActions.firstOrNull { it.id == "web" }
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
     // Camera and messages sit in the top bar beside the widgets button.
-    val barActions = remember(quickActions) { listOf("camera", "sms_new").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
-    // Music sits at the right of the top bar, just left of settings.
-    val barEndActions = remember(quickActions) { quickActions.filter { it.id == "music" } }
+    val barActions = remember(quickActions) { listOf("camera", "sms_new", "music").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
+    // Music sits with them on the left.
+    val barEndActions = emptyList<QuickAction>()
     val topActions = remember(quickActions) { quickActions.filter { it.id !in setOf("web", "phone_dial", "camera", "sms_new", "music") } }
     val pullModifier = Modifier.pointerInput(threshold) {
         awaitEachGesture {
