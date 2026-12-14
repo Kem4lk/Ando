@@ -425,8 +425,12 @@ class MainActivity : ComponentActivity() {
                 }
                 // The song playing now is its live card, or its icon at the top once swiped away;
                 // either way it is not repeated as a card in the feed.
-                val shownTimeline = remember(timeline, nowPlayingUi, minimizedAi) {
-                    val base = timeline - minimizedAi.toSet()
+                val shownTimeline = remember(timeline, nowPlayingUi, minimizedAi, live) {
+                    // An app with a live card (shown or swiped up into an icon) has no ordinary card
+                    // from the same stretch of time: the live card is that story.
+                    val base = (timeline - minimizedAi.toSet()).filterNot { e ->
+                        live.any { l -> l.appName == e.appName && e.timestampMillis >= l.item.since - 30 * 60_000L }
+                    }
                     val playing = nowPlayingUi?.playing ?: return@remember base
                     base.filterNot { e ->
                         val c = e.content as? com.ando.launcher.model.EntryContent.Track ?: return@filterNot false
@@ -832,6 +836,13 @@ fun LauncherScreen(
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }
     val currentOnPullDown by rememberUpdatedState(onPullDown)
     val currentOnOpenWidgets by rememberUpdatedState(onOpenWidgets)
+    val feed: List<Any> = remember(timeline, live, nowPlaying) {
+        val rows = ArrayList<Pair<Long, Any>>()
+        timeline.forEach { rows += it.timestampMillis to it }
+        live.forEach { rows += it.item.postTime to it }
+        nowPlaying?.let { rows += Long.MAX_VALUE to it }
+        rows.sortedByDescending { it.first }.map { it.second }
+    }
     val currentOnWidgetsDrag by rememberUpdatedState(onWidgetsDrag)
     val currentOnWidgetsDragEnd by rememberUpdatedState(onWidgetsDragEnd)
     val slop = with(LocalDensity.current) { 18.dp.toPx() }
@@ -899,14 +910,10 @@ fun LauncherScreen(
         if (missingPermissions.isNotEmpty()) {
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onOpenPermissions) }
         }
-        if (nowPlaying != null) {
-            item(key = "now-playing") { SwipeAway(onDismissed = { onHideLive("np|" + nowPlaying.playing.packageName + "|" + nowPlaying.playing.title) }) { NowPlayingCard(nowPlaying) } }
-        }
-        items(live, key = { "live-" + it.item.key }) { ui -> SwipeAway(onDismissed = { onHideLive(ui.item.key) }) { LiveCard(ui) } }
         if (quickActions.isNotEmpty()) {
             item(key = "quick-actions") { QuickActionsGrid(actions = quickActions, onGrantPermission = onGrantPermission) }
         }
-        if (timeline.isEmpty() && !loading) {
+        if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
             item(key = "empty") {
                 Text(
                     text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
@@ -916,9 +923,20 @@ fun LauncherScreen(
                 )
             }
         } else {
-            items(timeline, key = { it.key }) { entry ->
-                SwipeAway(onDismissed = { onDismiss(entry) }) {
-                    EntryCard(entry, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+            // Live cards sit in the feed by time, among the other cards (the song playing now is newest).
+            items(feed, key = { row ->
+                when (row) {
+                    is TimelineEntry -> row.key
+                    is LiveUi -> "live-" + row.item.key
+                    else -> "now-playing"
+                }
+            }) { row ->
+                when (row) {
+                    is TimelineEntry -> SwipeAway(onDismissed = { onDismiss(row) }) {
+                        EntryCard(row, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
+                    }
+                    is LiveUi -> SwipeAway(onDismissed = { onHideLive(row.item.key) }) { LiveCard(row) }
+                    is NowPlayingUi -> SwipeAway(onDismissed = { onHideLive("np|" + row.playing.packageName + "|" + row.playing.title) }) { NowPlayingCard(row) }
                 }
             }
         }

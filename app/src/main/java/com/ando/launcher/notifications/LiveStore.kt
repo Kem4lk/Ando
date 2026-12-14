@@ -24,6 +24,8 @@ data class LiveNotification(
     val contentIntent: PendingIntent?,
     val largeIcon: ImageBitmap?,
     val postTime: Long,
+    /** When this live notification was first seen (it keeps being re-posted as it updates). */
+    val since: Long = postTime,
 )
 
 /** In-memory only: live notifications exist exactly as long as the system shows them. */
@@ -32,7 +34,11 @@ object LiveStore {
     val items: StateFlow<List<LiveNotification>> = _items
 
     fun put(item: LiveNotification) {
-        _items.update { list -> (list.filterNot { it.key == item.key } + item).sortedByDescending { it.postTime } }
+        _items.update { list ->
+            val previous = list.firstOrNull { it.key == item.key }
+            val merged = if (previous != null) item.copy(since = minOf(previous.since, item.since)) else item
+            (list.filterNot { it.key == item.key } + merged).sortedByDescending { it.postTime }
+        }
     }
 
     fun remove(key: String) {
