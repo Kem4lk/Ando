@@ -304,6 +304,103 @@ class RealContentRepository(private val context: Context) {
         if (!searched) launchPackage(YOUTUBE)
     }
 
+    /**
+     * What was said into the middle button. Requests the phone can do itself are done here
+     * (a ride in Uber, a place on the map, a call, an app opened, food ordered by search);
+     * anything else goes to Claude as a new chat, where your account's connectors can act on it.
+     * Returns what was done, for the line under the button.
+     */
+    fun runVoiceCommand(spoken: String): String {
+        val tr = java.util.Locale("tr")
+        val text = spoken.trim().replace('’', '\'')
+        val low = text.lowercase(tr)
+        fun strip(vararg words: String): String {
+            var out = " $low "
+            words.forEach { w ->
+                // Short words only with an apostrophe ending ("en" must not eat "enerji"); longer ones with a few letters ("taksiyi").
+                val ending = if (w.length <= 3) "('[a-zçğıöşü]*)?" else "('?[a-zçğıöşü]{0,4})?"
+                out = out.replace(Regex("(?i)(?<=\\s)" + Regex.escape(w) + ending + "(?=\\s)"), " ")
+            }
+            return out.replace(Regex("\\s+"), " ").trim()
+        }
+        val launchable = runCatching {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        }.getOrDefault(emptyList()).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }.distinctBy { it.first }
+
+        // A ride: Uber with the place said as the destination.
+        if (Regex("\\b(uber|taksi|taxi)").containsMatchIn(low) && isInstalled("com.ubercab")) {
+            val place = strip("uber", "taksi", "taxi", "çağır", "cagir", "bana", "bir", "lütfen", "istiyorum", "git", "gitmek")
+            val uri = if (place.isBlank()) "uber://?action=setPickup&pickup=my_location"
+            else "uber://?action=setPickup&pickup=my_location&dropoff[formatted_address]=" + Uri.encode(place)
+            if (runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
+                return if (place.isBlank()) "Uber açıldı" else "Uber: $place"
+            }
+        }
+        // Directions somewhere.
+        if (Regex("(yol tarifi|navigasyon|beni .*götür|nasıl giderim)").containsMatchIn(low)) {
+            val place = strip("yol", "tarifi", "navigasyon", "beni", "götür", "nasıl", "giderim", "bana", "ver", "başlat")
+            if (place.isNotBlank() && runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(place))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
+            ) return "Yol tarifi: $place"
+        }
+        // A place nearby, on the map.
+        if (Regex("(yakın|nerede|haritada|civar|etraf)").containsMatchIn(low)) {
+            val place = strip("en", "yakın", "yakındaki", "yakınımdaki", "yakınlardaki", "bana", "göster", "bul", "nerede", "haritada", "civardaki", "etraftaki", "bir", "var", "mı", "mi")
+            if (place.isNotBlank() && runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
+            ) return "Haritada: $place"
+        }
+        // A call: "Ali'yi ara" — the dialer opens with the number, you press call.
+        Regex("^(.+?)('?(yı|yi|yu|yü|ı|i|u|ü))?\\s+(ara|arar mısın|araması|telefon et)\\b").find(low)?.let { m ->
+            val who = m.groupValues[1].trim()
+            phoneNumberFor(who)?.let { number ->
+                safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
+                return "Aranacak: ${who.replaceFirstChar { it.titlecase(tr) }}"
+            }
+        }
+        // Food or shopping in a named app: the app opens, what to look for is on the clipboard.
+        val orderApps = listOf("getir" to "com.getir", "yemeksepeti" to "com.inovel.app.yemeksepeti", "trendyol" to "trendyol.com", "migros" to "com.inomera.sm")
+        orderApps.firstOrNull { (word, pkg) -> word in low && isInstalled(pkg) }?.let { (word, pkg) ->
+            val what = strip(word, "den", "dan", "sipariş", "siparişi", "ver", "söyle", "al", "bana", "bir", "tane", "lütfen", "ısmarla")
+            if (what.isNotBlank()) runCatching {
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Ando", what))
+            }
+            launchPackage(pkg)
+            return if (what.isBlank()) "${word.replaceFirstChar { it.titlecase(tr) }} açıldı" else "${word.replaceFirstChar { it.titlecase(tr) }}: \"$what\" panoda, arama kutusuna yapıştır"
+        }
+        // "X'i aç": an app by its name.
+        Regex("^(.+?)('?[a-zçğıöşü]{0,3})?\\s+(aç|başlat)$").find(low)?.let { m ->
+            val name = m.groupValues[1].trim()
+            (launchable.firstOrNull { it.second.lowercase(tr) == name } ?: launchable.firstOrNull { it.second.lowercase(tr).startsWith(name) })
+                ?.let { (pkg, label) ->
+                    launchPackage(pkg)
+                    return "$label açıldı"
+                }
+        }
+        // Everything else: Claude, as a new chat.
+        val claude = "com.anthropic.claude".takeIf { isInstalled(it) } ?: lastAiApp()?.first
+        if (claude != null) {
+            askAiNewChat(claude, text)
+            return if (claude == "com.anthropic.claude") "Claude'a gönderildi" else "Gönderildi"
+        }
+        safeStart(Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, text))
+        return "Web'de aranıyor"
+    }
+
+    /** A saved contact's number, by (the start of) their name. */
+    private fun phoneNumberFor(name: String): String? = runCatching {
+        if (name.isBlank()) return null
+        context.contentResolver.query(
+            android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+            "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+            arrayOf("$name%"),
+            "${android.provider.ContactsContract.CommonDataKinds.Phone.TIMES_CONTACTED} DESC",
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
     /** [text] (said into the AI button) as a new chat in that app, sent there when the screen reader is on. */
     fun askAiNewChat(packageName: String, text: String) {
         if (!AndoScreenReaderService.isRunning()) {

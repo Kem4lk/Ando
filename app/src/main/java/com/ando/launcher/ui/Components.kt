@@ -803,7 +803,7 @@ class TalkState {
 
 /** The words being said into a [HoldToTalkButton], across the space next to it. */
 @Composable
-fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier) {
+fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, listeningText: String? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -824,7 +824,7 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier) {
             text = when {
                 state.cancelArmed -> "Bırak: sil"
                 state.recording && state.sending -> "Gönderiliyor · $label: " + state.live.ifBlank { "…" }
-                state.recording -> state.live.ifBlank { "Dinliyor · bırakınca yeni $label sohbeti" }
+                state.recording -> state.live.ifBlank { listeningText ?: "Dinliyor · bırakınca yeni $label sohbeti" }
                 else -> state.note.removePrefix("✓").trim()
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -854,8 +854,12 @@ fun HoldToTalkButton(
     state: TalkState,
     onTap: () -> Unit,
     onRequestMic: () -> Unit,
-    onSpoken: (String) -> Unit,
+    /** Gets what was said; returns what was done with it ("Haritada: …"), or null for "Gönderildi". */
+    onSpoken: (String) -> String?,
     modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 50.dp,
+    /** At rest the button is glass ([liquidGlass]) instead of a plain card. */
+    glass: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -871,8 +875,7 @@ fun HoldToTalkButton(
                 state.recording = false
                 state.sending = false
                 if (!result.isNullOrBlank()) {
-                    currentOnSpoken(result)
-                    state.note = "✓ Gönderildi"
+                    state.note = "✓ " + (currentOnSpoken(result) ?: "Gönderildi")
                 } else {
                     state.note = "Bir şey duyamadım"
                 }
@@ -896,11 +899,18 @@ fun HoldToTalkButton(
     }
     Box(
         modifier = modifier
-            .size(50.dp)
+            .size(size)
             .scale(if (state.recording && !state.sending) 1.2f else 1f)
-            .shadow(10.dp, CircleShape)
-            .clip(CircleShape)
-            .background(if (state.recording && !state.sending) AndoRed else AndoCard)
+            .then(
+                if (glass && !(state.recording && !state.sending)) {
+                    liquidGlass(CircleShape)
+                } else {
+                    Modifier
+                        .shadow(10.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(if (state.recording && !state.sending) AndoRed else AndoCard)
+                },
+            )
             .pointerInput(Unit) {
                 val cancelDistance = 70.dp.toPx()
                 awaitEachGesture {

@@ -430,6 +430,7 @@ class MainActivity : ComponentActivity() {
                         whatsApp = whatsApp,
                         onOpenApp = { pkg -> repository.launchApp(pkg) },
                         onAskAi = { pkg, text -> repository.askAiNewChat(pkg, text) },
+                        onVoiceCommand = { text -> repository.runVoiceCommand(text) },
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
                         versionLabel = versionLabel,
@@ -774,6 +775,7 @@ fun LauncherScreen(
     whatsApp: Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?,
     onOpenApp: (String) -> Unit,
     onAskAi: (String, String) -> Unit,
+    onVoiceCommand: (String) -> String,
     whatsAppContacts: List<ContactAvatar>,
     missingPermissions: List<PermissionItem>,
     versionLabel: String,
@@ -886,6 +888,19 @@ fun LauncherScreen(
     }
     // Holding the AI button: what is said fills the space left of it, in place of search.
     val talk = remember { com.ando.launcher.ui.TalkState() }
+    // Holding the middle button: what is said shows above the buttons.
+    val command = remember { com.ando.launcher.ui.TalkState() }
+    if (command.active) {
+        com.ando.launcher.ui.TalkPanel(
+            command,
+            label = "Ando",
+            listeningText = "Dinliyor · ne yapayım? (Uber çağır, yakındaki eczane, Ali'yi ara…)",
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 14.dp),
+        )
+    }
     if (lastAi != null && talk.active) {
         com.ando.launcher.ui.TalkPanel(
             talk,
@@ -896,17 +911,19 @@ fun LauncherScreen(
                 .padding(start = 16.dp, end = 16.dp + 50.dp + 14.dp, bottom = bars.calculateBottomPadding() + 30.dp),
         )
     } else
-    // The same everything-search, always within reach of the thumb.
-    Row(
+    // The middle button: a tap is the everything-search; held, it listens, and what is said is
+    // done right on the phone when it is a known kind of request, else asked of Claude.
+    com.ando.launcher.ui.HoldToTalkButton(
+        state = command,
+        onTap = { currentOnPullDown() },
+        onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
+        onSpoken = { text -> onVoiceCommand(text) },
+        size = 64.dp,
+        glass = true,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bars.calculateBottomPadding() + 30.dp)
-            .size(64.dp)
-            .then(com.ando.launcher.ui.liquidGlass(CircleShape))
-            .clickable { currentOnPullDown() }
-            .semantics { contentDescription = "Ara" },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .semantics { contentDescription = "Ara; basılı tut ve söyle" },
     ) {
         // No words: a ring with a dot in its middle.
         val mark = AndoTextPrimary
@@ -950,7 +967,7 @@ fun LauncherScreen(
             state = talk,
             onTap = { onOpenApp(pkg) },
             onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
-            onSpoken = { text -> onAskAi(pkg, text) },
+            onSpoken = { text -> onAskAi(pkg, text); null },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp),
