@@ -108,12 +108,12 @@ fun Modifier.crystalGlass(
 
     clipPath(circle) {
         // The body: almost clear, a little denser towards its edges like thick glass.
-        drawRect(if (dark) Color(0xFF14151B).copy(alpha = 0.40f) else Color.White.copy(alpha = 0.26f))
+        drawRect(if (dark) Color(0xFF14151B).copy(alpha = 0.20f) else Color.White.copy(alpha = 0.22f))
         drawRect(
             Brush.radialGradient(
                 0f to Color.Transparent,
                 0.6f to Color.Transparent,
-                1f to (if (dark) Color.Black.copy(alpha = 0.38f) else Color(0xFF7D879A).copy(alpha = 0.24f)),
+                1f to (if (dark) Color.Black.copy(alpha = 0.30f) else Color(0xFF7D879A).copy(alpha = 0.24f)),
                 center = c, radius = r,
             ),
         )
@@ -147,12 +147,24 @@ fun Modifier.crystalGlass(
             )
         }
         // A tiny sharp glint at the highlight's edge.
-        drawCircle(Color.White.copy(alpha = 0.92f), radius = r * 0.045f, center = hl + Offset(-r * 0.24f, -r * 0.03f))
+        drawCircle(Color.White.copy(alpha = 0.75f), radius = r * 0.03f, center = hl + Offset(-r * 0.30f, r * 0.02f))
+        // A crescent of light along the top, just inside the rim.
+        val arcR = r * 0.84f
+        val arcW = r * 0.09f
+        drawArc(
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.55f + 0.3f * press), Color.Transparent),
+                startY = c.y - r, endY = c.y - r * 0.4f,
+            ),
+            startAngle = -90f + tilt.x * 34f - 57f, sweepAngle = 114f, useCenter = false,
+            topLeft = Offset(c.x - arcR, c.y - arcR), size = androidx.compose.ui.geometry.Size(arcR * 2f, arcR * 2f),
+            style = Stroke(arcW, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
     }
 
     // The rim splits the light into faint colours; it turns a little as the phone tilts.
     val rimW = r * 0.075f
-    val tintAlpha = if (dark) 0.30f else 0.55f
+    val tintAlpha = if (dark) 0.45f else 0.6f
     rotate(degrees = tilt.x * 45f, pivot = c) {
         drawCircle(
             Brush.sweepGradient(
