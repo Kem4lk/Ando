@@ -487,6 +487,9 @@ private fun StripStylePicker() {
         Spacer(Modifier.height(6.dp))
         ChoiceRow(com.ando.launcher.notifications.StripStyle.Radius.values().toList(), style.radius.value, { it.label }) { style.setRadius(context, it) }
     }
+    // What the time at the right shows: the time alone, or with the day and/or the date.
+    Spacer(Modifier.height(6.dp))
+    ChoiceRow(com.ando.launcher.notifications.StripStyle.Clock.values().toList(), style.clock.value, { it.label }) { style.setClock(context, it) }
 }
 
 /** A row of choices, the chosen one filled. */

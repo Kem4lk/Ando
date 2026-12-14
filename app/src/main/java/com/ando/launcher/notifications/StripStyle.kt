@@ -13,18 +13,22 @@ object StripStyle {
     enum class Tone(val label: String) { SAME("Aynı"), LIGHTER("Açık"), DARKER("Koyu"), INVERSE("Zıt") }
     enum class Corners(val label: String) { NONE("Düz"), INNER("İçe"), OUTER("Dışa") }
     enum class Radius(val label: String, val dp: Int) { S("S", 10), M("M", 18), L("L", 28) }
+    /** What the time shows: the time alone, with the day, with the date, or with both. */
+    enum class Clock(val label: String) { TIME("Saat"), DAY("Gün"), DATE("Tarih"), FULL("Gün + tarih") }
 
     private const val PREFS = "ando_settings"
 
     val tone = mutableStateOf(Tone.SAME)
     val corners = mutableStateOf(Corners.NONE)
     val radius = mutableStateOf(Radius.M)
+    val clock = mutableStateOf(Clock.TIME)
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         tone.value = Tone.values().firstOrNull { it.name == p.getString("strip_tone", null) } ?: Tone.SAME
         corners.value = Corners.values().firstOrNull { it.name == p.getString("strip_corners", null) } ?: Corners.NONE
         radius.value = Radius.values().firstOrNull { it.name == p.getString("strip_radius", null) } ?: Radius.M
+        clock.value = Clock.values().firstOrNull { it.name == p.getString("strip_clock", null) } ?: Clock.TIME
     }
 
     fun setTone(context: Context, value: Tone) {
@@ -40,6 +44,11 @@ object StripStyle {
     fun setRadius(context: Context, value: Radius) {
         radius.value = value
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_radius", value.name) }
+    }
+
+    fun setClock(context: Context, value: Clock) {
+        clock.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("strip_clock", value.name) }
     }
 
     /** The strip's colour for an app coloured [app]. */
