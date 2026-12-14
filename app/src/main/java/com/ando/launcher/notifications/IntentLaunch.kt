@@ -1,8 +1,6 @@
 package com.ando.launcher.notifications
 
-import android.app.ActivityOptions
 import android.app.PendingIntent
-import android.os.Build
 
 /**
  * Fires a notification's own link. From Android 14 the sender has to say out loud that the
@@ -32,12 +30,4 @@ fun isDismissLabel(label: String): Boolean = Regex(
     "ilgilenm|not interested|gösterme|don.?t show|gizle|hide|kaldır|remove|yoksay|ignore|dismiss|kapat|şimdi değil|not now|hayır|no thanks",
 ).containsMatchIn(label.lowercase(java.util.Locale("tr")))
 
-fun PendingIntent.launch(): Boolean = runCatching {
-    if (Build.VERSION.SDK_INT >= 34) {
-        val options = ActivityOptions.makeBasic()
-            .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-        send(options.toBundle())
-    } else {
-        send()
-    }
-}.isSuccess
+fun PendingIntent.launch(): Boolean = com.ando.launcher.ui.LaunchMotion.send(this)

@@ -327,9 +327,12 @@ class MainActivity : ComponentActivity() {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         }
         com.ando.launcher.notifications.HomeSnapshot.attach(window)
-        repository = RealContentRepository(applicationContext)
-        allAppsRepository = AllAppsRepository(applicationContext)
-        universalSearch = UniversalSearch(applicationContext, repository)
+        com.ando.launcher.ui.LaunchMotion.attach(this)
+        // Everything home opens grows out of the spot that was touched.
+        val launching = com.ando.launcher.ui.LaunchMotion.wrap(applicationContext)
+        repository = RealContentRepository(launching)
+        allAppsRepository = AllAppsRepository(launching)
+        universalSearch = UniversalSearch(launching, repository)
         NotificationStore.loadFromDisk(applicationContext)
         MediaHistoryStore.loadFromDisk(applicationContext)
         DismissStore.load(applicationContext)
@@ -474,7 +477,43 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxSize().background(AndoBackground)) {
+                // Coming home: everything settles in from a touch smaller and lower, on a soft spring.
+                // Opening an app: home sinks back a little as the app grows over it.
+                val arrivals by com.ando.launcher.ui.LaunchMotion.arrivals
+                val homeEnter = remember { androidx.compose.animation.core.Animatable(1f) }
+                LaunchedEffect(arrivals) {
+                    if (arrivals > 0) {
+                        homeEnter.snapTo(0f)
+                        homeEnter.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 260f))
+                    }
+                }
+                val leavingHome by com.ando.launcher.ui.LaunchMotion.leaving
+                LaunchedEffect(leavingHome) {
+                    // Something that never covers home (a little dialog) must not leave it sunk.
+                    if (leavingHome) {
+                        kotlinx.coroutines.delay(2000)
+                        com.ando.launcher.ui.LaunchMotion.leaving.value = false
+                    }
+                }
+                val sink by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (leavingHome) 1f else 0f,
+                    animationSpec = androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    label = "sink",
+                )
+                val riseBy = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.toPx() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(AndoBackground)
+                        .graphicsLayer {
+                            val e = homeEnter.value
+                            val scale = (0.92f + 0.08f * e) * (1f - 0.06f * sink)
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = (1f - e) * riseBy
+                            alpha = (0.35f + 0.65f * e.coerceIn(0f, 1f)) * (1f - 0.3f * sink)
+                        },
+                ) {
                     LauncherScreen(
                         timeline = shownTimeline,
                         loading = timelineAll == null,
@@ -702,6 +741,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN || ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+            com.ando.launcher.ui.LaunchMotion.touch(ev.rawX, ev.rawY)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** Home's own startActivity (settings pages, web search...) grows out of the touch too. */
+    override fun startActivity(intent: Intent, options: Bundle?) {
+        val grown = options ?: com.ando.launcher.ui.LaunchMotion.options()?.toBundle()
+        val focused = hasWindowFocus()
+        super.startActivity(intent, grown)
+        if (focused) com.ando.launcher.ui.LaunchMotion.leaving.value = true
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideStatusBar()
@@ -720,6 +774,7 @@ class MainActivity : ComponentActivity() {
         // then steps aside: home has no status bar of its own.
         com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(true, com.ando.launcher.ui.theme.AndoBackground.toArgb())
         hideStatusBar()
+        com.ando.launcher.ui.LaunchMotion.arrived()
         val filter = android.content.IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -730,6 +785,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        com.ando.launcher.ui.LaunchMotion.gone()
         com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(false)
         runCatching { unregisterReceiver(packageReceiver) }
         runCatching { widgetHost.stopListening() }
@@ -738,6 +794,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.ando.launcher.ui.LaunchMotion.gone()
         hideStatusBar()
         window.decorView.removeCallbacks(barsWatch)
         window.decorView.postDelayed(barsWatch, 2000)
