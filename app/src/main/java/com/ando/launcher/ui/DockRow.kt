@@ -2,6 +2,9 @@ package com.ando.launcher.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -127,10 +130,10 @@ private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onR
                 .size(box)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.awaitEachGesture {
-                        androidx.compose.foundation.gestures.awaitFirstDown()
+                    awaitEachGesture {
+                        awaitFirstDown()
                         pressed = true
-                        val up = androidx.compose.foundation.gestures.waitForUpOrCancellation()
+                        val up = waitForUpOrCancellation()
                         pressed = false
                         if (up != null) {
                             view.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
