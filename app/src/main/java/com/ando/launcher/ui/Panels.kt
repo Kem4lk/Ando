@@ -676,6 +676,70 @@ fun LookSettings() {
         LookSection(3, open, { open = it }, "Kısayollar", "Ana ekrandaki ikon seti", Color(0xFF2470F0), Icons.Filled.Bolt) {
             ActionIconStylePicker()
         }
+        LookDefaults()
+    }
+}
+
+/** Keep the look now chosen (both themes) as the default, go back to it, or copy it as text. */
+@Composable
+private fun LookDefaults() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var hasDefault by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(LookProfiles.hasDefault(context)) }
+    var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(AndoSoft)
+            .padding(14.dp),
+    ) {
+        Text("Varsayılan görünüm", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+        Text(
+            "Açık ve koyu temadaki şu anki seçimlerin birlikte saklanır.",
+            style = MaterialTheme.typography.labelMedium,
+            color = AndoTextSecondary,
+        )
+        @Composable
+        fun Action(label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (filled) AndoTextPrimary else Color.Transparent)
+                    .border(1.dp, AndoTextPrimary.copy(alpha = if (enabled) 0.5f else 0.15f), RoundedCornerShape(14.dp))
+                    .clickable(enabled = enabled, onClick = onClick)
+                    .padding(vertical = 12.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when {
+                        filled -> com.ando.launcher.ui.theme.AndoBackground
+                        enabled -> AndoTextPrimary
+                        else -> AndoTextTertiary
+                    },
+                )
+            }
+        }
+        Action("Şu anki görünümü varsayılan yap", filled = true) {
+            LookProfiles.saveAsDefault(context)
+            hasDefault = true
+            note = "Varsayılan olarak saklandı"
+        }
+        Action("Varsayılana dön", filled = false, enabled = hasDefault) {
+            LookProfiles.resetToDefault(context)
+            note = "Varsayılan görünüme dönüldü"
+        }
+        Action("Ayarları kopyala", filled = false) {
+            val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+            clip?.setPrimaryClip(android.content.ClipData.newPlainText("Agentic Launcher görünüm", LookProfiles.export(context)))
+            note = "Kopyalandı"
+        }
+        if (note.isNotEmpty()) {
+            Text(note, style = MaterialTheme.typography.labelMedium, color = AndoTextSecondary, modifier = Modifier.padding(start = 4.dp))
+        }
     }
 }
 

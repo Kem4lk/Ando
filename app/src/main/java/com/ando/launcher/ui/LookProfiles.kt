@@ -41,6 +41,57 @@ object LookProfiles {
         reload(context)
     }
 
+    /** Whether a default look has been kept ([saveAsDefault]). */
+    fun hasDefault(context: Context): Boolean {
+        val all = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+        return KEYS.any { all.containsKey("$it@default_light") || all.containsKey("$it@default_dark") }
+    }
+
+    /** Keeps the looks now chosen, for both themes, as the default to come back to. */
+    fun saveAsDefault(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = prefs.all
+        val active = prefs.getString(ACTIVE, null) ?: name(com.ando.launcher.ui.theme.AndoPalette.dark)
+        val other = if (active == "dark") "light" else "dark"
+        val edit = prefs.edit()
+        KEYS.forEach { key ->
+            copy(edit, all[key], "$key@default_$active")
+            // The other theme's look, or this one's when it has none of its own yet.
+            copy(edit, all["$key@$other"] ?: all[key], "$key@default_$other")
+        }
+        edit.commit()
+    }
+
+    /** Brings back the default looks for both themes. */
+    fun resetToDefault(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = prefs.all
+        val active = prefs.getString(ACTIVE, null) ?: name(com.ando.launcher.ui.theme.AndoPalette.dark)
+        val other = if (active == "dark") "light" else "dark"
+        val edit = prefs.edit()
+        KEYS.forEach { key ->
+            if (all.containsKey("$key@default_$active")) copy(edit, all["$key@default_$active"], key)
+            if (all.containsKey("$key@default_$other")) copy(edit, all["$key@default_$other"], "$key@$other")
+        }
+        edit.commit()
+        reload(context)
+    }
+
+    /** Both looks as text (key=value per line), to be shared or pasted elsewhere. */
+    fun export(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = prefs.all
+        val active = prefs.getString(ACTIVE, null) ?: name(com.ando.launcher.ui.theme.AndoPalette.dark)
+        val other = if (active == "dark") "light" else "dark"
+        return buildString {
+            appendLine("Agentic Launcher görünüm")
+            appendLine("[$active]")
+            KEYS.forEach { key -> all[key]?.let { appendLine("$key=$it") } }
+            appendLine("[$other]")
+            KEYS.forEach { key -> (all["$key@$other"] ?: all[key])?.let { appendLine("$key=$it") } }
+        }
+    }
+
     private fun copy(edit: SharedPreferences.Editor, value: Any?, key: String) {
         when (value) {
             is String -> edit.putString(key, value)
