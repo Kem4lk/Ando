@@ -266,7 +266,8 @@ class StatusBarMask(private val service: AccessibilityService) {
             .coerceIn(0, (height - iconSize).coerceAtLeast(0))
         // A comfortable step in from each edge, and clear of a hole in a corner.
         val inset = (20 * density).toInt()
-        var start = inset
+        // A little more room at the left, before the app's icon.
+        var start = inset + (8 * density).toInt()
         var end = inset
         if (hole != null && hole.centerX() < width / 3) start = maxOf(start, hole.right + (8 * density).toInt())
         if (hole != null && hole.centerX() > width * 2 / 3) end = maxOf(end, width - hole.left + (8 * density).toInt())
