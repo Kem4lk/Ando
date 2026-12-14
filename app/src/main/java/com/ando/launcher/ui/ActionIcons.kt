@@ -1,5 +1,7 @@
 package com.ando.launcher.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -77,6 +79,72 @@ object BarIconStyleStore {
     }
 }
 
+/** The shape behind each top bar icon (Ayarlar → Üst bar ikonları → Zemin). */
+enum class BarFrameShape(val label: String) {
+    CIRCLE("Yuvarlak"),
+    SQUIRCLE("Karemsi"),
+    NONE("Çerçevesiz"),
+}
+
+/** What that shape is made of: the card colour, glass, or the icon's own colour. */
+enum class BarFrameFill(val label: String) {
+    PLAIN("Düz"),
+    GLASS("Cam"),
+    TINT("Renkli"),
+}
+
+object BarFrameStore {
+    private const val PREFS = "ando_settings"
+
+    val shape = mutableStateOf(BarFrameShape.CIRCLE)
+    val fill = mutableStateOf(BarFrameFill.PLAIN)
+
+    fun load(context: Context) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        shape.value = BarFrameShape.values().firstOrNull { it.name == p.getString("bar_frame_shape", null) } ?: BarFrameShape.CIRCLE
+        fill.value = BarFrameFill.values().firstOrNull { it.name == p.getString("bar_frame_fill", null) } ?: BarFrameFill.PLAIN
+    }
+
+    fun setShape(context: Context, value: BarFrameShape) {
+        shape.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("bar_frame_shape", value.name) }
+    }
+
+    fun setFill(context: Context, value: BarFrameFill) {
+        fill.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("bar_frame_fill", value.name) }
+    }
+
+    fun outline(shape: BarFrameShape): androidx.compose.ui.graphics.Shape = when (shape) {
+        BarFrameShape.SQUIRCLE -> androidx.compose.foundation.shape.RoundedCornerShape(30)
+        else -> androidx.compose.foundation.shape.CircleShape
+    }
+
+    /** The icon's own colour fills the shape: the icon goes white on it. */
+    fun tile(accent: Color, shape: BarFrameShape = this.shape.value, fill: BarFrameFill = this.fill.value): Color? =
+        if (shape != BarFrameShape.NONE && fill == BarFrameFill.TINT) accent else null
+}
+
+/**
+ * The frame behind one top bar icon, as chosen: a circle or a rounded square in the card colour,
+ * in glass, or in the icon's own colour; or nothing at all. [lit] fills it solid (settings open).
+ */
+fun barFrame(
+    accent: Color,
+    lit: Boolean = false,
+    shape: BarFrameShape = BarFrameStore.shape.value,
+    fill: BarFrameFill = BarFrameStore.fill.value,
+): Modifier {
+    val outline = BarFrameStore.outline(shape)
+    return when {
+        lit -> Modifier.clip(outline).background(AndoTextPrimary)
+        shape == BarFrameShape.NONE -> Modifier.clip(outline)
+        fill == BarFrameFill.GLASS -> liquidGlass(outline, elevation = 6.dp)
+        fill == BarFrameFill.TINT -> Modifier.clip(outline).background(accent)
+        else -> Modifier.clip(outline).background(AndoCard)
+    }
+}
+
 /** How the browser and phone buttons at the bottom look (Ayarlar → Alt bar ikonları). */
 enum class BottomIconStyle(val label: String) {
     ORIGINAL("Orijinal"),
@@ -102,7 +170,12 @@ object BottomIconStyleStore {
 
 /** A top-bar shortcut's glyph in the bar's style: outlined, solid in one colour, or solid in its own colour. */
 @Composable
-fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier, tint: Color = AndoTextPrimary) {
+fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier, tint: Color = AndoTextPrimary, tile: Color? = null) {
+    // On a coloured tile every style draws in white, cut out in the tile's colour.
+    if (tile != null) {
+        if (style == BarIconStyle.LINE) LineIcon(id, Color.White, modifier) else FilledIcon(id, Color.White, tile, modifier)
+        return
+    }
     when (style) {
         BarIconStyle.LINE -> LineIcon(id, tint, modifier)
         BarIconStyle.FILL -> FilledIcon(id, tint, AndoCard, modifier)

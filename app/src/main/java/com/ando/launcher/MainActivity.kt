@@ -339,6 +339,7 @@ class MainActivity : ComponentActivity() {
         AiChatStore.load(applicationContext)
         com.ando.launcher.ui.ActionIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarIconStyleStore.load(applicationContext)
+        com.ando.launcher.ui.BarFrameStore.load(applicationContext)
         com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
         com.ando.launcher.notifications.StripStyle.load(applicationContext)
         com.ando.launcher.lock.LockScreenSettings.load(applicationContext)

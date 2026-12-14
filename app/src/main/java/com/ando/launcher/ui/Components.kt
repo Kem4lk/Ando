@@ -1196,11 +1196,11 @@ fun HoldToTalkButton(
  * Liquid glass: a see-through, lightly frosted surface with a bright rim along its top edge and a
  * gloss across its upper half, so the cards behind it show through.
  */
-fun liquidGlass(shape: androidx.compose.ui.graphics.Shape): Modifier {
+fun liquidGlass(shape: androidx.compose.ui.graphics.Shape, elevation: androidx.compose.ui.unit.Dp = 18.dp): Modifier {
     val dark = com.ando.launcher.ui.theme.AndoPalette.dark
     val base = if (dark) Color(0xFF2A2A30) else Color.White
     return Modifier
-        .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+        .shadow(elevation, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
         .clip(shape)
         .background(base.copy(alpha = if (dark) 0.55f else 0.62f))
         .background(

@@ -148,8 +148,7 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
         modifier = Modifier
             .padding(end = 4.dp)
             .size(40.dp)
-            .clip(CircleShape)
-            .background(AndoCard)
+            .then(barFrame(action.accent))
             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -157,9 +156,14 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
         BarGlyph(
             action.id, action.accent, BarIconStyleStore.current.value,
             Modifier.size(21.dp).alpha(if (missing == null) 1f else 0.4f).semantics { contentDescription = action.label },
+            tile = BarFrameStore.tile(action.accent),
         )
     }
 }
+
+private val WIDGETS_ACCENT = Color(0xFF4285F4)
+private val WEATHER_ACCENT = Color(0xFF3D9BE9)
+private val SETTINGS_ACCENT = Color(0xFF8E8E93)
 
 @Composable
 fun TopBar(
@@ -192,13 +196,13 @@ fun TopBar(
             modifier = Modifier
                 .padding(end = 6.dp)
                 .size(42.dp)
-                .clip(CircleShape)
-                .background(AndoCard)
+                .then(barFrame(WIDGETS_ACCENT))
                 .clickable { onOpenWidgets() },
             contentAlignment = Alignment.Center,
         ) {
             // Four rounded squares, two by two: outlined, solid, or each in its own colour.
-            val tint = AndoTextPrimary
+            val onTile = BarFrameStore.tile(WIDGETS_ACCENT) != null
+            val tint = if (onTile) Color.White else AndoTextPrimary
             val colours = listOf(Color(0xFF4285F4), Color(0xFFEA4335), Color(0xFFFBBC05), Color(0xFF34A853))
             androidx.compose.foundation.Canvas(
                 Modifier.size(if (barStyle == BarIconStyle.LINE) 16.dp else 20.dp).semantics { contentDescription = "Widget'lar" },
@@ -219,7 +223,7 @@ fun TopBar(
                         )
                     } else {
                         drawRoundRect(
-                            color = if (barStyle == BarIconStyle.COLOR) colours[r * 2 + c] else tint,
+                            color = if (barStyle == BarIconStyle.COLOR && !onTile) colours[r * 2 + c] else tint,
                             topLeft = androidx.compose.ui.geometry.Offset(c * (cell + gap), r * (cell + gap)),
                             size = androidx.compose.ui.geometry.Size(cell, cell),
                             cornerRadius = corner,
@@ -240,8 +244,7 @@ fun TopBar(
                 modifier = Modifier
                     .padding(end = 6.dp)
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(AndoCard)
+                    .then(barFrame(AndoCard, fill = if (BarFrameStore.fill.value == BarFrameFill.TINT) BarFrameFill.PLAIN else BarFrameStore.fill.value))
                     .clickable { onRestore(item.key) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -281,7 +284,7 @@ fun TopBar(
                         colorFilter = if (barStyle == BarIconStyle.COLOR) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
                             androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) },
                         ),
-                        modifier = Modifier.size(if (ringed) 30.dp else 40.dp).clip(CircleShape),
+                        modifier = Modifier.size(if (ringed) 30.dp else 40.dp).clip(BarFrameStore.outline(BarFrameStore.shape.value)),
                     )
                 } else {
                     Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = AndoTextPrimary)
@@ -297,18 +300,22 @@ fun TopBar(
             modifier = Modifier
                 .padding(end = 4.dp)
                 .size(40.dp)
-                .clip(CircleShape)
-                .background(AndoCard)
+                .then(barFrame(WEATHER_ACCENT))
                 .clickable { openWeatherApp(context) }
                 .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
             contentAlignment = Alignment.Center,
         ) {
             val code = weather?.code ?: -1
             val day = weather?.isDay ?: true
-            when (barStyle) {
+            val weatherTile = BarFrameStore.tile(WEATHER_ACCENT)
+            when {
+                weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp))
+                weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = Color.White, gap = weatherTile)
+                else -> when (barStyle) {
                 BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp))
                 BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = AndoTextPrimary)
                 BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp))
+                }
             }
         }
         // Settings, then the time at the far right.
@@ -316,8 +323,7 @@ fun TopBar(
             modifier = Modifier
                 .size(42.dp)
                 .rotate(rotation)
-                .clip(CircleShape)
-                .background(if (settingsOpen) AndoTextPrimary else AndoCard)
+                .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
         ) {
@@ -327,6 +333,7 @@ fun TopBar(
                     "edit", AndoTextPrimary, BarIconStyle.LINE,
                     Modifier.size(21.dp).semantics { contentDescription = "Ayarlar" },
                     tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
+                    tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
                 )
             } else {
                 Icon(
@@ -334,6 +341,7 @@ fun TopBar(
                     contentDescription = "Ayarlar",
                     tint = when {
                         settingsOpen -> AndoBackground
+                        BarFrameStore.tile(SETTINGS_ACCENT) != null -> Color.White
                         barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
                         else -> AndoTextPrimary
                     },
@@ -407,6 +415,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit) {
             }
         }
         BarIconStylePicker()
+        BarFramePicker()
         BottomIconStylePicker()
         StripStylePicker()
         LockScreenPicker()
@@ -465,6 +474,69 @@ private fun BarIconStylePicker() {
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The frame behind the top bar icons: its shape (round, rounded square, none) and what it is made
+ * of (card colour, glass, the icon's own colour), each choice shown as camera + messages on it.
+ */
+@Composable
+private fun BarFramePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shape = BarFrameStore.shape.value
+    val fill = BarFrameStore.fill.value
+    val style = BarIconStyleStore.current.value
+    @Composable
+    fun Sample(s: BarFrameShape, f: BarFrameFill) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(36.dp)) {
+            listOf("camera" to Color(0xFF7B5CFA), "sms_new" to Color(0xFF1FA463)).forEach { (id, accent) ->
+                Box(Modifier.size(34.dp).then(barFrame(accent, shape = s, fill = f)), contentAlignment = Alignment.Center) {
+                    BarGlyph(id, accent, style, Modifier.size(18.dp), tile = BarFrameStore.tile(accent, s, f))
+                }
+            }
+        }
+    }
+    @Composable
+    fun <T> Choices(title: String, options: List<T>, selected: T, label: (T) -> String, sample: @Composable (T) -> Unit, onPick: (T) -> Unit) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = AndoTextSecondary,
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isSelected) AndoSoft else Color.Transparent)
+                        .clickable { onPick(option) }
+                        .padding(vertical = 8.dp),
+                ) {
+                    sample(option)
+                    Text(
+                        label(option),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = if (isSelected) AndoTextPrimary else AndoTextSecondary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+    Choices("Üst bar ikon zemini", BarFrameShape.values().toList(), shape, { it.label }, { Sample(it, fill) }) {
+        BarFrameStore.setShape(context, it)
+    }
+    if (shape != BarFrameShape.NONE) {
+        Choices("Zemin dokusu", BarFrameFill.values().toList(), fill, { it.label }, { Sample(shape, it) }) {
+            BarFrameStore.setFill(context, it)
         }
     }
 }
