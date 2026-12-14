@@ -128,12 +128,18 @@ class AndoScreenReaderService : AccessibilityService() {
 
     // ---- answering inside an existing conversation ----
 
+    /** Keeps the status bar out of sight in every app while this is the home app. */
+    private var statusBarMask: StatusBarMask? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        statusBarMask = StatusBarMask(this).also { it.start() }
     }
 
     override fun onDestroy() {
+        statusBarMask?.stop()
+        statusBarMask = null
         hideCover()
         if (instance === this) instance = null
         super.onDestroy()
