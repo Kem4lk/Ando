@@ -83,6 +83,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Row
@@ -930,6 +931,9 @@ fun LauncherScreen(
     val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val backdrop = remember(backdropLayer) { com.ando.launcher.ui.Backdrop(backdropLayer) }
     backdrop.tick = { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+    // The top bar and the shortcut row stay put; only the feed scrolls.
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(110.dp) }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
@@ -937,16 +941,12 @@ fun LauncherScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            // The top bar sits right at the top edge, where the (hidden) status bar would be.
-            top = 18.dp,
+            // The cards start under the fixed header (top bar + shortcuts); they scroll beneath it.
+            top = headerHeight + 14.dp,
             bottom = bars.calculateBottomPadding() + 100.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "top-bar") { TopBar(
-                settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
-                shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
-            ) }
         if (settingsOpen) {
             item(key = "settings") { SettingsSheet(onSettingsShortcut) }
         }
@@ -957,9 +957,6 @@ fun LauncherScreen(
         }
         if (missingPermissions.isNotEmpty()) {
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onOpenPermissions) }
-        }
-        if (topActions.isNotEmpty()) {
-            item(key = "quick-actions") { QuickActionsGrid(actions = topActions, onGrantPermission = onGrantPermission) }
         }
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
             item(key = "empty") {
@@ -1010,16 +1007,22 @@ fun LauncherScreen(
             )
         }
     }
-    // Once the feed scrolls, the camera cutout gets a backing so cards do not run under it.
-    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
-    if (scrolled) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .windowInsetsTopHeight(WindowInsets.displayCutout)
-                .background(AndoBackground.copy(alpha = 0.96f)),
+    // The fixed header: on the page's own ground, so cards scrolling up pass beneath it.
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+            .background(AndoBackground)
+            // The top bar sits right at the top edge, where the (hidden) status bar would be.
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 4.dp),
+    ) {
+        TopBar(
+            settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
+            shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
         )
+        if (topActions.isNotEmpty()) QuickActionsGrid(actions = topActions, onGrantPermission = onGrantPermission)
     }
     // Holding the AI button: what is said fills the space left of it, in place of search.
     val talk = remember { com.ando.launcher.ui.TalkState() }
