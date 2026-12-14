@@ -128,8 +128,8 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
     val missing = action.missingPermission
     Box(
         modifier = Modifier
-            .padding(end = 8.dp)
-            .size(46.dp)
+            .padding(end = 6.dp)
+            .size(42.dp)
             .clip(CircleShape)
             .background(AndoCard)
             .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
@@ -142,8 +142,8 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
             style = ActionIconStyle.LINE,
             enabled = missing == null,
             contentDescription = action.label,
-            box = 46.dp,
-            glyph = 24.dp,
+            box = 42.dp,
+            glyph = 22.dp,
         )
     }
 }
@@ -207,7 +207,7 @@ fun TopBar(
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
         // Fewer of them when camera and messages share the bar, so the time keeps its place.
-        minimized.take(if (shortcuts.isEmpty()) 4 else 2).forEach { item ->
+        minimized.take(if (shortcuts.isEmpty() && endShortcuts.isEmpty()) 4 else 1).forEach { item ->
             val ringed = item.steps > 0 || item.fraction != null
             Box(
                 modifier = Modifier
