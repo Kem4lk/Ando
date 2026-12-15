@@ -2,6 +2,7 @@ package com.ando.launcher.lock
 
 import androidx.compose.ui.draw.drawBehind
 import com.ando.launcher.ui.drawWallpaper
+import com.ando.launcher.ui.drawPageVeil
 import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
@@ -208,18 +209,14 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
                 }
             }
             // Home's ground fading in behind the dock, as on home.
+            // The whole page's size, so the wallpaper lines up with the one behind; only the band
+            // behind the dock is drawn.
+            val veil = com.ando.launcher.ui.DockShared.dockBox.value + 70.dp
             Box(
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(com.ando.launcher.ui.DockShared.dockBox.value + 70.dp)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to AndoBackground.copy(alpha = 0f),
-                            0.3f to AndoBackground.copy(alpha = 0.6f),
-                            1f to AndoBackground.copy(alpha = 0.9f),
-                        ),
-                    ),
+                    .fillMaxSize()
+                    // The page itself (ground and wallpaper) veils the cards, not a flat colour.
+                    .drawBehind { drawPageVeil(wallGround, size.height - veil.toPx(), 0f to 0f, 0.3f to 0.6f, 1f to 0.9f) },
             )
             com.ando.launcher.ui.DockRow(
                 left = com.ando.launcher.ui.DockShared.left.value,

@@ -4,6 +4,7 @@ package com.ando.launcher
 
 import com.ando.launcher.ui.backdropSource
 import com.ando.launcher.ui.drawWallpaper
+import com.ando.launcher.ui.drawPageVeil
 import com.ando.launcher.ui.MinimizedLive
 import com.ando.launcher.ui.theme.AndoCard
 import androidx.compose.runtime.mutableStateListOf
@@ -1148,17 +1149,8 @@ fun LauncherScreen(
                 drawWallpaper(AndoBackground)
                 drawContent()
                 val h = (bars.calculateBottomPadding() + 22.dp + com.ando.launcher.ui.DockShared.dockBox.value + 18.dp + HEADER_FADE).toPx()
-                drawRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0f to AndoBackground.copy(alpha = 0f),
-                        0.25f to AndoBackground.copy(alpha = 0.5f),
-                        0.55f to AndoBackground.copy(alpha = 0.72f),
-                        1f to AndoBackground.copy(alpha = 0.8f),
-                        startY = size.height - h, endY = size.height,
-                    ),
-                    topLeft = Offset(0f, size.height - h),
-                    size = androidx.compose.ui.geometry.Size(size.width, h),
-                )
+                // Veiled with the page itself (ground and wallpaper), not a flat colour.
+                drawPageVeil(AndoBackground, size.height - h, 0f to 0f, 0.25f to 0.5f, 0.55f to 0.72f, 1f to 0.8f)
             },
         contentPadding = PaddingValues(
             start = 16.dp,

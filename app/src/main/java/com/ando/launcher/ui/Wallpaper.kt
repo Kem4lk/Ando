@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -313,4 +314,31 @@ private fun WallpaperSlider(
         )
         Text(high, style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
     }
+}
+
+/**
+ * Veils what is drawn from [top] down with home's empty page (its ground, and the wallpaper with
+ * its fade) rather than a flat colour, fading in as [stops] say (position 0…1 down the band to
+ * how much it covers). Cards running under the dock soften into the page, wallpaper and all.
+ */
+fun DrawScope.drawPageVeil(ground: Color, top: Float, vararg stops: Pair<Float, Float>) {
+    val t = top.coerceIn(0f, size.height)
+    if (size.height - t < 1f) return
+    val band = androidx.compose.ui.geometry.Rect(0f, t, size.width, size.height)
+    val canvas = drawContext.canvas
+    canvas.saveLayer(band, androidx.compose.ui.graphics.Paint())
+    clipRect(0f, t, size.width, size.height) {
+        drawRect(ground)
+        drawWallpaper(ground)
+    }
+    drawRect(
+        Brush.verticalGradient(
+            *stops.map { (at, cover) -> at to Color.Black.copy(alpha = cover) }.toTypedArray(),
+            startY = t, endY = size.height,
+        ),
+        topLeft = Offset(0f, t),
+        size = androidx.compose.ui.geometry.Size(size.width, size.height - t),
+        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+    )
+    canvas.restore()
 }
