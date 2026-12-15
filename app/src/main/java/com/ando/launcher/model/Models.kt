@@ -109,7 +109,8 @@ sealed interface EntryContent {
     /** A song, or with [video] a video (YouTube): shown with its wide thumbnail. */
     data class Track(val title: String, val artist: String, val art: ImageBitmap?, val video: Boolean = false) : EntryContent
 
-    data class Web(val title: String, val text: String) : EntryContent
+    /** A web page: its title (as on a browser tab), a line under it, and the site's favicon. */
+    data class Web(val title: String, val text: String, val icon: ImageBitmap? = null) : EntryContent
 
     data class Place(val title: String, val text: String) : EntryContent
 

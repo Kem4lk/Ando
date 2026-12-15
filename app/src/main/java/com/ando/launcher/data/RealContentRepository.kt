@@ -599,10 +599,23 @@ class RealContentRepository(private val context: Context) {
                 key = "webvisit-${visit.url}",
                 appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
                 meta = relativeTime(visit.atMillis), timestampMillis = visit.atMillis,
-                content = EntryContent.Web(visit.title.ifBlank { webDomain(visit.url) }, ""),
+                content = webContent(visit.url, visit.title),
                 onClick = { if (!openWebPage(visit.url)) launchPackage(pkg) },
             )
         }
+    }
+
+    /**
+     * A page's card: the title its tab shows (read off Chrome's screen, or else fetched from the
+     * page itself), the site under it, and the site's favicon beside the title.
+     */
+    private fun webContent(url: String, captured: String): EntryContent.Web {
+        val domain = webDomain(url)
+        val seen = captured.trim()
+        // What Chrome's screen gave may be just the address; then the page's own title is better.
+        val addressLike = seen.isEmpty() || seen.equals(domain, ignoreCase = true) || (' ' !in seen && '.' in seen)
+        val title = if (!addressLike) seen else PageInfoStore.title(context, url) ?: seen.ifEmpty { domain }
+        return EntryContent.Web(title, if (title.equals(domain, ignoreCase = true)) "" else domain, PageInfoStore.favicon(context, url))
     }
 
     private fun webDomain(url: String): String =
@@ -649,7 +662,7 @@ class RealContentRepository(private val context: Context) {
                     appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
                     meta = relativeTime(span[1]), timestampMillis = span[1],
                     content = when {
-                        tab != null -> EntryContent.Web(tab.title.ifBlank { webDomain(tab.url) }, "")
+                        tab != null -> webContent(tab.url, tab.title)
                         isWeatherApp(pkg, name) -> weatherContent() ?: EntryContent.AppOpened(span[0], span[1])
                         else -> EntryContent.AppOpened(span[0], span[1], com.ando.launcher.notifications.AppPageStore.pageAt(context, pkg, span[0], span[1]))
                     },

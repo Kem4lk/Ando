@@ -162,6 +162,8 @@ fun SourceLine(
     showApp: Boolean = true,
     /** With [showApp] false: the card's own title (sender, subject...) in the app's place. */
     title: String? = null,
+    /** Beside [title]: a small picture of it (a web page's favicon). */
+    titleIcon: ImageBitmap? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
         if (showApp) {
@@ -175,6 +177,9 @@ fun SourceLine(
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
         } else if (title != null) {
+            if (titleIcon != null) {
+                Image(titleIcon, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp).clip(RoundedCornerShape(4.dp)))
+            }
             CardTitle(title, color = if (onDark) Color.White else AndoTextPrimary, modifier = Modifier.weight(1f))
         } else {
             Spacer(Modifier.weight(1f))

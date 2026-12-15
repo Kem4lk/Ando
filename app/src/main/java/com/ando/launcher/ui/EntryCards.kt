@@ -175,6 +175,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             },
             showApp = !LocalInAppRow.current,
             title = if (LocalInAppRow.current) rowTitle(content) else null,
+            titleIcon = if (LocalInAppRow.current) (content as? EntryContent.Web)?.icon else null,
             trailing = if (icons.isEmpty()) null else {
                 @Composable {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -867,8 +868,19 @@ fun AlbumArt(art: androidx.compose.ui.graphics.ImageBitmap?, accent: Color, size
 private fun WebBody(c: EntryContent.Web, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            if (!LocalInAppRow.current) CardTitle(c.title, maxLines = 2)
-            if (c.text.isNotBlank()) CardText(c.text, maxLines = 2)
+            if (!LocalInAppRow.current) {
+                // The site's favicon beside the page's title, as on a browser tab.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (c.icon != null) {
+                        androidx.compose.foundation.Image(
+                            c.icon, contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp).size(18.dp).clip(RoundedCornerShape(4.dp)),
+                        )
+                    }
+                    CardTitle(c.title, maxLines = 2)
+                }
+            }
+            if (c.text.isNotBlank()) CardText(c.text, maxLines = 1, color = AndoTextTertiary, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

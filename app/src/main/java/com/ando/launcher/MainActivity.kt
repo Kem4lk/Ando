@@ -394,7 +394,9 @@ class MainActivity : ComponentActivity() {
                 val sentSnapshot by com.ando.launcher.notifications.ChatSentStore.byPackage.collectAsState()
                 val webSnapshot by com.ando.launcher.notifications.WebVisitStore.visits.collectAsState()
                 val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
-                val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot, sentSnapshot, webSnapshot, weatherVersion) { repository.buildTimeline() }
+                // Page titles and favicons arriving from the web.
+                val pageInfoVersion by com.ando.launcher.data.PageInfoStore.version.collectAsState()
+                val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot, sentSnapshot, webSnapshot, weatherVersion, pageInfoVersion) { repository.buildTimeline() }
                 val dismissed by DismissStore.state.collectAsState()
                 val timeline = remember(timelineAll, dismissed) {
                     com.ando.launcher.model.groupMedia(timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) })
