@@ -200,6 +200,46 @@ fun TopBar(
             }
         }
         val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+        // The weather, first on the left: the temperature, then its icon (as inside apps); a tap
+        // opens the weather app.
+        val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
+        val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
+        val weatherTile = BarFrameStore.tile(WEATHER_ACCENT)
+        val weatherFramed = BarFrameStore.shape.value != BarFrameShape.NONE
+        Box(
+            modifier = Modifier
+                .padding(end = 6.dp)
+                .height(40.dp)
+                .then(barFrame(WEATHER_ACCENT))
+                .clickable { openWeatherApp(context) }
+                .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = if (weatherFramed) 10.dp else 2.dp),
+            ) {
+                if (weather != null) {
+                    Text(
+                        "${weather.temperature}°",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (weatherTile != null) Color.White else AndoTextPrimary,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                }
+                val code = weather?.code ?: -1
+                val day = weather?.isDay ?: true
+                when {
+                    weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp))
+                    weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = Color.White, gap = weatherTile)
+                    else -> when (barStyle) {
+                        BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp))
+                        BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = AndoTextPrimary)
+                        BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp))
+                    }
+                }
+            }
+        }
         // The widget page (it also slides in from the left edge).
         Box(
             modifier = Modifier
@@ -303,31 +343,6 @@ fun TopBar(
         }
         Spacer(Modifier.weight(1f))
         endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
-        // The weather now, as its icon; a tap opens the weather app.
-        val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
-        val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
-        Box(
-            modifier = Modifier
-                .padding(end = 4.dp)
-                .size(40.dp)
-                .then(barFrame(WEATHER_ACCENT))
-                .clickable { openWeatherApp(context) }
-                .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
-            contentAlignment = Alignment.Center,
-        ) {
-            val code = weather?.code ?: -1
-            val day = weather?.isDay ?: true
-            val weatherTile = BarFrameStore.tile(WEATHER_ACCENT)
-            when {
-                weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp))
-                weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = Color.White, gap = weatherTile)
-                else -> when (barStyle) {
-                BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp))
-                BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = AndoTextPrimary)
-                BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp))
-                }
-            }
-        }
         // Settings, then the time at the far right.
         Box(
             modifier = Modifier
