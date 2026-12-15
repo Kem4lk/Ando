@@ -1013,7 +1013,8 @@ fun LauncherScreen(
             // A one-line card (just the app's name and a time) adds nothing beside cards with
             // something in them: it shows only when the app has nothing else.
             val full = cards.filterNot { com.ando.launcher.ui.isCompactEntry(it) }
-            val sorted = (full.ifEmpty { cards }).sortedByDescending { it.timestampMillis }
+            // With only one-line cards, the newest one is enough.
+            val sorted = full.ifEmpty { listOf(cards.maxByOrNull { it.timestampMillis }!!) }.sortedByDescending { it.timestampMillis }
             if (sorted.size == 1) rows += sorted[0].timestampMillis to sorted[0]
             else rows += sorted[0].timestampMillis to AppStack(sorted)
         }
