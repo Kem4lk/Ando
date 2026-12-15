@@ -115,7 +115,10 @@ private fun ButtonsRow(buttons: List<NotificationButton>, onDark: Boolean) {
 @Composable
 fun LiveCard(ui: LiveUi) {
     val item = ui.item
-    val navigation = item.category == Notification.CATEGORY_NAVIGATION
+    // A trip in any getting-around app (Uber, Martı, BiTaksi...) wears the navigation card too.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val navigation = item.category == Notification.CATEGORY_NAVIGATION ||
+        com.ando.launcher.data.MobilityApps.isMobility(context, item.packageName)
     val call = item.category == Notification.CATEGORY_CALL
     val open: () -> Unit = { item.contentIntent?.launch() }
     val background: Brush = when {

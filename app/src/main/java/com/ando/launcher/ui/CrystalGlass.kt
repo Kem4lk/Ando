@@ -345,7 +345,7 @@ fun DrawScope.drawClearGlass(
         // The ring and dot become the voice: the ring opens and fades, the dot swells into an orb
         // that breathes with the voice; pulled up to cancel, the orb folds into an ×.
         val stroke = 1.5.dp.toPx()
-        val ringR = r * 0.36f * (1f + 0.25f * listen)
+        val ringR = r * 0.43f * (1f + 0.25f * listen)
         val ringA = (1f - 0.8f * listen) * (1f - cancelAnim)
         val dotR = (2.2.dp.toPx() + (5.5.dp.toPx() + 8.dp.toPx() * level - 2.2.dp.toPx()) * listen) * (1f - 0.85f * cancelAnim)
         // A crisp ring and dot in the text colour; over a bent backdrop, a negative of what lies

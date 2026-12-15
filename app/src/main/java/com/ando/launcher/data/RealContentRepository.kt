@@ -361,6 +361,14 @@ class RealContentRepository(private val context: Context) {
             packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         }.getOrDefault(emptyList()).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }.distinctBy { it.first }
 
+        // A getting-around app named (Martı, BiTaksi, Bolt, Yandex Go...): it opens. Uber goes on below,
+        // where the place said becomes the destination.
+        val mobility = MobilityApps.installed(context)
+        mobility.firstOrNull { (pkg, label) ->
+            pkg != "com.ubercab" && label.lowercase(tr).let { l -> l.length >= 3 && Regex("(?<![\\p{L}])" + Regex.escape(l)).containsMatchIn(low) }
+        }?.let { (pkg, label) ->
+            if (launchFirst(pkg)) return "$label açıldı"
+        }
         // A ride: Uber with the place said as the destination.
         if (Regex("\\b(uber|taksi|taxi)").containsMatchIn(low) && isInstalled("com.ubercab")) {
             val place = strip("uber", "taksi", "taxi", "çağır", "cagir", "bana", "bir", "lütfen", "istiyorum", "git", "gitmek")
@@ -369,6 +377,18 @@ class RealContentRepository(private val context: Context) {
             if (runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
                 return if (place.isBlank()) "Uber açıldı" else "Uber: $place"
             }
+        }
+        // A ride or a scooter with no app named: the ride app used last (not a map).
+        if (Regex("\\b(taksi|taxi|scooter|skuter)").containsMatchIn(low)) {
+            val rides = mobility.map { it.first }.filter { it !in MAP_APPS }
+            val used = runCatching {
+                val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                val now = System.currentTimeMillis()
+                usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(60), now)
+            }.getOrNull().orEmpty()
+            val pick = rides.maxByOrNull { used[it]?.lastTimeUsed ?: 0L }
+            val label = mobility.firstOrNull { it.first == pick }?.second
+            if (pick != null && launchFirst(pick)) return "$label açıldı"
         }
         // Directions somewhere.
         if (Regex("(yol tarifi|navigasyon|beni .*götür|nasıl giderim)").containsMatchIn(low)) {
@@ -1518,7 +1538,9 @@ class RealContentRepository(private val context: Context) {
                 "deezer.android.app", "com.soundcloud.android", "com.aspiro.tidal", "com.amazon.mp3", "com.sec.android.app.music",
             )
             "bank" -> recent(bankApps()) ?: bankApp()
-            "maps" -> recent(handlers(geo) + MAP_APPS) ?: resolve(geo, *MAP_APPS.toTypedArray())
+            // Maps share their place with every getting-around app (Uber, Martı, BiTaksi...): the one used last.
+            "maps" -> recent(handlers(geo) + MAP_APPS + MobilityApps.installed(context).map { it.first })
+                ?: resolve(geo, *MAP_APPS.toTypedArray())
             // Social media starts as Instagram until another one is opened.
             "social" -> recent(SOCIAL_APPS) ?: SOCIAL_APPS.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
             "files_browse" -> installed("com.google.android.apps.nbu.files", "com.sec.android.app.myfiles", "com.google.android.documentsui")
@@ -2019,9 +2041,7 @@ object CategoryOrder {
     }
 }
 
-private val MAP_APPS = listOf(
-    "com.google.android.apps.maps", "com.waze", "ru.yandex.yandexmaps", "com.here.app.maps", "net.osmand", "com.apple.android.maps",
-)
+private val MAP_APPS = MobilityApps.MAPS
 private val CALENDAR_APPS = listOf(
     "com.google.android.calendar", "com.samsung.android.calendar", "com.nothing.calendar", "com.microsoft.office.outlook",
 )

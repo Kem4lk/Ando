@@ -53,8 +53,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ando.launcher.ui.theme.AndoTextPrimary
 
-/** The middle button's colour in the coloured icon set. */
-private val MIDDLE_ACCENT = Color(0xFF7B5CFA)
 
 /** The room between the dock's one frame and the buttons inside it. */
 private val FRAME_PAD_H = 10.dp
@@ -195,7 +193,11 @@ fun DockRow(
                 size = box,
                 frame = own ?: Modifier,
                 modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
-            ) { MiddleGlyph(box * (if (own != null) 0.5f else 0.62f), style) }
+            ) {
+                // The same size as the icons beside it (their glyph; an app icon's size in that set).
+                val glyph = box * (if (own != null) 0.62f else 0.78f) * 0.72f
+                MiddleGlyph(if (style == ActionIconStyle.APP) glyph * 1.25f else glyph, style)
+            }
         }
         right.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
     }
@@ -491,7 +493,10 @@ private fun MiniDock(frame: DockFrame, fill: DockFill, shape: BarFrameShape, dar
     }
 }
 
-/** The middle button's mark: a ring and a dot, in the shortcut row's icon set. */
+/**
+ * The middle button's mark: a ring and a dot, black on light and white on dark. Drawn as a line in
+ * the line set; else a solid disc with the ring and dot cut out of it.
+ */
 @Composable
 private fun MiddleGlyph(glyph: Dp, style: ActionIconStyle) {
     Canvas(Modifier.size(glyph)) {
@@ -502,9 +507,10 @@ private fun MiddleGlyph(glyph: Dp, style: ActionIconStyle) {
             drawCircle(AndoTextPrimary, r * 0.86f - w / 2f, center, style = Stroke(w))
             drawCircle(AndoTextPrimary, r * 0.2f, center)
         } else {
-            drawCircle(MIDDLE_ACCENT, r * 0.86f, center)
-            drawCircle(Color.White, r * 0.42f, center, style = Stroke(r * 0.12f))
-            drawCircle(Color.White, r * 0.12f, center)
+            val cut = com.ando.launcher.ui.theme.AndoBackground
+            drawCircle(AndoTextPrimary, r * 0.92f, center)
+            drawCircle(cut, r * 0.46f, center, style = Stroke(r * 0.12f))
+            drawCircle(cut, r * 0.13f, center)
         }
     }
 }
