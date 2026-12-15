@@ -1246,7 +1246,8 @@ fun LauncherScreen(
     ) {
         val topBar: @Composable () -> Unit = {
             TopBar(
-                settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = minimized, onRestore = onRestoreLive,
+                // Live cards swiped away are gone from view: they do not wait as icons up here.
+                settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = emptyList(), onRestore = onRestoreLive,
                 shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
             )
         }
