@@ -158,32 +158,17 @@ fun SourceLine(
     metaContent: (@Composable () -> Unit)? = null,
     /** At the far right, after the time (a card's icon buttons). */
     trailing: (@Composable () -> Unit)? = null,
-    /** False in an app's row of cards, whose icon and name sit once above the row. */
-    showApp: Boolean = true,
-    /** With [showApp] false: the card's own title (sender, subject...) in the app's place. */
-    title: String? = null,
-    /** Beside [title]: a small picture of it (a web page's favicon). */
-    titleIcon: ImageBitmap? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
-        if (showApp) {
-            AppGlyph(name, bitmap, res, accent)
-            Text(
-                text = name,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (onDark) Color.White else AndoTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp).weight(1f),
-            )
-        } else if (title != null) {
-            if (titleIcon != null) {
-                Image(titleIcon, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp).clip(RoundedCornerShape(4.dp)))
-            }
-            CardTitle(title, color = if (onDark) Color.White else AndoTextPrimary, modifier = Modifier.weight(1f))
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
+        AppGlyph(name, bitmap, res, accent)
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (onDark) Color.White else AndoTextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp).weight(1f),
+        )
         if (live) {
             LiveBadge(if (onDark) Color.White else AndoRed)
         } else if (metaContent != null) {

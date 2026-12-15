@@ -1010,17 +1010,7 @@ fun LauncherScreen(
     val currentOnOpenWidgets by rememberUpdatedState(onOpenWidgets)
     val feed: List<Any> = remember(timeline, live, nowPlaying) {
         val rows = ArrayList<Pair<Long, Any>>()
-        // Each app's cards side by side in one row, swiped through left and right (newest first);
-        // the row sits where the app's newest card would.
-        timeline.groupBy { it.appName }.values.forEach { cards ->
-            // A one-line card (just the app's name and a time) adds nothing beside cards with
-            // something in them: it shows only when the app has nothing else.
-            val full = cards.filterNot { com.ando.launcher.ui.isCompactEntry(it) }
-            // With only one-line cards, the newest one is enough.
-            val sorted = full.ifEmpty { listOf(cards.maxByOrNull { it.timestampMillis }!!) }.sortedByDescending { it.timestampMillis }
-            if (sorted.size == 1) rows += sorted[0].timestampMillis to sorted[0]
-            else rows += sorted[0].timestampMillis to AppStack(sorted)
-        }
+        timeline.forEach { rows += it.timestampMillis to it }
         live.forEach { rows += it.item.postTime to it }
         nowPlaying?.let { rows += Long.MAX_VALUE to it }
         // App cards that are only a name and a time share a row, up to three, when nothing else
@@ -1058,17 +1048,10 @@ fun LauncherScreen(
     // Music sits with them on the left.
     val barEndActions = emptyList<QuickAction>()
     val topActions = remember(quickActions) { quickActions.filter { it.id !in setOf("web", "phone_dial", "camera", "sms_new", "music") } }
-    // Where the feed sits on screen, to tell which card row a touch lands on.
-    val feedOrigin = remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val pullModifier = Modifier
-        .onGloballyPositioned { feedOrigin.value = it.positionInRoot() }
         .pointerInput(threshold) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            // On an app's row of cards past its first card, a swipe to the right goes back a card
-            // instead: the widget page is left alone.
-            val atRoot = down.position + feedOrigin.value
-            if (CardStackZones.blocks(atRoot)) return@awaitEachGesture
             // A swipe to the right anywhere on the feed pulls the widget page in from the left,
             // following the finger (to the left, cards swipe away). Pulling down opens nothing.
             var following = false
@@ -1193,7 +1176,6 @@ fun LauncherScreen(
                 when (row) {
                     is TimelineEntry -> row.key
                     is CompactRow -> "row-" + row.entries.first().key
-                    is AppStack -> "stack-" + row.entries.first().appName
                     is LiveUi -> "live-" + row.item.key
                     else -> "now-playing"
                 }
@@ -1202,7 +1184,6 @@ fun LauncherScreen(
                 when (row) {
                     is TimelineEntry -> row.content::class.java.simpleName
                     is CompactRow -> "compact-row"
-                    is AppStack -> "app-stack"
                     is LiveUi -> "live"
                     else -> "now-playing"
                 }
@@ -1222,11 +1203,6 @@ fun LauncherScreen(
                                 }
                             }
                         }
-                        is AppStack -> AppCardStack(
-                            row.entries,
-                            onDismiss = onDismiss,
-                            onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
-                        )
                         is LiveUi -> SwipeAway(onDismissed = { onHideLive(row.item.key) }) { LiveCard(row) }
                         is NowPlayingUi -> SwipeAway(onDismissed = { onHideLive("np|" + row.playing.packageName + "|" + row.playing.title) }) { NowPlayingCard(row) }
                     }
@@ -1517,103 +1493,6 @@ private val HEADER_FADE = 30.dp
 
 /** Up to three app cards shown side by side in the feed. */
 private class CompactRow(val entries: List<TimelineEntry>)
-
-/** Where each app's row of cards is on screen, and whether it is past its first card. */
-private object CardStackZones {
-    val zones = HashMap<String, Pair<androidx.compose.ui.geometry.Rect, androidx.compose.foundation.pager.PagerState>>()
-
-    fun blocks(at: androidx.compose.ui.geometry.Offset): Boolean =
-        zones.values.any { (rect, pager) -> rect.contains(at) && (pager.currentPage > 0 || pager.isScrollInProgress) }
-}
-
-/** One app's cards (two or more, newest first), side by side in one swipeable row. */
-private class AppStack(val entries: List<TimelineEntry>)
-
-/**
- * One app's cards side by side: swiped left and right, the next card peeking in at the edge, with
- * a dot for each card and "Temizle" to clear them all. A card's own actions still put it away.
- */
-@Composable
-private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry) -> Unit, onRequestMic: () -> Unit) {
-    val pager = androidx.compose.foundation.pager.rememberPagerState { entries.size }
-    val first = entries.first()
-    // The tallest card so far: every card in the row is made as tall (all are laid out at once).
-    val density = LocalDensity.current
-    var tallest by remember(entries.map { it.key }) { mutableStateOf(0) }
-    val zoneKey = first.appName
-    androidx.compose.runtime.DisposableEffect(zoneKey) {
-        onDispose { CardStackZones.zones.remove(zoneKey) }
-    }
-    Column {
-        // The app, once, above its cards; across from it, which card this is, and "Temizle".
-        com.ando.launcher.ui.SourceLine(
-            first.appName, first.appIconBitmap, first.appIcon, first.accent, "",
-            modifier = Modifier.padding(start = 6.dp, end = 2.dp, bottom = 8.dp),
-            metaContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    entries.indices.take(8).forEach { i ->
-                        val on = i == pager.currentPage
-                        val w by androidx.compose.animation.core.animateDpAsState(if (on) 16.dp else 6.dp, label = "stackDot")
-                        Box(
-                            Modifier
-                                .padding(end = 5.dp)
-                                .height(6.dp)
-                                .width(w)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(if (on) first.accent else AndoTextTertiary.copy(alpha = 0.35f)),
-                        )
-                    }
-                    Text(
-                        "${pager.currentPage + 1}/${entries.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AndoTextTertiary,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 2.dp),
-                    )
-                }
-            },
-            trailing = {
-                Text(
-                    "Temizle",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AndoTextSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { entries.forEach(onDismiss) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            },
-        )
-    Column(
-        Modifier.onGloballyPositioned {
-            CardStackZones.zones[zoneKey] = it.boundsInRoot() to pager
-        },
-    ) {
-        androidx.compose.foundation.pager.HorizontalPager(
-            state = pager,
-            pageSpacing = 10.dp,
-            // The next card shows at the right edge, so it is clear there is more.
-            contentPadding = PaddingValues(end = if (entries.size > 1) 26.dp else 0.dp),
-            verticalAlignment = Alignment.Top,
-            key = { entries.getOrNull(it)?.key ?: it },
-            beyondViewportPageCount = entries.size,
-            modifier = Modifier.fillMaxWidth(),
-        ) { page ->
-            val entry = entries.getOrNull(page) ?: return@HorizontalPager
-            Box(Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    com.ando.launcher.ui.LocalCardMinHeight provides (if (tallest > 0) with(density) { tallest.toDp() } else null),
-                    com.ando.launcher.ui.LocalInAppRow provides true,
-                ) {
-                    com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
-                        EntryCard(entry, onRequestMic = onRequestMic)
-                    }
-                }
-            }
-        }
-    }
-    }
-}
 
 /** Universal search + every launchable app. Opened by pulling down on the home feed or swiping
  *  in from the left edge; closed with back, "Kapat", a swipe to the left, or a swipe down from the top. */

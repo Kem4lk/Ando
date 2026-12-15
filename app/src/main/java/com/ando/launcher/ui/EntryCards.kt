@@ -98,36 +98,8 @@ import java.util.Date
 import java.util.Locale
 
 /** One feed item. Each content kind is its own small object: ground, layout and controls differ. */
-/**
- * Set inside an app's row of cards: each card is at least this tall, the room going below its
- * body, so the cards side by side are all as tall as the tallest.
- */
-val LocalCardMinHeight = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
-
-/** True inside an app's row of cards: the app's icon and name are above the row, not on each card. */
-val LocalInAppRow = androidx.compose.runtime.compositionLocalOf { false }
-
-/**
- * In an app's row of cards, the card's title goes up beside its time and buttons (the body then
- * leaves it out). Null where the card has no one-line title of that kind.
- */
-private fun rowTitle(c: EntryContent): String? = when (c) {
-    is EntryContent.Chat -> c.sender
-    is EntryContent.Sms -> if (c.otpCode != null) null else if (c.outgoing) "Sen → ${c.sender}" else c.sender
-    is EntryContent.Email -> c.sender
-    is EntryContent.AiChat -> c.title
-    is EntryContent.AiConversation -> c.title
-    is EntryContent.Call -> c.name
-    is EntryContent.FileItem -> c.name
-    is EntryContent.Web -> c.title
-    is EntryContent.Social -> c.author
-    is EntryContent.Generic -> if (c.weather) null else c.title
-    else -> null
-}
-
 @Composable
 fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
-    val minHeight = LocalCardMinHeight.current
     val content = entry.content
     if (content is EntryContent.Photo && !content.isScreenshot) {
         PhotoCard(content, entry)
@@ -147,7 +119,6 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         else -> SolidColor(AndoCard)
     }
     FeedCard(
-        modifier = if (minHeight != null) Modifier.heightIn(min = minHeight) else Modifier,
         background = background,
         onClick = entry.onClick,
     ) {
@@ -173,9 +144,6 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
                     )
                 }
             },
-            showApp = !LocalInAppRow.current,
-            title = if (LocalInAppRow.current) rowTitle(content) else null,
-            titleIcon = if (LocalInAppRow.current) (content as? EntryContent.Web)?.icon else null,
             trailing = if (icons.isEmpty()) null else {
                 @Composable {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,9 +174,6 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             // An opened app needs no words: its name and icon are the card.
             is EntryContent.AppOpened -> Unit
         }
-        // In a row of cards: the body's area stretches to the tallest card's, the reply box and
-        // buttons staying at the bottom.
-        if (minHeight != null) Spacer(Modifier.weight(1f))
         val reply = entry.reply
         if (reply != null) {
             SentBubbles(entry.key, entry.accent, reply.sentLabel, entry.ownReplies)
@@ -386,7 +351,7 @@ private fun ChatBody(c: EntryContent.Chat, entry: TimelineEntry) {
                     )
                 }
             }
-            if (!LocalInAppRow.current) CardTitle(c.sender)
+            CardTitle(c.sender)
             Box(
                 modifier = Modifier
                     .padding(top = 7.dp)
@@ -435,7 +400,7 @@ private fun SmsBody(c: EntryContent.Sms) {
         return
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (c.outgoing) Alignment.End else Alignment.Start) {
-        if (!LocalInAppRow.current) Text(
+        Text(
             if (c.outgoing) "Sen → ${c.sender}" else c.sender,
             style = MaterialTheme.typography.labelLarge,
             color = AndoTextPrimary,
@@ -464,7 +429,7 @@ private fun SmsBody(c: EntryContent.Sms) {
 
 @Composable
 private fun AiChatBody(c: EntryContent.AiChat, entry: TimelineEntry) {
-    if (!LocalInAppRow.current) Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         CardTitle(c.title, maxLines = 2)
     }
     CardText(c.text, maxLines = 5, color = AndoTextPrimary, modifier = Modifier.padding(top = 10.dp))
@@ -488,7 +453,7 @@ private fun AiStatus(c: EntryContent.AiConversation) {
 
 @Composable
 private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEntry) {
-    if (!LocalInAppRow.current) CardTitle(c.title, maxLines = 2)
+    CardTitle(c.title, maxLines = 2)
     // The summary is the last message of the chat; when that is what you just sent from this
     // card it already shows as your bubble below, so it is not written twice.
     val sent = entry.ownReplies + SentLog.byEntry[entry.key].orEmpty()
@@ -517,7 +482,7 @@ private fun AiUsageBody(c: EntryContent.AiUsage, entry: TimelineEntry) {
 private fun EmailBody(c: EntryContent.Email, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            if (!LocalInAppRow.current) Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(c.sender, style = MaterialTheme.typography.labelLarge, color = AndoTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Box(Modifier.size(9.dp).clip(CircleShape).background(AndoBlue))
             }
@@ -718,7 +683,7 @@ private fun CallBody(c: EntryContent.Call, entry: TimelineEntry) {
     val duration = formatDuration(c.durationSeconds)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            if (!LocalInAppRow.current) CardTitle(c.name)
+            CardTitle(c.name)
             Text(
                 if (duration.isNotEmpty()) "$label · $duration" else label,
                 style = MaterialTheme.typography.bodyMedium,
@@ -751,7 +716,7 @@ private fun FileBody(c: EntryContent.FileItem, entry: TimelineEntry) {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            if (!LocalInAppRow.current) CardTitle(c.name, maxLines = 2)
+            CardTitle(c.name, maxLines = 2)
             CardText("$kind · ${c.sizeLabel}", maxLines = 1, color = AndoTextTertiary, modifier = Modifier.padding(top = 2.dp))
         }
         if (entry.onShare != null) {
@@ -868,17 +833,15 @@ fun AlbumArt(art: androidx.compose.ui.graphics.ImageBitmap?, accent: Color, size
 private fun WebBody(c: EntryContent.Web, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            if (!LocalInAppRow.current) {
-                // The site's favicon beside the page's title, as on a browser tab.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (c.icon != null) {
-                        androidx.compose.foundation.Image(
-                            c.icon, contentDescription = null,
-                            modifier = Modifier.padding(end = 8.dp).size(18.dp).clip(RoundedCornerShape(4.dp)),
-                        )
-                    }
-                    CardTitle(c.title, maxLines = 2)
+            // The site's favicon beside the page's title, as on a browser tab.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (c.icon != null) {
+                    androidx.compose.foundation.Image(
+                        c.icon, contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp).size(18.dp).clip(RoundedCornerShape(4.dp)),
+                    )
                 }
+                CardTitle(c.title, maxLines = 2)
             }
             if (c.text.isNotBlank()) CardText(c.text, maxLines = 1, color = AndoTextTertiary, modifier = Modifier.padding(top = 2.dp))
         }
@@ -936,7 +899,7 @@ private fun SocialBody(c: EntryContent.Social, entry: TimelineEntry) {
     Row(verticalAlignment = Alignment.Top) {
         if (c.avatar != null) Avatar(c.avatar, c.author.trimStart('@'), entry.accent, size = 40.dp)
         Column(Modifier.padding(start = if (c.avatar != null) 12.dp else 0.dp).weight(1f)) {
-            if (!LocalInAppRow.current) CardTitle(c.author)
+            CardTitle(c.author)
             CardText(c.text, maxLines = 6, color = AndoTextPrimary, modifier = Modifier.padding(top = 3.dp))
         }
     }
@@ -997,7 +960,7 @@ private fun WeatherBody(c: EntryContent.Generic) {
 
 @Composable
 private fun GenericBody(title: String, text: String) {
-    if (!LocalInAppRow.current) CardTitle(title, maxLines = 2)
+    CardTitle(title, maxLines = 2)
     CardText(text, maxLines = 3, modifier = Modifier.padding(top = 3.dp))
 }
 
