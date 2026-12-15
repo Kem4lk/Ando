@@ -378,7 +378,10 @@ class MainActivity : ComponentActivity() {
                 val notificationSnapshot by NotificationStore.byPackage.collectAsState()
                 val mediaSnapshot by MediaHistoryStore.byPackage.collectAsState()
                 val liveSnapshot by LiveStore.items.collectAsState()
-                val nowPlaying by NowPlayingStore.current.collectAsState()
+                val nowPlayingAll by NowPlayingStore.current.collectAsState()
+                // A video playing in a picture-in-picture window is already on screen: no live card for it.
+                val pipPackage by com.ando.launcher.notifications.PipWatch.pkg.collectAsState()
+                val nowPlaying = nowPlayingAll?.takeIf { it.packageName != pipPackage }
                 // Live cards swiped away stay hidden while that notification (or that track) lasts.
                 val dismissState by DismissStore.state.collectAsState()
                 val hiddenLive = dismissState.live
@@ -420,8 +423,8 @@ class MainActivity : ComponentActivity() {
                     repository.appVersionLabel() + if (updateStatus.isNotEmpty()) " · $updateStatus" else ""
                 }
                 val allApps by inBackground(emptyList(), tick) { allAppsRepository.loadAll() }
-                val live = remember(liveSnapshot) {
-                    liveSnapshot.map { item ->
+                val live = remember(liveSnapshot, pipPackage) {
+                    liveSnapshot.filterNot { it.packageName == pipPackage }.map { item ->
                         val (name, icon) = repository.appIdentity(item.packageName)
                         LiveUi(item, name, icon, repository.accentFor(item.packageName) ?: Color(0xFF3B5BDB))
                     }

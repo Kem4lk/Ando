@@ -54,6 +54,7 @@ class AndoScreenReaderService : AccessibilityService() {
             lockTrigger?.onEvent(event)
             dock?.poke()
             shadeGuard?.update()
+            PipWatch.update(this)
         }
         val packageName = event?.packageName?.toString() ?: return
         if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
@@ -756,5 +757,17 @@ class AndoScreenReaderService : AccessibilityService() {
         /** The top bar often holds a model picker ("Sonnet 4.5", "ChatGPT 5", "2.5 Flash") instead of a title. */
         val MODEL_NAME = Regex("(?i)^(chatgpt|gpt|claude|gemini|sonnet|opus|haiku|fable|mythos|flash|o\\d)\\b|\\b(flash|sonnet|opus|haiku|thinking|pro)\\s*$")
         val STOP_BUTTON = Regex("(?i)\\b(stop|durdur|durdurun|iptal et)")
+    }
+}
+
+/** The app playing in a picture-in-picture window right now, if any: its video needs no live card on home. */
+object PipWatch {
+    val pkg = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    fun update(service: android.accessibilityservice.AccessibilityService) {
+        val found = runCatching {
+            service.windows.firstOrNull { it.isInPictureInPictureMode }?.root?.packageName?.toString()
+        }.getOrNull()
+        if (pkg.value != found) pkg.value = found
     }
 }
