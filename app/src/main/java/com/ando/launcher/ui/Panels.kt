@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -1205,13 +1206,13 @@ fun QuickActionsGrid(
                         .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
                         .then(
                             if (onReorder == null) Modifier else Modifier.pointerInput(action.id) {
-                                androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress(
+                                detectDragGesturesAfterLongPress(
                                     onDragStart = {
                                         dragging = action.id
                                         dragX = 0f
                                         view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                                     },
-                                    onDrag = { change, amount ->
+                                    onDrag = { change: androidx.compose.ui.input.pointer.PointerInputChange, amount: androidx.compose.ui.geometry.Offset ->
                                         change.consume()
                                         dragX += amount.x
                                         val list = working.toMutableList()
@@ -1228,6 +1229,7 @@ fun QuickActionsGrid(
                                             dragX += step
                                             view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                         }
+                                        Unit
                                     },
                                     onDragEnd = {
                                         dragging = null
