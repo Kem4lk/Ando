@@ -217,24 +217,21 @@ fun DrawScope.drawClearGlass(
 ) {
     val r = size.minDimension / 2f
     val c = center
-    // It floats: a soft shadow gathered in a flat pool well below its middle (never seen through the glass).
-    clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }, androidx.compose.ui.graphics.ClipOp.Difference) {
-        val sc = c + Offset(0f, r * 1.32f)
-        val sr = r * 1.15f
-        withTransform({ scale(1f, 0.36f, pivot = sc) }) {
-            // Long, even falloff: a blurred shadow with no edge.
-            drawCircle(
-                Brush.radialGradient(
-                    0f to Color.Black.copy(alpha = if (dark) 0.32f else 0.15f),
-                    0.3f to Color.Black.copy(alpha = if (dark) 0.22f else 0.10f),
-                    0.6f to Color.Black.copy(alpha = if (dark) 0.09f else 0.04f),
-                    0.85f to Color.Black.copy(alpha = if (dark) 0.025f else 0.01f),
-                    1f to Color.Transparent,
-                    center = sc, radius = sr,
-                ),
-                sr, sc,
-            )
-        }
+    val inside = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+    // It sits just above the page: a soft shadow close under it (never seen through the glass).
+    clipPath(inside, androidx.compose.ui.graphics.ClipOp.Difference) {
+        val sc = c + Offset(0f, r * 0.2f)
+        val sr = r * 1.16f
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color.Black.copy(alpha = if (dark) 0.45f else 0.13f),
+                0.72f to Color.Black.copy(alpha = if (dark) 0.30f else 0.09f),
+                0.86f to Color.Black.copy(alpha = if (dark) 0.10f else 0.03f),
+                1f to Color.Transparent,
+                center = sc, radius = sr,
+            ),
+            sr, sc,
+        )
     }
     var bent = false
     if (backdrop != null && lensLayer != null && lens != null && lens.available) {
@@ -251,30 +248,35 @@ fun DrawScope.drawClearGlass(
         drawLayer(lensLayer)
         bent = true
     }
-    // Just enough body to be seen on a plain background.
-    // A light frost: the blur above, plus a faint milky veil.
-    // Dark theme: smoked glass, a dark tint with only a breath of white, instead of a milky one.
-    if (dark) {
-        drawCircle(Color(0xFF0E0E12).copy(alpha = if (bent) 0.42f else 0.55f), r, c)
-        drawCircle(Color.White.copy(alpha = 0.05f), r, c)
-    } else {
-        drawCircle(Color.White.copy(alpha = if (bent) 0.26f else 0.36f), r, c)
+    // The body, lit from the top left: a bead of glass rather than a flat disc. Over a bent
+    // backdrop it stays thinner so what lies behind shows through.
+    val thin = if (bent) 0.6f else 1f
+    clipPath(inside) {
+        drawCircle(
+            Brush.linearGradient(
+                0f to (if (dark) Color(0xFF46485A).copy(alpha = 0.72f * thin) else Color.White.copy(alpha = 0.85f * thin)),
+                1f to (if (dark) Color(0xFF16161C).copy(alpha = 0.72f * thin) else Color(0xFFECEEF4).copy(alpha = 0.6f * thin)),
+                start = c + Offset(-r * 0.7f, -r), end = c + Offset(r * 0.7f, r),
+            ),
+            r, c,
+        )
+        // Light gathered at the bottom, as through a lens.
+        val glowAt = c + Offset(0f, r * 0.62f)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.7f), Color.Transparent), glowAt, r * 0.75f), r * 0.75f, glowAt)
+        // A soft lit cap at the top, fading at its edges.
+        val capAt = c + Offset(0f, -r * 0.52f)
+        withTransform({ scale(1f, 0.55f, pivot = capAt) }) {
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color.White.copy(alpha = if (dark) 0.22f else 0.85f),
+                    0.6f to Color.White.copy(alpha = if (dark) 0.12f else 0.5f),
+                    1f to Color.Transparent,
+                    center = capAt, radius = r * 0.7f,
+                ),
+                r * 0.7f, capAt,
+            )
+        }
     }
-    // A bright sheen from the top: whiter at the top, fading by the middle, like light on a glass bead.
-    drawCircle(
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.16f else 0.45f),
-            0.55f to Color.White.copy(alpha = if (dark) 0.02f else 0.04f),
-            1f to Color.Transparent,
-            startY = c.y - r, endY = c.y + r,
-        ),
-        r, c,
-    )
-    // A soft highlight at the top left.
-    drawCircle(
-        Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.18f else 0.5f), Color.Transparent), c + Offset(-r * 0.35f, -r * 0.42f), r * 0.55f),
-        r * 0.55f, c + Offset(-r * 0.35f, -r * 0.42f),
-    )
     // Light gathers where the finger presses (and follows it).
     if (press > 0.01f) {
         val at = if (touch.isSpecified) touch else c
@@ -302,11 +304,11 @@ fun DrawScope.drawClearGlass(
                 1f to Color.White.copy(alpha = low),
                 center = c,
             ),
-            radius = r - 0.8.dp.toPx(), center = c, style = Stroke(1.6.dp.toPx()),
+            radius = r - 0.6.dp.toPx(), center = c, style = Stroke(1.2.dp.toPx()),
         )
     }
-    // A faint inner band gives the glass its thickness.
-    drawCircle(Color.White.copy(alpha = if (dark) 0.10f else 0.18f), r - 2.8.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+    // A faint outer edge sets it off a plain background.
+    drawCircle(if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.07f), r + 0.4.dp.toPx(), c, style = Stroke(0.8.dp.toPx()))
     // Listening: rings around it that open with the voice.
     if (listen > 0.01f) {
         val ringColor = if (cancel) Color(0xFFB0B4BC) else Color(0xFFFF5A6B)
@@ -332,30 +334,17 @@ fun DrawScope.drawClearGlass(
         // The ring and dot become the voice: the ring opens and fades, the dot swells into an orb
         // that breathes with the voice; pulled up to cancel, the orb folds into an ×.
         val stroke = 1.5.dp.toPx()
-        val ringR = (r * 0.53f - stroke / 2f) * (1f + 0.2f * listen)
+        val ringR = r * 0.36f * (1f + 0.25f * listen)
         val ringA = (1f - 0.8f * listen) * (1f - cancelAnim)
-        val dotR = (1.1.dp.toPx() + (5.5.dp.toPx() + 8.dp.toPx() * level - 1.1.dp.toPx()) * listen) * (1f - 0.85f * cancelAnim)
-        // The mark is drawn as a negative of whatever lies behind it: white in difference mode
-        // turns every colour under it into its opposite, so it reads on any wallpaper or card.
-        // The middle is a second tone of glass: a softly frosted lens inside the clear one.
-        val coreR = r * 0.56f
-        drawCircle(
-            Brush.radialGradient(
-                0f to Color.White.copy(alpha = if (dark) 0.16f else 0.34f),
-                0.7f to Color.White.copy(alpha = if (dark) 0.10f else 0.22f),
-                1f to Color.White.copy(alpha = if (dark) 0.05f else 0.12f),
-                center = c + Offset(-coreR * 0.2f, -coreR * 0.25f), radius = coreR * 1.2f,
-            ),
-            coreR, c,
-        )
-        drawCircle(Color.White.copy(alpha = if (dark) 0.14f else 0.3f), coreR - 0.5.dp.toPx(), c, style = Stroke(1.dp.toPx()))
-        // The ring and dot, quieter: a half-strength negative of what lies behind.
-        val neg = Color.White.copy(alpha = 0.5f)
-        val inv = androidx.compose.ui.graphics.BlendMode.Difference
+        val dotR = (2.2.dp.toPx() + (5.5.dp.toPx() + 8.dp.toPx() * level - 2.2.dp.toPx()) * listen) * (1f - 0.85f * cancelAnim)
+        // A crisp ring and dot in the text colour; over a bent backdrop, a negative of what lies
+        // behind (white in difference mode), so it reads on any wallpaper or card.
+        val neg = if (bent) Color.White else markColor
+        val inv = if (bent) androidx.compose.ui.graphics.BlendMode.Difference else androidx.compose.ui.graphics.BlendMode.SrcOver
         if (ringA > 0.01f) {
-            drawCircle(neg.copy(alpha = 0.5f * ringA), ringR, c, style = Stroke(stroke * 0.85f), blendMode = inv)
+            drawCircle(neg.copy(alpha = 0.72f * ringA), ringR, c, style = Stroke(stroke), blendMode = inv)
         }
-        drawCircle(neg.copy(alpha = 0.5f + 0.5f * listen), dotR, c, blendMode = inv)
+        drawCircle(neg.copy(alpha = 0.88f), dotR, c, blendMode = inv)
         if (cancelAnim > 0.01f) {
             val arm = 8.dp.toPx() * cancelAnim
             rotate(degrees = 90f * (1f - cancelAnim), pivot = c) {
