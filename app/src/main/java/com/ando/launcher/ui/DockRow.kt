@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -49,13 +50,18 @@ fun DockRow(
     onMiddleSpoken: (String) -> String?,
     onRequestMic: () -> Unit,
     modifier: Modifier = Modifier,
-    box: Dp = DockShared.rowBox.value,
 ) {
     val style = ActionIconStyleStore.current.value
+    // The buttons grow to fill the whole width, a small gap apart (no larger than 76dp each).
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val n = left.size + right.size + 1
+    val gap = 12.dp
+    val box = minOf(76.dp, (maxWidth - gap * (n - 1)) / n)
+    androidx.compose.runtime.SideEffect { if (DockShared.dockBox.value != box) DockShared.dockBox.value = box }
     Row(
-        horizontalArrangement = Arrangement.spacedBy(DockShared.rowGap.value, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         left.forEach { DockSlot(it, box, style, onRequestMic) }
         HoldToTalkButton(
@@ -69,6 +75,7 @@ fun DockRow(
             modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
         ) {}
         right.forEach { DockSlot(it, box, style, onRequestMic) }
+    }
     }
 }
 

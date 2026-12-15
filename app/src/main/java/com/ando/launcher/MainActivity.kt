@@ -1324,7 +1324,7 @@ fun LauncherScreen(
         )
     }
     // Behind the dock, home's ground fading in from clear: the header's fade turned upside down.
-    val dockBox = com.ando.launcher.ui.DockShared.rowBox.value
+    val dockBox = com.ando.launcher.ui.DockShared.dockBox.value
     Box(
         Modifier
             .align(Alignment.BottomCenter)

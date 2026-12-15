@@ -96,6 +96,8 @@ object DockShared {
     /** The shortcut row's button size and spacing on home, which the dock takes on. */
     val rowBox = mutableStateOf(56.dp)
     val rowGap = mutableStateOf(18.dp)
+    /** The dock's own button size, filling the width (for the ground behind it). */
+    val dockBox = mutableStateOf(64.dp)
 
     /** What the middle button does with what is said while held (home's voice command). */
     @Volatile
