@@ -826,8 +826,7 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, li
         when { state.cancelArmed -> AndoRed; done -> AndoGreen; else -> AndoTextPrimary }, tween(220), label = "talkAccent",
     )
     val shape = RoundedCornerShape(30.dp)
-    // Cancelled: the card swells a little, blurs and is gone, while puffs of smoke burst from its
-    // edges and drift off; nothing is written.
+    // Cancelled: the card swells a little, blurs and is gone; nothing is written.
     val puff = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(state.poof) {
         if (state.poof) {
@@ -838,31 +837,9 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, li
             puff.snapTo(0f)
         }
     }
-    val smoke = AndoTextSecondary
     Box(
         propagateMinConstraints = true,
-        modifier = modifier.drawBehind {
-            val p = puff.value
-            if (p <= 0f) return@drawBehind
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val reach = 34.dp.toPx() * p
-            val n = 18
-            for (i in 0 until n) {
-                // Spread round the card's edge, each puff a little out of step with the next.
-                val a = (i / n.toFloat()) * 2f * Math.PI.toFloat() + (i % 3) * 0.21f
-                val ex = kotlin.math.cos(a)
-                val ey = kotlin.math.sin(a)
-                val start = androidx.compose.ui.geometry.Offset(cx + ex * size.width * 0.46f, cy + ey * size.height * 0.46f)
-                val wobble = 0.75f + 0.5f * ((i * 37) % 11) / 10f
-                val at = start + androidx.compose.ui.geometry.Offset(ex, ey) * (reach * wobble)
-                val r = (5.dp.toPx() + 13.dp.toPx() * p) * (0.7f + 0.3f * wobble)
-                val fade = (if (p < 0.2f) p / 0.2f else (1f - p) / 0.8f).coerceIn(0f, 1f)
-                drawCircle(smoke.copy(alpha = 0.32f * fade), r, at)
-                // A fleck thrown further.
-                drawCircle(smoke.copy(alpha = 0.5f * fade), 2.dp.toPx() * (1f - p * 0.5f), start + androidx.compose.ui.geometry.Offset(ex, ey) * (reach * 1.9f * wobble))
-            }
-        },
+        modifier = modifier,
     ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
