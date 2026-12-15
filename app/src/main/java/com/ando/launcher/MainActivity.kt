@@ -1309,7 +1309,14 @@ fun LauncherScreen(
                 talk = if (withTalk) talk else null,
             ) { onOpenApp(pkg) }
         },
-        phoneAction?.let { actionItem(it) },
+        // The calling app used last (the phone's dialer, or WhatsApp after a WhatsApp call), with its own icon.
+        phoneAction?.let { a ->
+            if (a.appIcon != null && a.missingPermission == null) {
+                com.ando.launcher.ui.DockShared.Item(a.id, a.label, a.appIcon, a.accent) { a.onClick() }
+            } else {
+                actionItem(a)
+            }
+        },
     )
     // The same buttons, for the dock over other apps (Ayarlar → Alt dock).
     androidx.compose.runtime.SideEffect {

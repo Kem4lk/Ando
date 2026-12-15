@@ -1947,7 +1947,7 @@ class RealContentRepository(private val context: Context) {
                 if (wa != null) {
                     return@map action.copy(
                         label = "WhatsApp araması",
-                        appIcon = whatsAppCallIcon(),
+                        appIcon = realAppIdentity(wa, "WhatsApp").second ?: whatsAppCallIcon(),
                         onClick = { runCatching { packageManager.getLaunchIntentForPackage(wa)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
                     )
                 }
