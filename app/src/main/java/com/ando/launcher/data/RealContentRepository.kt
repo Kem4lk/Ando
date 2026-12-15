@@ -191,10 +191,23 @@ class RealContentRepository(private val context: Context) {
 
     /** The AI app used most recently (Claude, ChatGPT, Gemini): its package, name and icon. */
     /** WhatsApp (or WhatsApp Business), for its button at the bottom left. */
+    /**
+     * The dock's messaging button: of the messaging apps (WhatsApp, the phone's Messages, Telegram,
+     * Signal, Messenger...), the one opened last; WhatsApp until one has been used.
+     */
     fun whatsAppApp(): Triple<String, String, ImageBitmap?>? {
-        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { isInstalled(it) && packageManager.getLaunchIntentForPackage(it) != null }
-            ?: return null
-        val (name, icon) = realAppIdentity(pkg, "WhatsApp")
+        val sms = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+        val candidates = (listOf("com.whatsapp", "com.whatsapp.w4b") + listOfNotNull(sms) + MESSAGING_APPS)
+            .distinct().filter { isInstalled(it) && packageManager.getLaunchIntentForPackage(it) != null }
+        if (candidates.isEmpty()) return null
+        val used = runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val now = System.currentTimeMillis()
+            usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(14), now)
+        }.getOrNull().orEmpty()
+        val pkg = candidates.filter { (used[it]?.lastTimeUsed ?: 0L) > 0L }.maxByOrNull { used[it]?.lastTimeUsed ?: 0L }
+            ?: candidates.first()
+        val (name, icon) = realAppIdentity(pkg, pkg)
         return Triple(pkg, name, icon)
     }
 
@@ -1968,4 +1981,10 @@ private val SOCIAL_APPS = listOf(
     "com.instagram.android", "com.instagram.barcelona", "com.twitter.android", "com.zhiliaoapp.musically",
     "com.ss.android.ugc.trill", "com.facebook.katana", "com.reddit.frontpage", "com.linkedin.android",
     "com.snapchat.android", "com.pinterest", "xyz.blueskyweb.app", "org.joinmastodon.android",
+)
+
+/** Messaging apps the dock's messaging button can be (besides WhatsApp and the phone's SMS app). */
+private val MESSAGING_APPS = listOf(
+    "com.google.android.apps.messaging", "com.samsung.android.messaging", "org.telegram.messenger", "org.thoughtcrime.securesms",
+    "com.facebook.orca", "com.viber.voip", "jp.naver.line.android", "com.discord", "com.bip", "com.turkcell.bip",
 )

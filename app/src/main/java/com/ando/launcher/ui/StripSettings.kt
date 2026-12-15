@@ -504,7 +504,6 @@ fun LookPreview() {
     val samples = androidx.compose.runtime.remember {
         listOf(
             com.ando.launcher.model.QuickAction("camera", "Kamera", androidx.compose.material.icons.Icons.Filled.CameraAlt, Color(0xFF7B5CFA), onClick = {}),
-            com.ando.launcher.model.QuickAction("sms_new", "Mesaj", androidx.compose.material.icons.Icons.Filled.Sms, Color(0xFF1FA463), onClick = {}),
         )
     }
     val music = androidx.compose.runtime.remember {

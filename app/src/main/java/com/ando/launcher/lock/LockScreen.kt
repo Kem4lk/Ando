@@ -9,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,7 +126,7 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
         com.ando.launcher.model.groupMedia(all.filterNot { com.ando.launcher.data.DismissStore.isHidden(dismissed, it) })
     }
     // The same buttons in the same places as on home.
-    val barActions = remember(actions) { listOf("camera", "sms_new", "music").mapNotNull { id -> actions.firstOrNull { it.id == id } } }
+    val barActions = remember(actions) { listOf("camera", "music").mapNotNull { id -> actions.firstOrNull { it.id == id } } }
     val barEndActions = remember(actions) { actions.filter { it.id == "files_browse" } }
     val topActions = remember(actions) { com.ando.launcher.data.CATEGORY_ACTIONS.mapNotNull { id -> actions.firstOrNull { it.id == id } } }
     val middle = remember { com.ando.launcher.ui.TalkState() }
@@ -228,7 +229,7 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.detectTapGestures(onTap = { onUnlock() })
+                    detectTapGestures(onTap = { onUnlock() })
                 }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(

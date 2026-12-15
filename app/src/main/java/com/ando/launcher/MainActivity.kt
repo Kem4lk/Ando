@@ -1047,8 +1047,8 @@ fun LauncherScreen(
     // The browser and the phone sit at the ends of the bottom row; the rest stay up top in one row.
     val browserAction = quickActions.firstOrNull { it.id == "web" }
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
-    // Camera and messages sit in the top bar beside the widgets button.
-    val barActions = remember(quickActions) { listOf("camera", "sms_new", "music").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
+    // Camera and music sit in the top bar beside the widgets button (messages live in the dock).
+    val barActions = remember(quickActions) { listOf("camera", "music").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     // Music sits with them on the left.
     // Dosyalar sits on the right, beside the weather.
     val barEndActions = remember(quickActions) { quickActions.filter { it.id == "files_browse" } }
@@ -1297,6 +1297,7 @@ fun LauncherScreen(
     }
     fun dockLeft() = listOfNotNull(
         browserAction?.let { actionItem(it) },
+        // Messages: the messaging app opened last (WhatsApp, Mesajlar, Telegram...).
         whatsApp?.let { (pkg, name, icon) -> com.ando.launcher.ui.DockShared.Item(pkg, name, icon, androidx.compose.ui.graphics.Color(0xFF25D366)) { onOpenApp(pkg) } },
     )
     fun dockRight(withTalk: Boolean) = listOfNotNull(
