@@ -55,6 +55,7 @@ class AndoScreenReaderService : AccessibilityService() {
             dock?.poke()
             shadeGuard?.update()
             PipWatch.update(this)
+            headsUpGuard?.check()
         }
         val packageName = event?.packageName?.toString() ?: return
         if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
@@ -144,6 +145,8 @@ class AndoScreenReaderService : AccessibilityService() {
     private var dock: com.ando.launcher.ui.DockOverlay? = null
     /** Keeps the phone's own notification shade from being pulled down. */
     private var shadeGuard: ShadeGuard? = null
+    /** Puts away the phone's pop-up notifications while home is on screen. */
+    private var headsUpGuard: HeadsUpGuard? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -153,6 +156,7 @@ class AndoScreenReaderService : AccessibilityService() {
         lockTrigger = com.ando.launcher.lock.LockOverlay(this).also { it.start() }
         dock = com.ando.launcher.ui.DockOverlay(this).also { it.start() }
         shadeGuard = ShadeGuard(this).also { it.update() }
+        headsUpGuard = HeadsUpGuard(this)
     }
 
     override fun onDestroy() {
@@ -163,6 +167,7 @@ class AndoScreenReaderService : AccessibilityService() {
         dock = null
         shadeGuard?.hide()
         shadeGuard = null
+        headsUpGuard = null
         lockTrigger = null
         hideCover()
         if (instance === this) instance = null
