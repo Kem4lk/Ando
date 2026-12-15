@@ -545,6 +545,7 @@ class MainActivity : ComponentActivity() {
                             alpha = (0.35f + 0.65f * e.coerceIn(0f, 1f)) * (1f - 0.3f * sink)
                         },
                 ) {
+                    com.ando.launcher.ui.FilesAppPicker()
                     LauncherScreen(
                         timeline = shownTimeline,
                         loading = timelineAll == null,
@@ -1047,7 +1048,7 @@ fun LauncherScreen(
     val browserAction = quickActions.firstOrNull { it.id == "web" }
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
     // Camera and messages sit in the top bar beside the widgets button.
-    val barActions = remember(quickActions) { listOf("camera", "sms_new", "music").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
+    val barActions = remember(quickActions) { listOf("camera", "sms_new", "music", "files_browse").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     // Music sits with them on the left.
     val barEndActions = emptyList<QuickAction>()
     // Haritalar, takvim, e-posta, video, banka, sosyal medya: each shows the app of that kind used last.

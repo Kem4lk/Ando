@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -146,6 +147,7 @@ private fun openWeatherApp(context: android.content.Context) {
 
 /** A round, monochrome shortcut in the top bar (camera, messages, music). */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit) {
     val missing = action.missingPermission
     Box(
@@ -153,7 +155,10 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
             .padding(end = 4.dp)
             .size(40.dp)
             .then(barFrame(action.accent))
-            .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
+            .combinedClickable(
+                onLongClick = action.onLongClick,
+                onClick = { if (missing != null) onGrantPermission(missing) else action.onClick() },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         // In the bar's own style (Ayarlar → Üst bar ikonları), whatever set the shortcuts use.
@@ -183,7 +188,6 @@ fun TopBar(
     endShortcuts: List<QuickAction> = emptyList(),
     onGrantPermission: (String) -> Unit = {},
 ) {
-    val rotation by animateFloatAsState(if (settingsOpen) 60f else 0f, label = "gear")
     val barStyle = BarIconStyleStore.current.value
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         // The time, in place of a heading; a tap opens the clock app.
@@ -328,7 +332,6 @@ fun TopBar(
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .rotate(rotation)
                 .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
@@ -343,7 +346,7 @@ fun TopBar(
                 )
             } else {
                 Icon(
-                    Icons.Filled.Settings,
+                    Icons.Filled.Tune,
                     contentDescription = "Ayarlar",
                     tint = when {
                         settingsOpen -> AndoBackground

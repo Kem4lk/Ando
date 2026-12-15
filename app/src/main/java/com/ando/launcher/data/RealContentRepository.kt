@@ -1889,21 +1889,11 @@ class RealContentRepository(private val context: Context) {
         actions += QuickAction("social", "Sosyal medya", Icons.Filled.Public, Color(0xFFE1306C)) {
             if (!launchFirst(*SOCIAL_APPS.toTypedArray())) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com")))
         }
-        val hasFiles = hasFilesAccess()
+        // The file manager you chose; Ando asks which one until "Hep bununla aç" is ticked.
         actions += QuickAction(
             "files_browse", "Dosyalar", Icons.Filled.FolderOpen, Color(0xFFE89A0C),
-            missingPermission = if (hasFiles) null else MANAGE_STORAGE_ACCESS,
-        ) {
-            val downloadsUri = if (Build.VERSION.SDK_INT >= 29) {
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI
-            } else {
-                Uri.parse("content://downloads/all_downloads")
-            }
-            val opened = runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, downloadsUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.isSuccess
-            if (!opened) safeStart(Intent("android.intent.action.VIEW_DOWNLOADS"))
-        }
+            onLongClick = { FilesApp.asking.value = true },
+        ) { FilesApp.open(context) }
         // Phone sits at the start of the second row (bottom left of the 5×2 grid).
         actions.indexOfFirst { it.id == "phone_dial" }.takeIf { it >= 0 && actions.size > 5 }?.let { i ->
             val phone = actions.removeAt(i)
@@ -1922,6 +1912,7 @@ class RealContentRepository(private val context: Context) {
                     )
                 }
             }
+            if (action.id == "files_browse") return@map action
             val pkg = runCatching { appBehind(action.id) }.getOrNull() ?: return@map action
             val fallback = action.onClick
             action.copy(

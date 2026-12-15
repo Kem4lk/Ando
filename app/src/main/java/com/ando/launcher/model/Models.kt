@@ -150,6 +150,8 @@ data class QuickAction(
     val appIcon: ImageBitmap? = null,
     /** A category button (maps, mail, video...): it shows and opens the app of that kind used last. */
     val appPicked: Boolean = false,
+    /** A long press, where the button has one (Dosyalar: choose the app again). */
+    val onLongClick: (() -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
