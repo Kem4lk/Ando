@@ -66,7 +66,7 @@ fun DockRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        left.forEach { DockSlot(it, box, style, onRequestMic) }
+        left.forEach { DockSlot(it, box, style, onRequestMic, backdrop) }
         HoldToTalkButton(
             state = middle,
             onTap = onMiddleTap,
@@ -78,13 +78,19 @@ fun DockRow(
             backdrop = backdrop,
             modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
         ) {}
-        right.forEach { DockSlot(it, box, style, onRequestMic) }
+        right.forEach { DockSlot(it, box, style, onRequestMic, backdrop) }
     }
     }
 }
 
+/**
+ * A dock button beside the middle one, in the very same clear glass (its rim, light and shadow):
+ * the icon sits inside it instead of the ring and dot.
+ */
 @Composable
-private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onRequestMic: () -> Unit) {
+private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onRequestMic: () -> Unit, backdrop: Backdrop?) {
+    // The glass leaves a clear rim around what is inside (70% of the button).
+    val inner = box * 0.7f
     val content: @Composable () -> Unit = {
         if (item.actionIcon) {
             ActionIcon(
@@ -93,20 +99,19 @@ private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onR
                 style = style,
                 enabled = item.enabled,
                 contentDescription = item.label,
-                box = box,
-                glyph = box * 0.76f,
+                box = inner,
+                glyph = inner * 0.72f,
                 appIcon = item.icon,
             )
         } else {
-            // An app with no drawn icon of its own (WhatsApp, the AI app): its real icon, as large
-            // as the app icons in the shortcut row.
+            // An app with no drawn icon of its own (WhatsApp, the AI app): its real icon.
             val icon = item.icon
             if (icon != null) {
                 Image(
                     icon,
                     contentDescription = item.label,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(box * 0.76f * 1.25f).clip(RoundedCornerShape(28)),
+                    modifier = Modifier.size(inner).clip(androidx.compose.foundation.shape.CircleShape),
                 )
             } else {
                 Text(item.label.take(1), style = MaterialTheme.typography.titleMedium, color = AndoTextPrimary)
@@ -122,36 +127,13 @@ private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onR
             onRequestMic = onRequestMic,
             onSpoken = spoken,
             size = box,
-            frame = Modifier,
+            crystal = true,
+            crystalIcon = true,
+            backdrop = backdrop,
             content = content,
         )
     } else {
-        var pressed by remember { mutableStateOf(false) }
-        val scale by androidx.compose.animation.core.animateFloatAsState(
-            if (pressed) 0.9f else 1f,
-            androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 420f),
-            label = "dockSlot",
-        )
-        val view = androidx.compose.ui.platform.LocalView.current
-        val onClick by androidx.compose.runtime.rememberUpdatedState(item.onClick)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(box)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown()
-                        pressed = true
-                        val up = waitForUpOrCancellation()
-                        pressed = false
-                        if (up != null) {
-                            view.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                            onClick()
-                        }
-                    }
-                },
-        ) { content() }
+        GlassIconButton(onClick = item.onClick, backdrop = backdrop, size = box, description = item.label, content = content)
     }
 }
 
