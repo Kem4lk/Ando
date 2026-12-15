@@ -46,6 +46,6 @@ object AppCatalog {
     val camera = CatalogEntry("camera", "Camera", R.drawable.icon_camera, Color(0xFF202124), listOf("com.google.android.GoogleCamera"))
     val calendar = CatalogEntry("calendar", "Calendar", R.drawable.icon_calendar, Color(0xFFEA4335), listOf("com.google.android.calendar"))
     val phone = CatalogEntry("phone", "Phone", R.drawable.icon_phone, Color(0xFF34A853))
-    val messages = CatalogEntry("messages", "Messages", R.drawable.icon_messages, Color(0xFF1A73E8), listOf("com.google.android.apps.messaging"))
+    val messages = CatalogEntry("messages", "Mesajlar", R.drawable.icon_messages, Color(0xFF1A73E8), listOf("com.google.android.apps.messaging"))
     val files = CatalogEntry("files", "Dosyalar", R.drawable.icon_orange, Color(0xFFFF7A1A))
 }

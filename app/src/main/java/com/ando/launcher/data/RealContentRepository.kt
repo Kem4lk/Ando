@@ -1619,6 +1619,9 @@ class RealContentRepository(private val context: Context) {
     private fun buildSmsEntries(): List<TimelineEntry> {
         if (!hasPermission(Manifest.permission.READ_SMS)) return emptyList()
         val entry = AppCatalog.messages
+        // Same name and icon as the SMS app's own notifications, so both land in one row.
+        val smsPkg = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull() ?: entry.packageCandidates.first()
+        val (smsName, smsIcon) = realAppIdentity(smsPkg, entry.fallbackName)
         val items = mutableListOf<TimelineEntry>()
         val pendingOwn = HashMap<String, MutableList<String>>()
         runCatching {
@@ -1646,7 +1649,7 @@ class RealContentRepository(private val context: Context) {
                     val otp = if (!outgoing && OTP_HINT.containsMatchIn(body)) OTP_DIGITS.find(body)?.groupValues?.get(1) else null
                     items += TimelineEntry(
                         key = "sms-$dateMillis-$address",
-                        appName = entry.fallbackName, appIcon = entry.fallbackIcon, appIconBitmap = null, accent = entry.accent,
+                        appName = smsName, appIcon = entry.fallbackIcon, appIconBitmap = smsIcon, accent = entry.accent,
                         meta = relativeTime(dateMillis), timestampMillis = dateMillis,
                         content = EntryContent.Sms(sender = address ?: "Bilinmeyen", text = body, outgoing = outgoing, otpCode = otp),
                         onClick = {
