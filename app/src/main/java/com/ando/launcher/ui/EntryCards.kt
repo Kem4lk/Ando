@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,8 +98,15 @@ import java.util.Date
 import java.util.Locale
 
 /** One feed item. Each content kind is its own small object: ground, layout and controls differ. */
+/**
+ * Set inside an app's row of cards: each card is at least this tall, the room going below its
+ * body, so the cards side by side are all as tall as the tallest.
+ */
+val LocalCardMinHeight = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
 @Composable
 fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
+    val minHeight = LocalCardMinHeight.current
     val content = entry.content
     if (content is EntryContent.Photo && !content.isScreenshot) {
         PhotoCard(content, entry)
@@ -117,7 +125,11 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             SolidColor(AndoCard)
         else -> SolidColor(AndoCard)
     }
-    FeedCard(background = background, onClick = entry.onClick) {
+    FeedCard(
+        modifier = if (minHeight != null) Modifier.heightIn(min = minHeight) else Modifier,
+        background = background,
+        onClick = entry.onClick,
+    ) {
         // An AI conversation shows its status (Çalışıyor, Hazır, ...) where the time would be.
         val aiStatus = content as? EntryContent.AiConversation
         // An app visit names the page that was open (Notion), at the far right before the time.
@@ -159,6 +171,9 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             // An opened app needs no words: its name and icon are the card.
             is EntryContent.AppOpened -> Unit
         }
+        // In a row of cards: the body's area stretches to the tallest card's, the reply box and
+        // buttons staying at the bottom.
+        if (minHeight != null) Spacer(Modifier.weight(1f))
         val reply = entry.reply
         if (reply != null) {
             SentBubbles(entry.key, entry.accent, reply.sentLabel, entry.ownReplies)

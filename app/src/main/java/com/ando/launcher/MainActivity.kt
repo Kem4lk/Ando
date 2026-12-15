@@ -1531,6 +1531,9 @@ private class AppStack(val entries: List<TimelineEntry>)
 private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry) -> Unit, onRequestMic: () -> Unit) {
     val pager = androidx.compose.foundation.pager.rememberPagerState { entries.size }
     val first = entries.first()
+    // The tallest card so far: every card in the row is made as tall (all are laid out at once).
+    val density = LocalDensity.current
+    var tallest by remember(entries.map { it.key }) { mutableStateOf(0) }
     val zoneKey = first.appName
     androidx.compose.runtime.DisposableEffect(zoneKey) {
         onDispose { CardStackZones.zones.remove(zoneKey) }
@@ -1547,11 +1550,18 @@ private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry
             contentPadding = PaddingValues(end = if (entries.size > 1) 26.dp else 0.dp),
             verticalAlignment = Alignment.Top,
             key = { entries.getOrNull(it)?.key ?: it },
+            beyondViewportPageCount = entries.size,
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
             val entry = entries.getOrNull(page) ?: return@HorizontalPager
-            com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
-                EntryCard(entry, onRequestMic = onRequestMic)
+            Box(Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.ando.launcher.ui.LocalCardMinHeight provides (if (tallest > 0) with(density) { tallest.toDp() } else null),
+                ) {
+                    com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
+                        EntryCard(entry, onRequestMic = onRequestMic)
+                    }
+                }
             }
         }
         Row(
