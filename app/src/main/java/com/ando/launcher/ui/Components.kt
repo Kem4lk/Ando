@@ -156,6 +156,8 @@ fun SourceLine(
     modifier: Modifier = Modifier,
     /** Shown in place of [meta] (an AI conversation's status, ...). */
     metaContent: (@Composable () -> Unit)? = null,
+    /** At the far right, after the time (a card's icon buttons). */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
         AppGlyph(name, bitmap, res, accent)
@@ -178,6 +180,10 @@ fun SourceLine(
                 color = if (onDark) Color.White.copy(alpha = 0.75f) else AndoTextTertiary,
                 maxLines = 1,
             )
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(10.dp))
+            trailing()
         }
     }
 }

@@ -18,8 +18,8 @@ import android.telephony.SmsManager
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.Unsubscribe
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
@@ -444,14 +444,14 @@ class RealContentRepository(private val context: Context) {
             val icon = when {
                 Regex("arşiv|archive").containsMatchIn(l) -> Icons.Outlined.Archive
                 Regex("^sil|delete|çöp|trash").containsMatchIn(l) -> Icons.Outlined.Delete
-                Regex("okundu|okunmuş|read").containsMatchIn(l) -> Icons.Outlined.MarkEmailRead
+                Regex("okundu|okunmuş|read").containsMatchIn(l) -> Icons.Outlined.DoneAll
                 else -> null
             }
             val action = notificationAction(button)
             if (icon != null) action.copy(icon = icon) else action
         }.toMutableList()
         if (open != null) {
-            out += EntryAction("Abonelikten çık", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Unsubscribe) {
+            out += EntryAction("Abonelikten çık", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Block) {
                 unsubscribeMail(packageName, open)
             }
         }

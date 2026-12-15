@@ -134,7 +134,18 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         val aiStatus = content as? EntryContent.AiConversation
         // An app visit names the page that was open (Notion), at the far right before the time.
         val page = (content as? EntryContent.AppOpened)?.page
+        // Whatever button is used, the card has done its job and goes away by itself.
+        val poof = com.ando.launcher.ui.LocalPoof.current
+        // The icon buttons (archive, delete, unsubscribe...) sit at the top right, after the time.
+        val icons = entry.actions.filter { it.icon != null }.take(4)
         SourceLine(
+            trailing = if (icons.isEmpty()) null else {
+                @Composable {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        icons.forEach { action -> IconActionButton(action, onSettled = poof) }
+                    }
+                }
+            },
             entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta, onDark = dark,
             metaContent = aiStatus?.let { c -> @Composable { AiStatus(c) } } ?: page?.let { p ->
                 @Composable {
@@ -150,7 +161,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             },
         )
         // A card that is only its source line keeps the same space below it as above.
-        val bodyless = content is EntryContent.AppOpened && entry.reply == null && entry.ownReplies.isEmpty() && entry.actions.isEmpty()
+        val bodyless = content is EntryContent.AppOpened && entry.reply == null && entry.ownReplies.isEmpty() && pillsOf(entry).isEmpty()
         if (!bodyless) Spacer(Modifier.height(14.dp))
         when (content) {
             is EntryContent.Chat -> ChatBody(content, entry)
@@ -182,11 +193,8 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             // A reply sent a moment ago stays visible even after its notification is gone.
             SentBubbles(entry.key, entry.accent, "Gönderildi", entry.ownReplies)
         }
-        if (entry.actions.isNotEmpty()) {
-            // Whatever button is used, the card has done its job and goes away by itself.
-            val poof = com.ando.launcher.ui.LocalPoof.current
-            val pills = entry.actions.filter { it.icon == null }.take(3)
-            val icons = entry.actions.filter { it.icon != null }.take(4)
+        val pills = entry.actions.filter { it.icon == null }.take(3)
+        if (pills.isNotEmpty()) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -207,11 +215,6 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
                         })
                     }
                 }
-                // The icon buttons (archive, delete, unsubscribe...) together at the right.
-                if (icons.isNotEmpty()) {
-                    Spacer(Modifier.weight(1f))
-                    icons.forEach { action -> IconActionButton(action, onSettled = poof) }
-                }
             }
         }
     }
@@ -221,6 +224,8 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
  * A round icon button on a card (archive, delete, unsubscribe): a tap does it, a green tick pops
  * in where the icon was, then the card puffs away.
  */
+private fun pillsOf(entry: TimelineEntry) = entry.actions.filter { it.icon == null }
+
 @Composable
 private fun IconActionButton(action: EntryAction, onSettled: () -> Unit) {
     var done by remember(action.label) { mutableStateOf(false) }
@@ -241,7 +246,7 @@ private fun IconActionButton(action: EntryAction, onSettled: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(40.dp)
+            .size(32.dp)
             .clip(CircleShape)
             .background(background)
             .clickable(enabled = !done, onClickLabel = action.label) {
@@ -262,7 +267,7 @@ private fun IconActionButton(action: EntryAction, onSettled: () -> Unit) {
                 if (isDone) Icons.Filled.Check else action.icon ?: Icons.Filled.Check,
                 contentDescription = action.label,
                 tint = tint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
     }
