@@ -451,7 +451,7 @@ class RealContentRepository(private val context: Context) {
             if (icon != null) action.copy(icon = icon) else action
         }.toMutableList()
         if (open != null) {
-            out += EntryAction("Abonelikten çık", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Block) {
+            out += EntryAction("Abonelikten çık", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Block, inMenu = true) {
                 unsubscribeMail(packageName, open)
             }
         }
@@ -554,7 +554,11 @@ class RealContentRepository(private val context: Context) {
     fun buildTimeline(): List<TimelineEntry> {
         val entries = mutableListOf<TimelineEntry>()
         if (isNotificationAccessEnabled()) {
-            val notifications = NotificationStore.byPackage.value
+            // What the cards' "rahatsız etme" menus left out stays out.
+            com.ando.launcher.notifications.NotificationPrefs.load(context)
+            val notifications = NotificationStore.byPackage.value.mapValues { (pkg, list) ->
+                list.filterNot { com.ando.launcher.notifications.NotificationPrefs.hides(pkg, it.channelId) }
+            }
             AppCatalog.notificationApps.forEach { entries += runCatching { buildNotificationEntries(it, notifications) }.getOrDefault(emptyList()) }
             entries += runCatching { buildOtherNotificationEntries(notifications) }.getOrDefault(emptyList())
         }
@@ -824,6 +828,7 @@ class RealContentRepository(private val context: Context) {
                             ) { text -> sendNotificationReply(action, text) }
                         },
                         actions = n.actions.map { button -> notificationAction(button) },
+                        source = com.ando.launcher.model.NotificationSource(pkg, n.channelId),
                     )
                 }
             }
@@ -898,6 +903,7 @@ class RealContentRepository(private val context: Context) {
                 } else {
                     n.actions.map { button -> notificationAction(button) }
                 },
+                source = com.ando.launcher.model.NotificationSource(installedPackage, n.channelId),
             )
         }
     }

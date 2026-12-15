@@ -37,6 +37,8 @@ data class CapturedNotification(
     val isMessage: Boolean = false,
     /** The picture the notification shows big (the liked post, a shared photo...), if any. */
     val picture: ImageBitmap? = null,
+    /** The app's kind of notification it was posted as (its channel). */
+    val channelId: String? = null,
 )
 
 /**
@@ -137,6 +139,7 @@ object NotificationStore {
                     put("group", item.isGroup)
                     item.shortcutId?.let { put("shortcut", it) }
                     if (item.isMessage) put("msg", true)
+                    item.channelId?.let { put("ch", it) }
                 },
             )
         }
@@ -155,6 +158,7 @@ object NotificationStore {
                 isGroup = obj.optBoolean("group", false),
                 shortcutId = obj.optString("shortcut").takeIf { it.isNotBlank() },
                 isMessage = obj.optBoolean("msg", false),
+                channelId = obj.optString("ch").takeIf { it.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())

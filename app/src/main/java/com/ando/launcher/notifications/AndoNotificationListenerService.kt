@@ -115,6 +115,13 @@ class AndoNotificationListenerService : NotificationListenerService() {
         if (packageName == applicationContext.packageName) return
         val known = packageName in AppCatalog.trackedNotificationPackages
         if (!known && (packageName in SYSTEM_NOISE_PACKAGES || isMinImportance(sbn))) return
+        // The app's kind of notification, by name, for the card's menu (Mesajlar, Promosyonlar…).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching {
+            val ranking = Ranking()
+            if (currentRanking.getRanking(sbn.key, ranking)) {
+                ranking.channel?.let { ch -> NotificationPrefs.noteChannel(applicationContext, packageName, ch.id, ch.name?.toString()?.ifBlank { null } ?: ch.id) }
+            }
+        }
 
         val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
             ?.takeIf { it.isNotBlank() }
@@ -155,6 +162,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                     extras.containsKey(Notification.EXTRA_MESSAGES) ||
                     extras.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$MessagingStyle",
                 picture = pictureBitmap?.asImageBitmap(),
+                channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId else null,
             ),
         )
     }

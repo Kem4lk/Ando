@@ -25,7 +25,12 @@ data class TimelineEntry(
     val onShare: (() -> Unit)? = null,
     /** Your own answers to this item (e.g. SMS you sent after it), shown inside its card. */
     val ownReplies: List<String> = emptyList(),
+    /** The app (and kind of notification) it came from, when it is a notification: its card can quiet them. */
+    val source: NotificationSource? = null,
 )
+
+/** Where a notification card came from: the app and the notification's channel (its kind). */
+data class NotificationSource(val packageName: String, val channelId: String?)
 
 data class ReplySpec(
     val placeholder: String,
@@ -45,6 +50,8 @@ data class EntryAction(
     val dismiss: Boolean = false,
     /** Shown as a round icon button instead of a labelled pill (the label is kept for screen readers). */
     val icon: ImageVector? = null,
+    /** Offered in the card's notification menu (the "rahatsız etme" button) instead of as a button. */
+    val inMenu: Boolean = false,
     val onClick: () -> Unit,
 )
 

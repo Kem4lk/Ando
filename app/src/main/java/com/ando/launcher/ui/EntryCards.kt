@@ -128,8 +128,10 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         val page = (content as? EntryContent.AppOpened)?.page
         // Whatever button is used, the card has done its job and goes away by itself.
         val poof = com.ando.launcher.ui.LocalPoof.current
-        // The icon buttons (archive, delete, unsubscribe...) sit at the top right, after the time.
-        val icons = entry.actions.filter { it.icon != null }.take(4)
+        // The icon buttons (archive, delete...) sit at the top right, after the time, then the
+        // "rahatsız etme" button with this app's notification choices (and a mail's unsubscribe).
+        val icons = entry.actions.filter { it.icon != null && !it.inMenu }.take(4)
+        val menuActions = entry.actions.filter { it.inMenu }
         SourceLine(
             entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta, onDark = dark,
             metaContent = aiStatus?.let { c -> @Composable { AiStatus(c) } } ?: page?.let { p ->
@@ -144,10 +146,11 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
                     )
                 }
             },
-            trailing = if (icons.isEmpty()) null else {
+            trailing = if (icons.isEmpty() && entry.source == null) null else {
                 @Composable {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         icons.forEach { action -> IconActionButton(action, onSettled = poof) }
+                        NotificationMenuButton(entry, menuActions, onSettled = poof)
                     }
                 }
             },
@@ -182,7 +185,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
             // A reply sent a moment ago stays visible even after its notification is gone.
             SentBubbles(entry.key, entry.accent, "Gönderildi", entry.ownReplies)
         }
-        val pills = entry.actions.filter { it.icon == null }.take(3)
+        val pills = entry.actions.filter { it.icon == null && !it.inMenu }.take(3)
         if (pills.isNotEmpty()) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -213,7 +216,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
  * A round icon button on a card (archive, delete, unsubscribe): a tap does it, a green tick pops
  * in where the icon was, then the card puffs away.
  */
-private fun pillsOf(entry: TimelineEntry) = entry.actions.filter { it.icon == null }
+private fun pillsOf(entry: TimelineEntry) = entry.actions.filter { it.icon == null && !it.inMenu }
 
 @Composable
 private fun IconActionButton(action: EntryAction, onSettled: () -> Unit) {

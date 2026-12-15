@@ -446,6 +446,8 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
             Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
         }
         DockEverywherePicker()
+        // Apps and kinds of notification left out from the cards' menus, to bring back.
+        MutedNotificationsSettings()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
