@@ -112,12 +112,13 @@ private const val CHROME = "com.android.chrome"
 private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
 
+private const val INSTAGRAM = "com.instagram.android"
+
 /** Social apps Ando has no catalog entry for: their notices are people (a follow, a like), shown with their picture. */
 private val SOCIAL_PACKAGES = setOf(
     INSTAGRAM, "com.instagram.barcelona", "com.facebook.katana", "com.zhiliaoapp.musically",
     "com.ss.android.ugc.trill", "com.linkedin.android",
 )
-private const val INSTAGRAM = "com.instagram.android"
 
 /** "kullanici.adi seni takip etmeye başladı" / "username started following you". */
 private val NEW_FOLLOWER = Regex("""(?:^|\s)@?([A-Za-z0-9._]{2,30})(?:\s+adlı kullanıcı)?\s+(?:seni takip etmeye başladı|seni takip etti|started following you|followed you)""", RegexOption.IGNORE_CASE)
