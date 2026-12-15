@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -79,6 +80,18 @@ enum class DockTone(val label: String) {
     DARK("Koyu"),
 }
 
+/** The middle button's mark: as the icon set draws (line or solid), or always solid, or always a line. */
+enum class MiddleStyle(val label: String) {
+    AUTO("Otomatik"),
+    FILLED("Dolu"),
+    LINE("Çizgi"),
+}
+
+/** The middle button's colours to pick from; 0 is black on light and white on dark. */
+private val MIDDLE_COLORS = listOf(
+    0, 0xFF7B5CFA.toInt(), 0xFF0A84FF.toInt(), 0xFF1FA463.toInt(), 0xFFFF8A00.toInt(), 0xFFFF3B30.toInt(), 0xFFFF2D55.toInt(),
+)
+
 /** The dock's style (Görünüm → Dock), the same on home and over apps. */
 object DockLook {
     private const val PREFS = "ando_settings"
@@ -88,6 +101,9 @@ object DockLook {
     val tone = mutableStateOf(DockTone.AUTO)
     /** 0 clear … 1 solid. */
     val opacity = mutableStateOf(0.45f)
+    val middleStyle = mutableStateOf(MiddleStyle.AUTO)
+    /** The middle button's colour (ARGB); 0 for black or white with the theme. */
+    val middleColor = mutableStateOf(0)
 
     fun load(context: android.content.Context) {
         val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
@@ -96,6 +112,8 @@ object DockLook {
         shape.value = listOf(BarFrameShape.CIRCLE, BarFrameShape.SQUIRCLE).firstOrNull { it.name == p.getString("dock_shape", null) } ?: BarFrameShape.CIRCLE
         tone.value = DockTone.values().firstOrNull { it.name == p.getString("dock_tone", null) } ?: DockTone.AUTO
         opacity.value = p.getFloat("dock_opacity", 0.45f)
+        middleStyle.value = MiddleStyle.values().firstOrNull { it.name == p.getString("dock_middle_style", null) } ?: MiddleStyle.AUTO
+        middleColor.value = p.getInt("dock_middle_color", 0)
     }
 
     private fun save(context: android.content.Context, block: android.content.SharedPreferences.Editor.() -> Unit) {
@@ -107,6 +125,8 @@ object DockLook {
     fun setShape(context: android.content.Context, value: BarFrameShape) { shape.value = value; save(context) { putString("dock_shape", value.name) } }
     fun setTone(context: android.content.Context, value: DockTone) { tone.value = value; save(context) { putString("dock_tone", value.name) } }
     fun setOpacity(context: android.content.Context, value: Float) { opacity.value = value; save(context) { putFloat("dock_opacity", value) } }
+    fun setMiddleStyle(context: android.content.Context, value: MiddleStyle) { middleStyle.value = value; save(context) { putString("dock_middle_style", value.name) } }
+    fun setMiddleColor(context: android.content.Context, value: Int) { middleColor.value = value; save(context) { putInt("dock_middle_color", value) } }
 
     /** The fill in effect: one frame round the whole dock is never crystal (frosted glass instead). */
     fun fillFor(frame: DockFrame, fill: DockFill) = if (frame == DockFrame.ONE && fill == DockFill.CRYSTAL) DockFill.GLASS else fill
@@ -458,6 +478,47 @@ fun DockStylePicker() {
             }
         }
     }
+    // The middle button's mark (crystal draws its own, in the glass).
+    if (!(frame == DockFrame.EACH && shown == DockFill.CRYSTAL)) {
+        val mStyle = DockLook.middleStyle.value
+        val mColor = DockLook.middleColor.value
+        val iconStyle = ActionIconStyleStore.current.value
+        Choices("Orta tuş", MiddleStyle.values().toList(), mStyle, { it.label }, { MiddleGlyph(26.dp, iconStyle, it, mColor) }) {
+            DockLook.setMiddleStyle(context, it)
+        }
+        Text(
+            "Orta tuş rengi",
+            style = MaterialTheme.typography.labelLarge,
+            color = com.ando.launcher.ui.theme.AndoTextSecondary,
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+        )
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            MIDDLE_COLORS.forEach { c ->
+                val selected = c == mColor
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .border(2.dp, if (selected) AndoTextPrimary else Color.Transparent, CircleShape)
+                        .clickable { DockLook.setMiddleColor(context, c) }
+                        .semantics { contentDescription = if (c == 0) "Siyah veya beyaz" else "Renk" },
+                ) {
+                    Canvas(Modifier.size(28.dp)) {
+                        val r = size.minDimension / 2f
+                        if (c == 0) {
+                            // Black and white: the colour follows the theme.
+                            drawArc(Color.Black, 90f, 180f, true)
+                            drawArc(Color.White, 270f, 180f, true)
+                            drawCircle(Color.Gray.copy(alpha = 0.5f), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+                        } else {
+                            drawCircle(Color(c), r)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** A small dock of three dots for the style choices, framed as that choice would frame it. */
@@ -498,17 +559,33 @@ private fun MiniDock(frame: DockFrame, fill: DockFill, shape: BarFrameShape, dar
  * the line set; else a solid disc with the ring and dot cut out of it.
  */
 @Composable
-private fun MiddleGlyph(glyph: Dp, style: ActionIconStyle) {
+private fun MiddleGlyph(
+    glyph: Dp,
+    style: ActionIconStyle,
+    middle: MiddleStyle = DockLook.middleStyle.value,
+    colour: Int = DockLook.middleColor.value,
+) {
+    val line = when (middle) {
+        MiddleStyle.AUTO -> style == ActionIconStyle.LINE
+        MiddleStyle.LINE -> true
+        MiddleStyle.FILLED -> false
+    }
+    val ink = if (colour == 0) AndoTextPrimary else Color(colour)
+    // What is cut out of the solid disc: the page's colour, or white or black on a chosen colour.
+    val cut = when {
+        colour == 0 -> com.ando.launcher.ui.theme.AndoBackground
+        ink.luminance() > 0.6f -> Color.Black
+        else -> Color.White
+    }
     Canvas(Modifier.size(glyph)) {
         val r = size.minDimension / 2f
-        if (style == ActionIconStyle.LINE) {
+        if (line) {
             // As thin as the other line icons.
             val w = size.minDimension * 0.07f
-            drawCircle(AndoTextPrimary, r * 0.86f - w / 2f, center, style = Stroke(w))
-            drawCircle(AndoTextPrimary, r * 0.2f, center)
+            drawCircle(ink, r * 0.86f - w / 2f, center, style = Stroke(w))
+            drawCircle(ink, r * 0.2f, center)
         } else {
-            val cut = com.ando.launcher.ui.theme.AndoBackground
-            drawCircle(AndoTextPrimary, r * 0.92f, center)
+            drawCircle(ink, r * 0.92f, center)
             drawCircle(cut, r * 0.46f, center, style = Stroke(r * 0.12f))
             drawCircle(cut, r * 0.13f, center)
         }
