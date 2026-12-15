@@ -1543,10 +1543,33 @@ private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry
         onDispose { CardStackZones.zones.remove(zoneKey) }
     }
     Column {
-        // The app, once, above its cards; "Temizle" clears them all.
+        // The app, once, above its cards; across from it, which card this is, and "Temizle".
         com.ando.launcher.ui.SourceLine(
-            first.appName, first.appIconBitmap, first.appIcon, first.accent, "${entries.size} kart",
+            first.appName, first.appIconBitmap, first.appIcon, first.accent, "",
             modifier = Modifier.padding(start = 6.dp, end = 2.dp, bottom = 8.dp),
+            metaContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    entries.indices.take(8).forEach { i ->
+                        val on = i == pager.currentPage
+                        val w by androidx.compose.animation.core.animateDpAsState(if (on) 16.dp else 6.dp, label = "stackDot")
+                        Box(
+                            Modifier
+                                .padding(end = 5.dp)
+                                .height(6.dp)
+                                .width(w)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (on) first.accent else AndoTextTertiary.copy(alpha = 0.35f)),
+                        )
+                    }
+                    Text(
+                        "${pager.currentPage + 1}/${entries.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AndoTextTertiary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
+                }
+            },
             trailing = {
                 Text(
                     "Temizle",
@@ -1585,30 +1608,6 @@ private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry
                     }
                 }
             }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, top = 8.dp),
-        ) {
-            entries.indices.take(8).forEach { i ->
-                val on = i == pager.currentPage
-                val w by androidx.compose.animation.core.animateDpAsState(if (on) 16.dp else 6.dp, label = "stackDot")
-                Box(
-                    Modifier
-                        .padding(end = 5.dp)
-                        .height(6.dp)
-                        .width(w)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (on) first.accent else AndoTextTertiary.copy(alpha = 0.35f)),
-                )
-            }
-            Text(
-                "${pager.currentPage + 1}/${entries.size}",
-                style = MaterialTheme.typography.labelSmall,
-                color = AndoTextTertiary,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 4.dp),
-            )
         }
     }
     }
