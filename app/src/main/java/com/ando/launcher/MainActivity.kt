@@ -3,6 +3,7 @@
 package com.ando.launcher
 
 import com.ando.launcher.ui.backdropSource
+import com.ando.launcher.ui.drawWallpaper
 import com.ando.launcher.ui.MinimizedLive
 import com.ando.launcher.ui.theme.AndoCard
 import androidx.compose.runtime.mutableStateListOf
@@ -356,6 +357,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.ActionIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarFrameStore.load(applicationContext)
+        com.ando.launcher.ui.Wallpaper.load(applicationContext)
         com.ando.launcher.ui.DockShared.load(applicationContext)
         com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)
         com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
@@ -1142,6 +1144,8 @@ fun LauncherScreen(
             // under it, for the middle glass to bend. Drawn into the feed's own recording, so
             // what the glass bends is veiled just like what lies around it.
             .drawWithContent {
+                // The wallpaper, behind the cards (and so also seen through the dock's glass).
+                drawWallpaper(AndoBackground)
                 drawContent()
                 val h = (bars.calculateBottomPadding() + 22.dp + com.ando.launcher.ui.DockShared.dockBox.value + 18.dp + HEADER_FADE).toPx()
                 drawRect(

@@ -23,6 +23,8 @@ object LookProfiles {
         "dock_match_top@app", "bottom_icon_style@app",
         // The dock's style (Görünüm → Dock).
         "dock_frame", "dock_fill", "dock_shape", "dock_tone", "dock_opacity", "dock_middle_style", "dock_middle_color", "dock_size", "dock_align",
+        // The wallpaper's look (the picture itself is one for both).
+        "wallpaper_opacity", "wallpaper_fade_opacity", "wallpaper_fade_height", "wallpaper_fade",
     )
 
     private fun name(dark: Boolean) = if (dark) "dark" else "light"
@@ -115,6 +117,7 @@ object LookProfiles {
         BottomIconStyleStore.load(context)
         ActionIconStyleStore.load(context)
         DockShared.load(context)
+        Wallpaper.load(context)
         com.ando.launcher.notifications.StripStyle.load(context)
     }
 }

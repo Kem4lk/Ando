@@ -1,5 +1,7 @@
 package com.ando.launcher.lock
 
+import androidx.compose.ui.draw.drawBehind
+import com.ando.launcher.ui.drawWallpaper
 import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
@@ -136,6 +138,8 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
         (if (id > 0) context.resources.getDimensionPixelSize(id) else 0).toDp()
     }.let { if (it < 20.dp) 28.dp else it }
 
+    remember { com.ando.launcher.ui.Wallpaper.load(context.applicationContext) }
+    val wallGround = AndoBackground
     // Swipe up: everything follows the finger; far enough, it unlocks, else it springs back.
     val lift = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { 140.dp.toPx() }
@@ -171,7 +175,9 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
                     if (android.os.Build.VERSION.SDK_INT >= 31) {
                         renderEffect = androidx.compose.ui.graphics.BlurEffect(22.dp.toPx(), 22.dp.toPx())
                     }
-                },
+                }
+                // Home's wallpaper, as on home (frosted with the rest).
+                .drawBehind { drawWallpaper(wallGround) },
         ) {
             Column(Modifier.fillMaxSize()) {
                 val topBar: @Composable () -> Unit = {

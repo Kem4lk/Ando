@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -723,6 +724,9 @@ fun LookSettings() {
         }
         if (!inApp && !dockTab) LookSection(3, open, { open = it }, "Kısayollar", "Ana ekrandaki ikon seti", Color(0xFF2470F0), Icons.Filled.Bolt) {
             ActionIconStylePicker()
+        }
+        if (!inApp && !dockTab) LookSection(5, open, { open = it }, "Duvar kağıdı", "Resim, saydamlık ve geçiş", Color(0xFF1FA463), Icons.Filled.Wallpaper) {
+            WallpaperPicker()
         }
         LookDefaults()
     }
