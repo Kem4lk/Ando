@@ -1064,7 +1064,7 @@ fun HoldToTalkButton(
                         translationY = motion.lift.value
                     }
                 } else {
-                    Modifier.scale(if (state.recording && !state.sending) 1.2f else 1f)
+                    Modifier.scale(if (state.recording && !state.sending) 1.2f else if (pressed) 0.9f else 1f)
                 },
             )
             .then(
@@ -1126,6 +1126,7 @@ fun HoldToTalkButton(
                                 scope.launch { motion.pulse() }
                             }
                         }
+                        if (released && !crystal) view.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                         if (released) currentOnTap()
                         return@awaitEachGesture
                     }
