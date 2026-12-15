@@ -129,7 +129,15 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     LockScreenSettings.load(service)
-                    if (LockScreenSettings.enabled.value && LockScreenSettings.isHome(service)) show() else hide()
+                    if (!LockScreenSettings.enabled.value || !LockScreenSettings.isHome(service)) {
+                        hide()
+                    } else if (ui != null) {
+                        // Already there (the screen went off on it): back to its first page,
+                        // unseen and letting every touch through until the screen is on again.
+                        rest()
+                    } else {
+                        show()
+                    }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     if (ui == null) return
@@ -159,7 +167,42 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
         if (ui == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.android.systemui" || pkg == service.packageName || pkg == "android") return
+        // Only a screen of its own (an activity), not a toast, a keyboard or a little popup.
+        val cls = event.className?.toString().orEmpty()
+        if (!cls.contains("Activity")) return
         hide()
+    }
+
+    /** Shown and the screen on. */
+    private fun visible(): Boolean = ui?.visibility == View.VISIBLE
+
+    /** Back to the first page, unseen, every touch passing through (the screen went off). */
+    private fun rest() {
+        handler.removeCallbacksAndMessages(null)
+        queue.clear()
+        pinMode.value = false
+        typed.intValue = 0
+        busy.value = false
+        exiting.value = false
+        ui?.visibility = View.INVISIBLE
+        layoutCatchers(touchable = false)
+    }
+
+    /**
+     * While shown: unlocked by any means (fingerprint, face, a trusted device, the phone's own PIN
+     * screen) means away it goes, even if the "unlocked" message never came; the screen off means
+     * back to rest. Nothing can leave it standing over home.
+     */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (ui == null) return
+            val power = service.getSystemService(android.os.PowerManager::class.java)
+            when {
+                power?.isInteractive == false -> rest()
+                km?.isKeyguardLocked != true -> leave()
+                else -> handler.postDelayed(this, 400)
+            }
+        }
     }
 
     // ---- windows ----
@@ -296,6 +339,9 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             }
         }
         runCatching { wm.addView(view, params(false, 0, 0, bounds.width(), bounds.height())) }.onFailure { return }
+        exiting.value = false
+        busy.value = false
+        queue.clear()
         ui = view
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         // Touch windows: the whole screen for now; the sensor's window is cut out once found.
@@ -313,15 +359,20 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
                     return true
                 }
             }
-            runCatching { wm.addView(catcher, params(true, 0, 0, 0, 0)) }.onSuccess { catchers += catcher }
+            // Unseen until the screen is on: no touch is taken (the fingerprint sensor and the
+            // always-on screen keep working).
+            runCatching { wm.addView(catcher, params(false, 0, 0, 0, 0)) }.onSuccess { catchers += catcher }
         }
-        layoutCatchers()
+        layoutCatchers(touchable = false)
     }
 
     /** The screen is on: show it, and find the fingerprint sensor to leave its window clear. */
     /** Unlocked: let go of touches at once, and lift the lock screen away (then remove it). */
     private fun leave() {
-        if (ui == null) return
+        if (ui == null || exiting.value) return
+        handler.removeCallbacks(watchdog)
+        // Never seen (unlocked straight from the screen being off): simply gone.
+        if (!visible()) return hide()
         layoutCatchers(touchable = false)
         exiting.value = true
         // In case the animation never runs (screen off again), remove it anyway.
@@ -329,8 +380,13 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     }
 
     private fun reveal() {
+        if (ui == null) return
+        exiting.value = false
         ui?.visibility = View.VISIBLE
+        layoutCatchers()
         arrivals.intValue++
+        handler.removeCallbacks(watchdog)
+        handler.postDelayed(watchdog, 400)
         handler.postDelayed({ findSensor() }, 250)
         handler.postDelayed({ findSensor() }, 900)
     }
@@ -352,7 +408,7 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     }
 
     /** Lays the four touch windows around the sensor (none while the keypad is up). */
-    private fun layoutCatchers(touchable: Boolean = true) {
+    private fun layoutCatchers(touchable: Boolean = visible() && !exiting.value) {
         if (catchers.size < 4) return
         val b = screen()
         val h = hole?.takeIf { !pinMode.value }

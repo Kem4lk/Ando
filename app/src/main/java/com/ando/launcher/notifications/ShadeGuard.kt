@@ -39,7 +39,9 @@ class ShadeGuard(private val service: AccessibilityService) {
             homeCheckedAt = now
             isHome = com.ando.launcher.lock.LockScreenSettings.isHome(service)
         }
-        val want = ShadeBlock.enabled.value && isHome
+        // Not over the lock screen: its own top edge stays as it is.
+        val locked = service.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        val want = ShadeBlock.enabled.value && isHome && !locked
         if (want) show() else hide()
     }
 

@@ -95,6 +95,13 @@ class StatusBarMask(private val service: AccessibilityService) {
             }.getOrDefault(false)
         }
         if (!isHome) return hide()
+        // The lock screen (and its PIN screen) lives in the same full-height system window as the
+        // shade: it is not the shade. No cover, no shutting it, no strip while locked.
+        val locked = service.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        if (locked) {
+            dropShadeCover()
+            return hide()
+        }
         // Coming home: the bar the last app had (the phone's own, or one drawn by a status bar app)
         // can show through the transition, before home has hidden it. For that moment home is
         // covered in its own colour (its strip's, when the strip is on home too), blank, whether or
