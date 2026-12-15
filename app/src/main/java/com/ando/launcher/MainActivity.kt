@@ -1010,7 +1010,10 @@ fun LauncherScreen(
         // Each app's cards side by side in one row, swiped through left and right (newest first);
         // the row sits where the app's newest card would.
         timeline.groupBy { it.appName }.values.forEach { cards ->
-            val sorted = cards.sortedByDescending { it.timestampMillis }
+            // A one-line card (just the app's name and a time) adds nothing beside cards with
+            // something in them: it shows only when the app has nothing else.
+            val full = cards.filterNot { com.ando.launcher.ui.isCompactEntry(it) }
+            val sorted = (full.ifEmpty { cards }).sortedByDescending { it.timestampMillis }
             if (sorted.size == 1) rows += sorted[0].timestampMillis to sorted[0]
             else rows += sorted[0].timestampMillis to AppStack(sorted)
         }
