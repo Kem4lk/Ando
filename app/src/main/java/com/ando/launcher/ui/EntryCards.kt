@@ -104,6 +104,9 @@ import java.util.Locale
  */
 val LocalCardMinHeight = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 
+/** True inside an app's row of cards: the app's icon and name are above the row, not on each card. */
+val LocalInAppRow = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
     val minHeight = LocalCardMinHeight.current
@@ -152,6 +155,7 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
                     )
                 }
             },
+            showApp = !LocalInAppRow.current,
             trailing = if (icons.isEmpty()) null else {
                 @Composable {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

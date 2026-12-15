@@ -158,17 +158,23 @@ fun SourceLine(
     metaContent: (@Composable () -> Unit)? = null,
     /** At the far right, after the time (a card's icon buttons). */
     trailing: (@Composable () -> Unit)? = null,
+    /** False in an app's row of cards, whose icon and name sit once above the row. */
+    showApp: Boolean = true,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
-        AppGlyph(name, bitmap, res, accent)
-        Text(
-            text = name,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (onDark) Color.White else AndoTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 8.dp).weight(1f),
-        )
+        if (showApp) {
+            AppGlyph(name, bitmap, res, accent)
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (onDark) Color.White else AndoTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp).weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         if (live) {
             LiveBadge(if (onDark) Color.White else AndoRed)
         } else if (metaContent != null) {

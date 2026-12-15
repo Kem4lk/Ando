@@ -1542,6 +1542,23 @@ private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry
     androidx.compose.runtime.DisposableEffect(zoneKey) {
         onDispose { CardStackZones.zones.remove(zoneKey) }
     }
+    Column {
+        // The app, once, above its cards; "Temizle" clears them all.
+        com.ando.launcher.ui.SourceLine(
+            first.appName, first.appIconBitmap, first.appIcon, first.accent, "${entries.size} kart",
+            modifier = Modifier.padding(start = 6.dp, end = 2.dp, bottom = 8.dp),
+            trailing = {
+                Text(
+                    "Temizle",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AndoTextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { entries.forEach(onDismiss) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            },
+        )
     Column(
         Modifier.onGloballyPositioned {
             CardStackZones.zones[zoneKey] = it.boundsInRoot() to pager
@@ -1561,6 +1578,7 @@ private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry
             Box(Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.ando.launcher.ui.LocalCardMinHeight provides (if (tallest > 0) with(density) { tallest.toDp() } else null),
+                    com.ando.launcher.ui.LocalInAppRow provides true,
                 ) {
                     com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
                         EntryCard(entry, onRequestMic = onRequestMic)
@@ -1585,22 +1603,14 @@ private fun AppCardStack(entries: List<TimelineEntry>, onDismiss: (TimelineEntry
                 )
             }
             Text(
-                "${pager.currentPage + 1}/${entries.size} · ${first.appName}",
+                "${pager.currentPage + 1}/${entries.size}",
                 style = MaterialTheme.typography.labelSmall,
                 color = AndoTextTertiary,
                 maxLines = 1,
-                modifier = Modifier.padding(start = 4.dp).weight(1f),
-            )
-            Text(
-                "Temizle",
-                style = MaterialTheme.typography.labelMedium,
-                color = AndoTextSecondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { entries.forEach(onDismiss) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(start = 4.dp),
             )
         }
+    }
     }
 }
 
