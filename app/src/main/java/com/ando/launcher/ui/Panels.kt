@@ -1490,6 +1490,63 @@ fun PermissionCenter(
     }
 }
 
+/**
+ * Shown on return from Settings when Android kept an access from being turned on because Ando was
+ * installed from a file, not from a store: the three taps that lift it, one button to the first.
+ */
+@Composable
+fun RestrictedSettingsHelp(what: String, onOpenAppInfo: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(AndoBackground)
+                .padding(22.dp),
+        ) {
+            Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(28.dp))
+            Text(
+                "Android $what iznini durdurdu",
+                style = MaterialTheme.typography.titleMedium,
+                color = AndoTextPrimary,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Text(
+                "Ando mağaza dışından kurulduğu için Android bir kez onay istiyor. Mağazadan kurulunca bu adım olmaz.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AndoTextSecondary,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            listOf(
+                "Aşağıdaki tuşla uygulama bilgisini aç",
+                "Sağ üstteki ⋮ menüsüne dokun",
+                "\"Kısıtlı ayarlara izin ver\" seç",
+                "Geri gel; $what bu kez açılır",
+            ).forEachIndexed { i, step ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (i == 0) 16.dp else 10.dp)) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(AndoSoft), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = AndoTextPrimary)
+                    }
+                    Text(step, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+            ) {
+                Text(
+                    "Sonra",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AndoTextSecondary,
+                    modifier = Modifier.clip(CircleShape).clickable(onClick = onDismiss).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+                Pill("Uygulama bilgisini aç", background = AndoTextPrimary, content = AndoBackground, onClick = onOpenAppInfo)
+            }
+        }
+    }
+}
+
 /** WhatsApp's "en sık yazışılanlar" — pinned, since it's a frequency stat, not a timed event. */
 @Composable
 fun ContactsStrip(contacts: List<ContactAvatar>) {

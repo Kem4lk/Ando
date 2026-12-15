@@ -55,7 +55,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build debug APK
-        run: ./gradlew assembleFullRelease assemblePlayRelease --stacktrace "-PciBuildNumber=${{ github.run_number }}"
+        run: ./gradlew assembleFullRelease assemblePlayRelease bundlePlayRelease --stacktrace "-PciBuildNumber=${{ github.run_number }}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -72,6 +72,14 @@ jobs:
           path: app/build/outputs/apk/play/release/app-play-release.apk
           if-no-files-found: error
 
+      - name: Upload Play bundle
+        # What the Play Console takes: an app bundle (.aab), signed with the upload key.
+        uses: actions/upload-artifact@v4
+        with:
+          name: ando-play-aab
+          path: app/build/outputs/bundle/playRelease/app-play-release.aab
+          if-no-files-found: error
+
       - name: Publish APK as a release asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,8 +89,10 @@ jobs:
           apkName="ando-v${version}.apk"
           playName="ando-play-v${version}.apk"
           cp app/build/outputs/apk/full/release/app-full-release.apk "$apkName"
+          bundleName="ando-play-v${version}.aab"
           cp app/build/outputs/apk/play/release/app-play-release.apk "$playName"
-          gh release create "$tag" "$apkName" "$playName" \
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "$bundleName"
+          gh release create "$tag" "$apkName" "$playName" "$bundleName" \
             --repo "${{ github.repository }}" \
             --title "Ando v${version} (debug)" \
             --notes "Automated debug build from ${{ github.sha }}." \

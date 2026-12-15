@@ -303,6 +303,12 @@ class MainActivity : ComponentActivity() {
     /** Permission ids still to walk through in "grant all in order" mode. */
     private var grantQueue: MutableList<String>? = null
     private var awaitingSettings = false
+    // A special access asked for from Settings, to see on return whether Android blocked it.
+    private var askedSpecial: String? = null
+    // Set when Android's "restricted settings" kept that access from being turned on.
+    private val restrictedHint = mutableStateOf<String?>(null)
+    // The access to open again once back from the app info page with the restriction lifted.
+    private var liftingFor: String? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -741,6 +747,14 @@ class MainActivity : ComponentActivity() {
                             onClose = { permissionsOpen = false },
                         )
                     }
+                    // Android blocked the access because Ando was installed from a file: show the way round.
+                    restrictedHint.value?.let { blocked ->
+                        com.ando.launcher.ui.RestrictedSettingsHelp(
+                            what = if (blocked == SCREEN_READER_ACCESS) "Erişilebilirlik" else "Bildirim erişimi",
+                            onOpenAppInfo = { restrictedHint.value = null; liftingFor = blocked; openAppInfo() },
+                            onDismiss = { restrictedHint.value = null },
+                        )
+                    }
                 }
             }
         }
@@ -874,6 +888,20 @@ class MainActivity : ComponentActivity() {
         // The wallpaper behind the home gesture matches the home screen (and follows its theme).
         val themed = this
         Thread { com.ando.launcher.data.WallpaperSync.apply(themed) }.start()
+        liftingFor?.let { id ->
+            liftingFor = null
+            if (!isGranted(id)) {
+                if (restrictedBySystem()) restrictedHint.value = id else requestPermission(id)
+            }
+        }
+        askedSpecial?.let { id ->
+            askedSpecial = null
+            if (!isGranted(id) && restrictedBySystem()) {
+                grantQueue = null
+                awaitingSettings = false
+                restrictedHint.value = id
+            }
+        }
         if (awaitingSettings) {
             awaitingSettings = false
             advanceGrantQueue()
@@ -918,6 +946,7 @@ class MainActivity : ComponentActivity() {
             else -> emptyList()
         }
         if (candidates.any { intent -> runCatching { startActivity(intent) }.isSuccess }) {
+            if (id == NOTIFICATION_ACCESS || id == SCREEN_READER_ACCESS) askedSpecial = id
             awaitingSettings = grantQueue != null
         } else {
             advanceGrantQueue()
@@ -949,6 +978,22 @@ class MainActivity : ComponentActivity() {
             }
         }
         grantQueue = null
+    }
+
+    /**
+     * Android 13+ keeps notification access and accessibility from apps installed from a file
+     * ("restricted settings") until the user allows them from the app's info page. Apps from the
+     * Play Store are never held back this way.
+     */
+    private fun restrictedBySystem(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        val installer = runCatching { packageManager.getInstallSourceInfo(packageName).installingPackageName }.getOrNull()
+        if (installer == "com.android.vending") return false
+        val mode = runCatching {
+            getSystemService(android.app.AppOpsManager::class.java)
+                .unsafeCheckOpNoThrow("android:access_restricted_settings", applicationInfo.uid, packageName)
+        }.getOrNull()
+        return mode != android.app.AppOpsManager.MODE_ALLOWED
     }
 
     private fun openAppInfo() {
