@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
