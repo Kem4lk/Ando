@@ -718,7 +718,7 @@ fun ReplyBar(entryKey: String, spec: ReplySpec, accent: Color, onRequestMic: () 
                                     dictation.cancel()
                                     recording = false
                                     cancelArmed = false
-                                    hint = "Silindi"
+                                    hint = ""
                                 } else {
                                     // The transcript arrives in onEnd a moment after release and is sent there;
                                     // until then the field says so, so it never looks like it is still recording.
@@ -805,9 +805,11 @@ class TalkState {
     var live by mutableStateOf("")
     var level by mutableStateOf(0f)
     var note by mutableStateOf("")
+    // Cancelled: the panel goes up in a puff of smoke instead of saying so.
+    var poof by mutableStateOf(false)
 
-    /** The panel has something to show (listening, sending, or a short note after). */
-    val active: Boolean get() = recording || note.isNotEmpty()
+    /** The panel has something to show (listening, sending, a short note after, or its puff). */
+    val active: Boolean get() = recording || note.isNotEmpty() || poof
 }
 
 /**
@@ -824,16 +826,58 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, li
         when { state.cancelArmed -> AndoRed; done -> AndoGreen; else -> AndoTextPrimary }, tween(220), label = "talkAccent",
     )
     val shape = RoundedCornerShape(30.dp)
+    // Cancelled: the card swells a little, blurs and is gone, while puffs of smoke burst from its
+    // edges and drift off; nothing is written.
+    val puff = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(state.poof) {
+        if (state.poof) {
+            puff.snapTo(0f)
+            puff.animateTo(1f, tween(460, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            state.poof = false
+        } else {
+            puff.snapTo(0f)
+        }
+    }
+    val smoke = AndoTextSecondary
+    Box(
+        propagateMinConstraints = true,
+        modifier = modifier.drawBehind {
+            val p = puff.value
+            if (p <= 0f) return@drawBehind
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val reach = 34.dp.toPx() * p
+            val n = 18
+            for (i in 0 until n) {
+                // Spread round the card's edge, each puff a little out of step with the next.
+                val a = (i / n.toFloat()) * 2f * Math.PI.toFloat() + (i % 3) * 0.21f
+                val ex = kotlin.math.cos(a)
+                val ey = kotlin.math.sin(a)
+                val start = androidx.compose.ui.geometry.Offset(cx + ex * size.width * 0.46f, cy + ey * size.height * 0.46f)
+                val wobble = 0.75f + 0.5f * ((i * 37) % 11) / 10f
+                val at = start + androidx.compose.ui.geometry.Offset(ex, ey) * (reach * wobble)
+                val r = (5.dp.toPx() + 13.dp.toPx() * p) * (0.7f + 0.3f * wobble)
+                val fade = (if (p < 0.2f) p / 0.2f else (1f - p) / 0.8f).coerceIn(0f, 1f)
+                drawCircle(smoke.copy(alpha = 0.32f * fade), r, at)
+                // A fleck thrown further.
+                drawCircle(smoke.copy(alpha = 0.5f * fade), 2.dp.toPx() * (1f - p * 0.5f), start + androidx.compose.ui.geometry.Offset(ex, ey) * (reach * 1.9f * wobble))
+            }
+        },
+    ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
+        modifier = Modifier
             .graphicsLayer {
                 val v = appear.value
-                alpha = v.coerceIn(0f, 1f)
+                val p = puff.value
+                alpha = v.coerceIn(0f, 1f) * (1f - p * 1.5f).coerceIn(0f, 1f)
                 translationY = (1f - v) * 18.dp.toPx()
-                scaleX = 0.96f + 0.04f * v
-                scaleY = 0.96f + 0.04f * v
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                scaleX = (0.96f + 0.04f * v) * (1f + 0.1f * p)
+                scaleY = (0.96f + 0.04f * v) * (1f + 0.1f * p)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (p > 0f) 0.5f else 1f)
+                if (android.os.Build.VERSION.SDK_INT >= 31 && p > 0f) {
+                    renderEffect = androidx.compose.ui.graphics.BlurEffect(18.dp.toPx() * p, 18.dp.toPx() * p)
+                }
             }
             .shadow(28.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
@@ -872,11 +916,12 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, li
         }
         Spacer(Modifier.height(12.dp))
         val words = when {
+            state.poof -> state.live.ifBlank { " " }
             state.cancelArmed -> "Bırak: sil"
             state.recording -> state.live
             else -> state.note.removePrefix("✓").trim()
         }
-        if (words.isNotBlank()) {
+        if (words.isNotBlank() || state.poof) {
             Text(
                 text = words,
                 style = MaterialTheme.typography.titleMedium,
@@ -906,6 +951,7 @@ fun TalkPanel(state: TalkState, label: String, modifier: Modifier = Modifier, li
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+    }
     }
 }
 
@@ -1140,6 +1186,7 @@ fun HoldToTalkButton(
                     }
                     state.live = ""
                     state.note = ""
+                    state.poof = false
                     state.cancelArmed = false
                     if (!dictation.start()) {
                         state.note = "Bu telefonda konuşma tanıma bulunamadı"
@@ -1169,7 +1216,8 @@ fun HoldToTalkButton(
                         dictation.cancel()
                         state.recording = false
                         state.cancelArmed = false
-                        state.note = "Silindi"
+                        state.note = ""
+                        state.poof = true
                     } else {
                         state.sending = true
                         dictation.stop()
