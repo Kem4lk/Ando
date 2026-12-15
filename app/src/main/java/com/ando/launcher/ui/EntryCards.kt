@@ -329,43 +329,111 @@ private fun DoneActionPill(action: EntryAction, modifier: Modifier = Modifier, o
 
 // ---- chats (WhatsApp / Telegram) ----
 
+/**
+ * A conversation waiting for you. On top: the chat's picture and name (the person, or the group)
+ * with how many messages are unread. Below: those messages in order, oldest first, as bubbles; in
+ * a group each run of messages starts with who wrote it, in that person's own colour; what you
+ * wrote sits on the right. Only the last few show, with how many came before.
+ */
 @Composable
 private fun ChatBody(c: EntryContent.Chat, entry: TimelineEntry) {
-    Row(verticalAlignment = Alignment.Top) {
-        if (c.avatar != null) Avatar(c.avatar, c.groupName ?: c.sender, entry.accent)
-        Column(Modifier.padding(start = if (c.avatar != null) 12.dp else 0.dp).weight(1f)) {
-            if (c.groupName != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .clip(CircleShape)
-                        .background(entry.accent.wash(0.15f))
-                        .padding(start = 7.dp, end = 9.dp, top = 2.dp, bottom = 2.dp),
-                ) {
-                    Icon(Icons.Filled.Groups, contentDescription = null, tint = entry.accent.deep(0.2f), modifier = Modifier.size(14.dp))
-                    Text(
-                        c.groupName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = AndoTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
+    val lines = c.messages.ifEmpty { listOf(com.ando.launcher.model.ChatLine(null, c.text, entry.timestampMillis)) }
+    val shown = lines.takeLast(4)
+    val earlier = lines.size - shown.size
+    val group = c.groupName != null
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (c.avatar == null && group) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(entry.accent.wash(0.16f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Groups, contentDescription = null, tint = entry.accent.deep(0.2f), modifier = Modifier.size(22.dp))
             }
-            CardTitle(c.sender)
+        } else {
+            Avatar(c.avatar, c.sender, entry.accent, size = 40.dp)
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(
+                c.sender,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = AndoTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val about = listOfNotNull(
+                if (group) "Grup" else null,
+                when {
+                    c.unread > 1 -> "${c.unread} okunmamış mesaj"
+                    c.unread == 1 -> "1 okunmamış mesaj"
+                    else -> null
+                },
+            ).joinToString(" · ")
+            if (about.isNotEmpty()) {
+                Text(about, style = MaterialTheme.typography.labelMedium, color = AndoTextTertiary, maxLines = 1)
+            }
+        }
+        if (c.unread > 0) {
             Box(
-                modifier = Modifier
-                    .padding(top = 7.dp)
-                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp))
-                    .background(entry.accent.wash(0.13f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.padding(start = 8.dp).height(22.dp).widthIn(min = 22.dp).clip(CircleShape).background(entry.accent).padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(c.text, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, maxLines = 9, overflow = TextOverflow.Ellipsis)
+                Text(if (c.unread > 99) "99+" else c.unread.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (earlier > 0) {
+            Text(
+                "$earlier önceki mesaj daha",
+                style = MaterialTheme.typography.labelSmall,
+                color = AndoTextTertiary,
+                modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
+            )
+        }
+        shown.forEachIndexed { i, m ->
+            val previous = shown.getOrNull(i - 1)
+            // A new run: a different person (or you) than the message before.
+            val runStart = previous == null || previous.fromMe != m.fromMe || previous.sender != m.sender
+            val named = group && !m.fromMe && m.sender != null && runStart
+            Column(
+                Modifier.fillMaxWidth().padding(top = if (runStart && i > 0) 5.dp else 0.dp),
+                horizontalAlignment = if (m.fromMe) Alignment.End else Alignment.Start,
+            ) {
+                val corner = 18.dp
+                val tail = if (runStart) 5.dp else corner
+                Column(
+                    Modifier
+                        .widthIn(max = 290.dp)
+                        .clip(
+                            if (m.fromMe) RoundedCornerShape(topStart = corner, topEnd = tail, bottomEnd = corner, bottomStart = corner)
+                            else RoundedCornerShape(topStart = tail, topEnd = corner, bottomEnd = corner, bottomStart = corner),
+                        )
+                        .background(if (m.fromMe) entry.accent.wash(0.28f) else entry.accent.wash(0.11f))
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                ) {
+                    if (named) {
+                        Text(
+                            m.sender.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = senderColor(m.sender.orEmpty()),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    }
+                    Text(m.text, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+/** Each person in a group keeps one colour, readable on both themes. */
+private fun senderColor(name: String): Color {
+    val palette = listOf(
+        Color(0xFF1F8A70), Color(0xFFC2410C), Color(0xFF6D28D9), Color(0xFF0369A1),
+        Color(0xFFB91C1C), Color(0xFFA16207), Color(0xFFBE185D), Color(0xFF4D7C0F),
+    )
+    return palette[Math.floorMod(name.trim().lowercase().hashCode(), palette.size)]
 }
 
 // ---- SMS (incoming / outgoing / one-time code) ----

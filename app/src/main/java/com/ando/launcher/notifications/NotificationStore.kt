@@ -43,6 +43,8 @@ data class CapturedNotification(
     val subText: String? = null,
     /** The notification's category as the app posted it (Notification.CATEGORY_*), if any. */
     val category: String? = null,
+    /** A chat's messages as the app lists them in the notification (unread ones), oldest first. */
+    val messages: List<com.ando.launcher.model.ChatLine> = emptyList(),
 )
 
 /**
@@ -120,7 +122,11 @@ object NotificationStore {
         // Apps re-post the same notification when it updates; keep one copy with the newest
         // tap targets but the time it first appeared, so it does not jump up (or come back
         // after being swiped away) when nothing new was said.
-        val existing = _byPackage.value[packageName].orEmpty()
+        // A chat's notification is updated in place as messages come (the same key): one copy of
+        // it, the newest, so a conversation is one card and never a pile of its earlier states.
+        val existing = _byPackage.value[packageName].orEmpty().let { list ->
+            if (notification.isMessage && notification.key != null) list.filterNot { it.key == notification.key } else list
+        }
         val same: (CapturedNotification) -> Boolean = {
             it.title == notification.title && it.text == notification.text &&
                 it.conversationTitle == notification.conversationTitle
@@ -160,6 +166,18 @@ object NotificationStore {
                     item.channelId?.let { put("ch", it) }
                     item.subText?.let { put("sub", it) }
                     item.category?.let { put("cat", it) }
+                    if (item.messages.isNotEmpty()) {
+                        put("msgs", JSONArray().apply {
+                            item.messages.forEach { m ->
+                                put(JSONObject().apply {
+                                    m.sender?.let { put("s", it) }
+                                    put("t", m.text)
+                                    put("a", m.atMillis)
+                                    if (m.fromMe) put("m", true)
+                                })
+                            }
+                        })
+                    }
                 },
             )
         }
@@ -181,6 +199,17 @@ object NotificationStore {
                 channelId = obj.optString("ch").takeIf { it.isNotBlank() },
                 subText = obj.optString("sub").takeIf { it.isNotBlank() },
                 category = obj.optString("cat").takeIf { it.isNotBlank() },
+                messages = obj.optJSONArray("msgs")?.let { a ->
+                    (0 until a.length()).map { i ->
+                        val m = a.getJSONObject(i)
+                        com.ando.launcher.model.ChatLine(
+                            sender = if (m.has("s")) m.optString("s") else null,
+                            text = m.optString("t"),
+                            atMillis = m.optLong("a"),
+                            fromMe = m.optBoolean("m", false),
+                        )
+                    }
+                }.orEmpty(),
             )
         }
     }.getOrDefault(emptyList())

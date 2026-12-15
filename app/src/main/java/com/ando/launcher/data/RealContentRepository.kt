@@ -108,6 +108,8 @@ private val KNOWN_BANKS = setOf(
 )
 private val APP_SELF_TITLES = listOf("WhatsApp", "Telegram", "Signal")
 private val CHAT_APP_IDS = setOf("whatsapp", "telegram")
+/** WhatsApp's "(3 mesaj)" / "(2 new messages)" counter after a chat's name. */
+private val CHAT_COUNTER = Regex("\\s*\\((\\d+)\\s*(?:yeni\\s+)?(?:mesaj|messages?|new messages?)\\)\\s*$", RegexOption.IGNORE_CASE)
 private const val CHROME = "com.android.chrome"
 private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
@@ -591,7 +593,7 @@ class RealContentRepository(private val context: Context) {
             AppCatalog.notificationApps.forEach { entries += runCatching { buildNotificationEntries(it, notifications) }.getOrDefault(emptyList()) }
             entries += runCatching { buildOtherNotificationEntries(notifications) }.getOrDefault(emptyList())
         }
-        entries += runCatching { buildSentChatEntries() }.getOrDefault(emptyList())
+        // Messages you sent inside WhatsApp are no cards of their own: a chat's card is what still waits for you.
         val aiChats = runCatching { buildAiChatEntries() }.getOrDefault(emptyList())
         entries += aiChats
         if (hasUsageAccess()) {
@@ -787,6 +789,35 @@ class RealContentRepository(private val context: Context) {
         }.sortedByDescending { it.timestampMillis }
     }
 
+    /**
+     * A chat card's content: the chat's name (the group's, or the person's without WhatsApp's
+     * "(3 mesaj)" counter), its picture, and its unread messages in order, each with who wrote it
+     * in a group.
+     */
+    private fun chatContent(n: CapturedNotification, title: String): EntryContent.Chat {
+        val counter = CHAT_COUNTER.find(title)?.groupValues?.get(1)?.toIntOrNull()
+        val clean = title.replace(CHAT_COUNTER, "").trim()
+        val group = n.isGroup || (n.conversationTitle != null && n.conversationTitle != clean && n.messages.mapNotNull { it.sender }.distinct().size > 1)
+        // In a group the notification's title is often "Grup: Kişi"; the chat is the group.
+        val chatName = (if (group) n.conversationTitle?.replace(CHAT_COUNTER, "")?.trim() else null)
+            ?: clean.substringBefore(": ").ifBlank { clean }
+        val lines = n.messages.ifEmpty {
+            // No list of messages: the one line the notification shows, its sender split off in a group.
+            val who = if (group) (clean.substringAfter(": ", "").ifBlank { null } ?: n.text.substringBefore(": ", "").takeIf { it.length in 1..40 && it != n.text }) else null
+            val body = if (who != null && n.text.startsWith("$who: ")) n.text.removePrefix("$who: ") else n.text
+            listOf(com.ando.launcher.model.ChatLine(who, body, n.whenMillis))
+        }.filter { it.text.isNotBlank() }
+        val unread = lines.count { !it.fromMe }.let { if (counter != null && counter > it) counter else it }
+        return EntryContent.Chat(
+            sender = chatName,
+            text = lines.lastOrNull()?.text ?: n.text,
+            avatar = n.avatar ?: if (group) null else AvatarCache.get(context, chatName),
+            groupName = if (group) chatName else null,
+            messages = lines,
+            unread = unread,
+        )
+    }
+
     /** A chat's name without WhatsApp's "(3 mesaj)" / "(2 messages)" counter, for matching. */
     private fun chatName(name: String): String =
         name.replace(Regex("\\s*\\(\\d+\\s*(yeni\\s+)?(mesaj|messages?|new messages?)\\)\\s*$", RegexOption.IGNORE_CASE), "")
@@ -855,7 +886,10 @@ class RealContentRepository(private val context: Context) {
                 if (!isInstalled(pkg)) return@flatMap emptyList()
                 val (name, iconBitmap) = realAppIdentity(pkg, pkg)
                 val social = pkg in SOCIAL_PACKAGES
-                list.filter { it.whenMillis >= since }.take(10).map { n ->
+                list.filter { it.whenMillis >= since }
+                    // A message (Instagram DM, Messenger, Signal…) only while it is unread.
+                    .filterNot { it.isMessage && it.key == null }
+                    .take(10).map { n ->
                     TimelineEntry(
                         key = "notif-$pkg-${n.whenMillis}-${n.title}-${n.text.hashCode()}",
                         appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
@@ -864,12 +898,7 @@ class RealContentRepository(private val context: Context) {
                         // A message from a person (an Instagram DM, Messenger, Signal…) is a chat card:
                         // their picture, the conversation, and a reply box while the app allows answering.
                         content = if (n.isMessage) {
-                            EntryContent.Chat(
-                                sender = n.title.ifBlank { name },
-                                text = n.text,
-                                avatar = n.avatar,
-                                groupName = n.conversationTitle?.takeIf { n.isGroup || it != n.title },
-                            )
+                            chatContent(n, n.title.ifBlank { name })
                         } else if (social) {
                             socialContent(pkg, name, n)
                         } else {
@@ -915,15 +944,13 @@ class RealContentRepository(private val context: Context) {
         return notifications[installedPackage].orEmpty()
             // Chrome's own "Sayfa görüntülenmeye hazır" (an offline page finished) is not something you did.
             .filterNot { entry.id == "chrome" && CHROME_STATUS.containsMatchIn(it.title + " " + it.text) }
+            // A chat is a card only while it is unread: its notification still showing. Read in the
+            // app (or anywhere else), the notification goes and so does the card.
+            .filterNot { entry.id in CHAT_APP_IDS && it.key == null }
             .map { n ->
             val title = n.title.ifBlank { name }
             val content: EntryContent = when (entry.id) {
-                in CHAT_APP_IDS -> EntryContent.Chat(
-                    sender = title,
-                    text = n.text,
-                    avatar = n.avatar ?: if (n.isGroup) null else AvatarCache.get(context, title),
-                    groupName = n.conversationTitle?.takeIf { n.isGroup || it != title },
-                )
+                in CHAT_APP_IDS -> chatContent(n, title)
                 in AI_APP_IDS -> EntryContent.AiChat(title, n.text)
                 "mail" -> EntryContent.Email(sender = title, subject = n.text)
                 "chrome" -> EntryContent.Web(title, n.text)

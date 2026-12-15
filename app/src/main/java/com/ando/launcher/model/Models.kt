@@ -71,7 +71,18 @@ enum class FileCategory { PDF, IMAGE, VIDEO, AUDIO, ARCHIVE, DOCUMENT, SPREADSHE
 
 sealed interface EntryContent {
     /** WhatsApp / Telegram message; [groupName] set for group chats. */
-    data class Chat(val sender: String, val text: String, val avatar: ImageBitmap?, val groupName: String?) : EntryContent
+    /**
+     * A conversation waiting for you: [sender] is the chat's name (the person, or the group),
+     * [messages] what is unread in it, oldest first, [unread] how many.
+     */
+    data class Chat(
+        val sender: String,
+        val text: String,
+        val avatar: ImageBitmap?,
+        val groupName: String?,
+        val messages: List<ChatLine> = emptyList(),
+        val unread: Int = 0,
+    ) : EntryContent
 
     /** SMS; [otpCode] set when the body looks like a verification code. */
     data class Sms(val sender: String, val text: String, val outgoing: Boolean, val otpCode: String?) : EntryContent
@@ -203,3 +214,6 @@ fun groupMedia(entries: List<TimelineEntry>): List<TimelineEntry> {
     }
     return out
 }
+
+/** One message in a chat card: who wrote it (null for a one-to-one chat's other person, or you), what, when. */
+data class ChatLine(val sender: String?, val text: String, val atMillis: Long, val fromMe: Boolean = false)

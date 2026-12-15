@@ -146,6 +146,17 @@ class AndoNotificationListenerService : NotificationListenerService() {
         if (known && avatar != null && !isGroup && title.isNotBlank()) {
             com.ando.launcher.data.AvatarCache.save(applicationContext, title, avatar)
         }
+        // A chat's messages as the app lists them (MessagingStyle): who said what, in order.
+        val messages = runCatching {
+            val style = androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+            val self = style?.user?.name?.toString()
+            style?.messages.orEmpty().mapNotNull { m ->
+                val body = m.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val who = m.person?.name?.toString()?.takeIf { it.isNotBlank() }
+                val mine = m.person == null || (who != null && who == self)
+                com.ando.launcher.model.ChatLine(if (mine) null else who, body, m.timestamp, fromMe = mine)
+            }
+        }.getOrDefault(emptyList())
         NotificationStore.record(
             applicationContext,
             packageName,
@@ -168,6 +179,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId else null,
                 subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                 category = sbn.notification.category,
+                messages = messages,
             ),
         )
     }
