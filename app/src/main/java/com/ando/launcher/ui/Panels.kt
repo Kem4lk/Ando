@@ -247,37 +247,6 @@ fun TopBar(
         // Camera and messages, right next to it, the same size.
         shortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
         endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
-        // Settings, last of the left group.
-        Box(
-            modifier = Modifier
-                .padding(end = 4.dp)
-                .size(40.dp)
-                .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
-                .clickable { onToggleSettings() },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (barStyle == BarIconStyle.LINE) {
-                // One thin outline, as thin as the other line icons.
-                BarGlyph(
-                    "settings", AndoTextPrimary, BarIconStyle.LINE,
-                    Modifier.size(17.dp).semantics { contentDescription = "Ayarlar" },
-                    tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
-                    tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
-                )
-            } else {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = "Ayarlar",
-                    tint = when {
-                        settingsOpen -> AndoBackground
-                        BarFrameStore.tile(SETTINGS_ACCENT) != null -> Color.White
-                        barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
-                        else -> AndoTextPrimary
-                    },
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
@@ -336,6 +305,37 @@ fun TopBar(
             }
         }
         Spacer(Modifier.weight(1f))
+        // Settings, first of the right group: just left of the weather, the same height.
+        Box(
+            modifier = Modifier
+                .padding(end = 6.dp)
+                .size(38.dp)
+                .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
+                .clickable { onToggleSettings() },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (barStyle == BarIconStyle.LINE) {
+                // One thin outline, as thin as the other line icons.
+                BarGlyph(
+                    "settings", AndoTextPrimary, BarIconStyle.LINE,
+                    Modifier.size(17.dp).semantics { contentDescription = "Ayarlar" },
+                    tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
+                    tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Tune,
+                    contentDescription = "Ayarlar",
+                    tint = when {
+                        settingsOpen -> AndoBackground
+                        BarFrameStore.tile(SETTINGS_ACCENT) != null -> Color.White
+                        barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
+                        else -> AndoTextPrimary
+                    },
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
         // The weather, on the right just before the time: the temperature, then its icon (as inside apps); a tap
         // opens the weather app.
         val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
