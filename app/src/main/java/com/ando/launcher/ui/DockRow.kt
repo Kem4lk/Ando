@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,6 +93,12 @@ private val MIDDLE_COLORS = listOf(
     0, 0xFF7B5CFA.toInt(), 0xFF0A84FF.toInt(), 0xFF1FA463.toInt(), 0xFFFF8A00.toInt(), 0xFFFF3B30.toInt(), 0xFFFF2D55.toInt(),
 )
 
+/** The dock's buttons spread across the width, or together in the middle. */
+enum class DockAlign(val label: String) {
+    SPREAD("Yayılmış"),
+    CENTER("Ortada"),
+}
+
 /** The dock's style (Görünüm → Dock), the same on home and over apps. */
 object DockLook {
     private const val PREFS = "ando_settings"
@@ -104,6 +111,7 @@ object DockLook {
     val middleStyle = mutableStateOf(MiddleStyle.AUTO)
     /** The buttons' size: 1 as they were, smaller below, a touch bigger above. */
     val size = mutableStateOf(1f)
+    val align = mutableStateOf(DockAlign.SPREAD)
     /** The middle button's colour (ARGB); 0 for black or white with the theme. */
     val middleColor = mutableStateOf(0)
 
@@ -117,6 +125,7 @@ object DockLook {
         middleStyle.value = MiddleStyle.values().firstOrNull { it.name == p.getString("dock_middle_style", null) } ?: MiddleStyle.AUTO
         middleColor.value = p.getInt("dock_middle_color", 0)
         size.value = p.getFloat("dock_size", 1f)
+        align.value = DockAlign.values().firstOrNull { it.name == p.getString("dock_align", null) } ?: DockAlign.SPREAD
     }
 
     private fun save(context: android.content.Context, block: android.content.SharedPreferences.Editor.() -> Unit) {
@@ -128,6 +137,7 @@ object DockLook {
     fun setShape(context: android.content.Context, value: BarFrameShape) { shape.value = value; save(context) { putString("dock_shape", value.name) } }
     fun setTone(context: android.content.Context, value: DockTone) { tone.value = value; save(context) { putString("dock_tone", value.name) } }
     fun setOpacity(context: android.content.Context, value: Float) { opacity.value = value; save(context) { putFloat("dock_opacity", value) } }
+    fun setAlign(context: android.content.Context, value: DockAlign) { align.value = value; save(context) { putString("dock_align", value.name) } }
     fun setSize(context: android.content.Context, value: Float) { size.value = value; save(context) { putFloat("dock_size", value) } }
     fun setMiddleStyle(context: android.content.Context, value: MiddleStyle) { middleStyle.value = value; save(context) { putString("dock_middle_style", value.name) } }
     fun setMiddleColor(context: android.content.Context, value: Int) { middleColor.value = value; save(context) { putInt("dock_middle_color", value) } }
@@ -172,7 +182,8 @@ fun DockRow(
     val dark = DockLook.dark()
     val opacity = DockLook.opacity.value
     val one = frame == DockFrame.ONE
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val centred = DockLook.align.value == DockAlign.CENTER
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
     val n = left.size + right.size + 1
     val gap = 12.dp
     val padH = if (one) FRAME_PAD_H else 0.dp
@@ -190,10 +201,11 @@ fun DockRow(
         if (frame == DockFrame.EACH && !crystal) Modifier.dockSurface(outline, fill, dark, opacity, backdrop, 6.dp) else null
     }
     Row(
-        horizontalArrangement = Arrangement.SpaceBetween,
+        // Spread edge to edge, or together in the middle (one frame then hugs them).
+        horizontalArrangement = if (centred) Arrangement.spacedBy(gap) else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .fillMaxWidth()
+            .then(if (centred) Modifier else Modifier.fillMaxWidth())
             .then(if (one) Modifier.dockSurface(outline, fill, dark, opacity, backdrop, 14.dp) else Modifier)
             .padding(horizontal = padH, vertical = padV),
     ) {
@@ -483,6 +495,13 @@ fun DockStylePicker() {
             }
         }
     }
+    Choices("Hizalama", DockAlign.values().toList(), DockLook.align.value, { it.label }, { a ->
+        Row(
+            horizontalArrangement = if (a == DockAlign.CENTER) Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally) else Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.width(64.dp),
+        ) { repeat(3) { Box(Modifier.size(8.dp).clip(CircleShape).background(AndoTextPrimary)) } }
+    }) { DockLook.setAlign(context, it) }
     // The buttons' size, seen at once in the preview above.
     Text(
         "İkon boyu",
