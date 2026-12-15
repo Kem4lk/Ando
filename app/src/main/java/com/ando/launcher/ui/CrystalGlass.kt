@@ -342,12 +342,12 @@ fun DrawScope.drawClearGlass(
         )
     }
     if (mark) {
-        // The ring and dot become the voice: the ring opens and fades, the dot swells into an orb
-        // that breathes with the voice; pulled up to cancel, the orb folds into an ×.
+        // At rest only the ring. Listening, it opens and fades while an orb grows from the
+        // centre and breathes with the voice; pulled up to cancel, the orb folds into an ×.
         val stroke = 1.5.dp.toPx()
         val ringR = r * 0.62f * (1f + 0.25f * listen)
         val ringA = (1f - 0.8f * listen) * (1f - cancelAnim)
-        val dotR = (2.2.dp.toPx() + (5.5.dp.toPx() + 8.dp.toPx() * level - 2.2.dp.toPx()) * listen) * (1f - 0.85f * cancelAnim)
+        val dotR = (5.5.dp.toPx() + 8.dp.toPx() * level) * listen * (1f - 0.85f * cancelAnim)
         // A crisp ring and dot in the text colour; over a bent backdrop, a negative of what lies
         // behind (white in difference mode), so it reads on any wallpaper or card.
         val neg = if (bent) Color.White else markColor
@@ -355,7 +355,7 @@ fun DrawScope.drawClearGlass(
         if (ringA > 0.01f) {
             drawCircle(neg.copy(alpha = 0.72f * ringA), ringR, c, style = Stroke(stroke), blendMode = inv)
         }
-        drawCircle(neg.copy(alpha = 0.88f), dotR, c, blendMode = inv)
+        if (dotR > 0.3f) drawCircle(neg.copy(alpha = 0.88f), dotR, c, blendMode = inv)
         if (cancelAnim > 0.01f) {
             val arm = 8.dp.toPx() * cancelAnim
             rotate(degrees = 90f * (1f - cancelAnim), pivot = c) {

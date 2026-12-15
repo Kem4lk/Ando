@@ -634,11 +634,9 @@ private fun MiddleGlyph(
             // As thin as the other line icons.
             val w = size.minDimension * 0.06f
             drawCircle(ink, r - w / 2f, center, style = Stroke(w))
-            drawCircle(ink, r * 0.2f, center)
         } else {
             drawCircle(ink, r, center)
             drawCircle(cut, r * 0.46f, center, style = Stroke(r * 0.11f))
-            drawCircle(cut, r * 0.13f, center)
         }
     }
 }
