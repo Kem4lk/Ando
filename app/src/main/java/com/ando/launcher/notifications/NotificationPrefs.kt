@@ -27,6 +27,8 @@ object NotificationPrefs {
     val version: StateFlow<Int> = _version
 
     private val channels = HashMap<String, LinkedHashMap<String, String>>()
+    /** Ando's own kinds (NotificationKinds) seen per app. Left out like channels, under "~id". */
+    private val kinds = HashMap<String, LinkedHashSet<String>>()
     private val mutedApps = HashSet<String>()
     private val mutedChannels = HashSet<String>()
     private val quietUntil = HashMap<String, Long>()
@@ -42,6 +44,13 @@ object NotificationPrefs {
             all.keys().forEach { pkg ->
                 val obj = all.getJSONObject(pkg)
                 channels[pkg] = LinkedHashMap<String, String>().apply { obj.keys().forEach { put(it, obj.getString(it)) } }
+            }
+        }
+        runCatching {
+            val all = JSONObject(p.getString("kinds", "{}")!!)
+            all.keys().forEach { pkg ->
+                val a = all.getJSONArray(pkg)
+                kinds[pkg] = LinkedHashSet<String>().apply { (0 until a.length()).forEach { add(a.getString(it)) } }
             }
         }
         runCatching { JSONArray(p.getString("apps", "[]")).let { a -> (0 until a.length()).forEach { mutedApps += a.getString(it) } } }
@@ -72,6 +81,24 @@ object NotificationPrefs {
         }
     }
 
+    /** Ando sorted one of this app's notifications into [kindId]: remembered for the app's menu. */
+    @Synchronized
+    fun noteKind(context: Context, pkg: String, kindId: String) {
+        load(context)
+        if (!kinds.getOrPut(pkg) { LinkedHashSet() }.add(kindId)) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString("kinds", JSONObject().apply { kinds.forEach { (p, set) -> put(p, JSONArray(set.toList())) } }.toString())
+        }
+    }
+
+    /** Ando's kinds seen for this app, as channels whose ids start with "~". */
+    @Synchronized
+    fun kindsOf(pkg: String): List<Channel> = kinds[pkg].orEmpty().mapNotNull { id ->
+        NotificationKinds.all[id]?.let { Channel(KIND_PREFIX + id, it.name) }
+    }
+
+    const val KIND_PREFIX = "~"
+
     @Synchronized
     fun channelsOf(pkg: String): List<Channel> = channels[pkg].orEmpty().map { (id, name) -> Channel(id, name) }
 
@@ -90,8 +117,9 @@ object NotificationPrefs {
 
     /** True when a notification from [pkg] on [channelId] is to stay out of the feed now. */
     @Synchronized
-    fun hides(pkg: String, channelId: String?): Boolean =
+    fun hides(pkg: String, channelId: String?, kindId: String? = null): Boolean =
         pkg in mutedApps || (channelId != null && "$pkg|$channelId" in mutedChannels) ||
+            (kindId != null && "$pkg|$KIND_PREFIX$kindId" in mutedChannels) ||
             (quietUntil[pkg] ?: 0L) > System.currentTimeMillis()
 
     @Synchronized
@@ -125,7 +153,9 @@ object NotificationPrefs {
             mutedChannels.map { key ->
                 val pkg = key.substringBefore('|')
                 val id = key.substringAfter('|')
-                pkg to Channel(id, channels[pkg]?.get(id) ?: id)
+                val name = channels[pkg]?.get(id)
+                    ?: id.takeIf { it.startsWith(KIND_PREFIX) }?.let { NotificationKinds.all[it.removePrefix(KIND_PREFIX)]?.name }
+                pkg to Channel(id, name ?: id)
             },
             quietUntil.filter { it.value > now }.map { it.key to it.value },
         )

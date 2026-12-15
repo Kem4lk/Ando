@@ -568,7 +568,12 @@ class RealContentRepository(private val context: Context) {
             // What the cards' "rahatsız etme" menus left out stays out.
             com.ando.launcher.notifications.NotificationPrefs.load(context)
             val notifications = NotificationStore.byPackage.value.mapValues { (pkg, list) ->
-                list.filterNot { com.ando.launcher.notifications.NotificationPrefs.hides(pkg, it.channelId) }
+                list.filterNot { n ->
+                    // Ando's own kind for it (a like, a campaign, a delivery...), learnt for the menu.
+                    val kind = com.ando.launcher.notifications.NotificationKinds.classify(n).id
+                    com.ando.launcher.notifications.NotificationPrefs.noteKind(context, pkg, kind)
+                    com.ando.launcher.notifications.NotificationPrefs.hides(pkg, n.channelId, kind)
+                }
             }
             AppCatalog.notificationApps.forEach { entries += runCatching { buildNotificationEntries(it, notifications) }.getOrDefault(emptyList()) }
             entries += runCatching { buildOtherNotificationEntries(notifications) }.getOrDefault(emptyList())
@@ -869,7 +874,7 @@ class RealContentRepository(private val context: Context) {
                             ) { text -> sendNotificationReply(action, text) }
                         },
                         actions = n.actions.map { button -> notificationAction(button) },
-                        source = com.ando.launcher.model.NotificationSource(pkg, n.channelId),
+                        source = com.ando.launcher.model.NotificationSource(pkg, n.channelId, com.ando.launcher.notifications.NotificationKinds.classify(n).id),
                     )
                 }
             }
@@ -944,7 +949,7 @@ class RealContentRepository(private val context: Context) {
                 } else {
                     n.actions.map { button -> notificationAction(button) }
                 },
-                source = com.ando.launcher.model.NotificationSource(installedPackage, n.channelId),
+                source = com.ando.launcher.model.NotificationSource(installedPackage, n.channelId, com.ando.launcher.notifications.NotificationKinds.classify(n).id),
             )
         }
     }

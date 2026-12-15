@@ -167,6 +167,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 picture = pictureBitmap?.asImageBitmap(),
                 channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId else null,
                 subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+                category = sbn.notification.category,
             ),
         )
     }

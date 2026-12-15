@@ -30,7 +30,7 @@ data class TimelineEntry(
 )
 
 /** Where a notification card came from: the app and the notification's channel (its kind). */
-data class NotificationSource(val packageName: String, val channelId: String?)
+data class NotificationSource(val packageName: String, val channelId: String?, val kindId: String? = null)
 
 data class ReplySpec(
     val placeholder: String,

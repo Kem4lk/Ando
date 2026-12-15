@@ -124,6 +124,25 @@ fun NotificationMenuButton(entry: TimelineEntry, menuActions: List<EntryAction>,
                     }
                 }
             }
+            // Ando's own sorting, for apps that do not name their kinds (or put all on one channel).
+            val kinds = remember(version) { NotificationPrefs.kindsOf(pkg) }
+            val kindsOff = remember(version) { kinds.filter { NotificationPrefs.isChannelMuted(pkg, it.id) }.map { it.id }.toSet() }
+            if (kinds.isNotEmpty()) {
+                MenuDivider()
+                Text(
+                    "Ando'nun ayırdığı türler",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AndoTextTertiary,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
+                )
+                kinds.forEach { kind ->
+                    val shown = kind.id !in kindsOff
+                    val label = if (kind.id == NotificationPrefs.KIND_PREFIX + source.kindId) "${kind.name} · bu" else kind.name
+                    MenuRow(label, if (shown) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank) {
+                        NotificationPrefs.setChannelMuted(context, pkg, kind.id, shown)
+                    }
+                }
+            }
             MenuDivider()
             MenuRow("Bu uygulamayı gösterme", Icons.Outlined.VisibilityOff) {
                 open = false

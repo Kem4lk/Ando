@@ -41,6 +41,8 @@ data class CapturedNotification(
     val channelId: String? = null,
     /** The small line in the notification's header: for Instagram, which of your accounts it is for. */
     val subText: String? = null,
+    /** The notification's category as the app posted it (Notification.CATEGORY_*), if any. */
+    val category: String? = null,
 )
 
 /**
@@ -157,6 +159,7 @@ object NotificationStore {
                     if (item.isMessage) put("msg", true)
                     item.channelId?.let { put("ch", it) }
                     item.subText?.let { put("sub", it) }
+                    item.category?.let { put("cat", it) }
                 },
             )
         }
@@ -177,6 +180,7 @@ object NotificationStore {
                 isMessage = obj.optBoolean("msg", false),
                 channelId = obj.optString("ch").takeIf { it.isNotBlank() },
                 subText = obj.optString("sub").takeIf { it.isNotBlank() },
+                category = obj.optString("cat").takeIf { it.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())
