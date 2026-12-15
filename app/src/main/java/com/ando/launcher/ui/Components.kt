@@ -160,6 +160,8 @@ fun SourceLine(
     trailing: (@Composable () -> Unit)? = null,
     /** False in an app's row of cards, whose icon and name sit once above the row. */
     showApp: Boolean = true,
+    /** With [showApp] false: the card's own title (sender, subject...) in the app's place. */
+    title: String? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
         if (showApp) {
@@ -172,6 +174,8 @@ fun SourceLine(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
+        } else if (title != null) {
+            CardTitle(title, color = if (onDark) Color.White else AndoTextPrimary, modifier = Modifier.weight(1f))
         } else {
             Spacer(Modifier.weight(1f))
         }
