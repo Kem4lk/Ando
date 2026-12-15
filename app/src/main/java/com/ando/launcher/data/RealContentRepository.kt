@@ -971,12 +971,7 @@ class RealContentRepository(private val context: Context) {
                         title = chat.title,
                         status = status,
                         live = (chat.generating && fresh) || tasks != null,
-                        // Already-saved chats may hold a button's label ("Yapıtlar") as their last message.
-                        summary = fewWords(
-                            chat.lastPrompt.takeUnless { AndoScreenReaderService.isUiLabel(it) }.orEmpty()
-                                .ifBlank { chat.lastAnswer.takeUnless { AndoScreenReaderService.isUiLabel(it) }.orEmpty() },
-                            14,
-                        ),
+                        summary = aiStateLine(chat, fresh, tasks),
                         draft = fewWords(chat.draft, 10),
                         hasArtifacts = chat.hasArtifacts,
                     ),
@@ -989,6 +984,34 @@ class RealContentRepository(private val context: Context) {
                 )
             }
         }
+    }
+
+    /**
+     * One or two lines saying where the conversation stands now: what it is working on, what
+     * waits, or what its last answer said (its first sentence).
+     */
+    private fun aiStateLine(chat: com.ando.launcher.notifications.AiChatSnapshot, fresh: Boolean, tasks: Int?): String {
+        // Already-saved chats may hold a button's label ("Yapıtlar") as their last message.
+        fun clean(text: String) = text.takeUnless { AndoScreenReaderService.isUiLabel(it) }.orEmpty()
+            .replace(Regex("[#*`_>]+"), " ").replace(Regex("\\s+"), " ").trim()
+        val prompt = clean(chat.lastPrompt)
+        val answer = clean(chat.lastAnswer)
+        val asked = if (prompt.isNotEmpty()) "“${fewWords(prompt, 10)}”" else ""
+        val said = firstSentence(answer)
+        return when {
+            chat.generating && fresh -> if (asked.isNotEmpty()) "Şu an yanıtlıyor: $asked" else "Şu an yanıt yazıyor."
+            tasks != null -> "$tasks görev arka planda sürüyor." + if (said.isNotEmpty()) " Son durum: $said" else ""
+            chat.generating -> "Sen çıkarken hâlâ çalışıyordu" + if (asked.isNotEmpty()) ": $asked" else "."
+            answer.isEmpty() -> if (asked.isNotEmpty()) "Yanıt bekliyor: $asked" else "Yanıt bekliyor."
+            else -> said
+        }
+    }
+
+    /** The first sentence of [text], at most about two lines' worth. */
+    private fun firstSentence(text: String): String {
+        if (text.isBlank()) return ""
+        val first = text.split(Regex("(?<=[.!?…])\\s+")).firstOrNull { it.isNotBlank() }.orEmpty().trim()
+        return fewWords(first, 26)
     }
 
     /** A still-showing notification from this conversation with its own reply box, if there is one. */
