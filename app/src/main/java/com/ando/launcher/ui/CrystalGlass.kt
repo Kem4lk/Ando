@@ -137,37 +137,37 @@ fun Modifier.backdropSource(backdrop: Backdrop): Modifier = this
         drawLayer(backdrop.layer)
     }
 
-/** A clear lens: the middle magnifies a touch, the rim bends in what lies just past it, with a hint of colour fringing. */
+/**
+ * Liquid glass: a flat middle that magnifies a touch, and a rounded bezel that bends in what lies
+ * just past the edge (more the steeper it curves), its colours parting a little there. Light
+ * catches the bezel on the lit side, and faintly opposite. Runs on what lies behind already
+ * frosted (see [Lens.effect]).
+ */
 private const val LENS_AGSL = """
 uniform shader content;
 uniform float2 center;
 uniform float radius;
 uniform float strength;
-uniform float frost;
+uniform float2 light;
 half4 main(float2 p) {
     float2 d = p - center;
     float dist = length(d);
     float r = dist / radius;
     if (r > 1.02) return half4(0.0);
-    float edge = smoothstep(0.58, 1.0, r);
-    float s = mix(0.9, 1.0, r) + strength * 0.42 * edge * edge * edge;
-    float fringe = 0.018 * edge * edge;
-    float2 base = center + d * s;
+    float2 n = dist > 0.001 ? d / dist : float2(0.0, 0.0);
+    // 0 across the flat middle, rising to 1 at the rim.
+    float t = clamp((r - 0.6) / 0.4, 0.0, 1.0);
+    // The bezel is a quarter circle: its slope, and so the bend, grows fast near the edge.
+    float slope = t * t / sqrt(max(1.0 - t * t, 0.05));
+    float pull = radius * (0.05 + 0.10 * strength) * slope;
+    float mag = mix(0.9, 1.0, smoothstep(0.0, 0.6, r));
+    float2 base = center + d * mag + n * pull;
+    float disp = 0.12 * pull + 0.6 * t;
     half4 g = content.eval(base);
-    // Frost in the middle, fading out towards the rim so the bent edge stays sharp.
-    float fr = frost * (1.0 - edge);
-    if (fr > 0.5) {
-        half4 acc = g;
-        for (int i = 0; i < 8; i++) {
-            float a = float(i) * 0.7853982 + 0.3926991;
-            float2 o = float2(cos(a), sin(a)) * fr;
-            acc += content.eval(base + o) + content.eval(base + o * 0.5);
-        }
-        g = acc / 17.0;
-    }
-    half4 col = g;
-    col.r = mix(g.r, content.eval(center + d * (s + fringe)).r, edge);
-    col.b = mix(g.b, content.eval(center + d * (s - fringe)).b, edge);
+    half4 col = half4(content.eval(base + n * disp).r, g.g, content.eval(base - n * disp).b, g.a);
+    float facing = dot(n, light);
+    float spec = (pow(max(facing, 0.0), 6.0) * 0.5 + pow(max(-facing, 0.0), 6.0) * 0.2) * t * t * t;
+    col = col * (1.0 - spec) + half4(spec);
     float aa = clamp(radius - dist + 0.5, 0.0, 1.0);
     return col * aa;
 }
@@ -180,15 +180,21 @@ class Lens private constructor(private val shader: Any?) {
     }
     val available get() = shader != null
 
-    /** The lens with a light frost in its middle ([frost]: how far, in px, each point is softened). */
-    fun effect(center: Offset, radius: Float, strength: Float, frost: Float): androidx.compose.ui.graphics.RenderEffect? {
+    /**
+     * The lens over what lies behind frosted first: a real blur [frost] px wide, then bent.
+     * [light] is the direction the light comes from (a unit vector).
+     */
+    fun effect(center: Offset, radius: Float, strength: Float, frost: Float, light: Offset): androidx.compose.ui.graphics.RenderEffect? {
         if (android.os.Build.VERSION.SDK_INT < 33) return null
         val sh = shader as? android.graphics.RuntimeShader ?: return null
         sh.setFloatUniform("center", center.x, center.y)
         sh.setFloatUniform("radius", radius)
         sh.setFloatUniform("strength", strength)
-        sh.setFloatUniform("frost", frost)
-        return android.graphics.RenderEffect.createRuntimeShaderEffect(sh, "content").asComposeRenderEffect()
+        sh.setFloatUniform("light", light.x, light.y)
+        val bend = android.graphics.RenderEffect.createRuntimeShaderEffect(sh, "content")
+        if (frost < 0.5f) return bend.asComposeRenderEffect()
+        val blur = android.graphics.RenderEffect.createBlurEffect(frost, frost, android.graphics.Shader.TileMode.CLAMP)
+        return android.graphics.RenderEffect.createChainEffect(bend, blur).asComposeRenderEffect()
     }
 }
 
@@ -244,13 +250,18 @@ fun DrawScope.drawClearGlass(
         lensLayer.record(IntSize(w, h)) {
             translate(-shift.x + m, -shift.y + m) { drawLayer(backdrop.layer) }
         }
-        lensLayer.renderEffect = lens.effect(Offset(w / 2f, h / 2f), r, 1f + 0.5f * press, frost = 3.5.dp.toPx())
+        // Light from the top left, turning as the phone tilts (as the rim's does below).
+        val a = Math.toRadians(225.0 + tilt.x * 50.0)
+        lensLayer.renderEffect = lens.effect(
+            Offset(w / 2f, h / 2f), r, 1f + 0.5f * press,
+            frost = 7.dp.toPx(), light = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()),
+        )
         drawLayer(lensLayer)
         bent = true
     }
     // The body, lit from the top left: a bead of glass rather than a flat disc. Over a bent
     // backdrop it stays thinner so what lies behind shows through.
-    val thin = if (bent) 0.6f else 1f
+    val thin = if (bent) 0.45f else 1f
     clipPath(inside) {
         drawCircle(
             Brush.linearGradient(
@@ -262,14 +273,14 @@ fun DrawScope.drawClearGlass(
         )
         // Light gathered at the bottom, as through a lens.
         val glowAt = c + Offset(0f, r * 0.62f)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.7f), Color.Transparent), glowAt, r * 0.75f), r * 0.75f, glowAt)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = (if (dark) 0.16f else 0.7f) * (if (bent) 0.6f else 1f)), Color.Transparent), glowAt, r * 0.75f), r * 0.75f, glowAt)
         // A soft lit cap at the top, fading at its edges.
         val capAt = c + Offset(0f, -r * 0.52f)
         withTransform({ scale(1f, 0.55f, pivot = capAt) }) {
             drawCircle(
                 Brush.radialGradient(
-                    0f to Color.White.copy(alpha = if (dark) 0.22f else 0.85f),
-                    0.6f to Color.White.copy(alpha = if (dark) 0.12f else 0.5f),
+                    0f to Color.White.copy(alpha = (if (dark) 0.22f else 0.85f) * (if (bent) 0.75f else 1f)),
+                    0.6f to Color.White.copy(alpha = (if (dark) 0.12f else 0.5f) * (if (bent) 0.75f else 1f)),
                     1f to Color.Transparent,
                     center = capAt, radius = r * 0.7f,
                 ),

@@ -158,6 +158,7 @@ import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
@@ -1139,7 +1140,25 @@ fun LauncherScreen(
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().imePadding().nestedScroll(revealConnection).then(pullModifier).then(Modifier.backdropSource(backdrop)),
+        modifier = Modifier.fillMaxSize().imePadding().nestedScroll(revealConnection).then(pullModifier).then(Modifier.backdropSource(backdrop))
+            // Behind the dock, home's ground fading in, part way: the cards stay faintly seen
+            // under it, for the middle glass to bend. Drawn into the feed's own recording, so
+            // what the glass bends is veiled just like what lies around it.
+            .drawWithContent {
+                drawContent()
+                val h = (bars.calculateBottomPadding() + 22.dp + com.ando.launcher.ui.DockShared.dockBox.value + 18.dp + HEADER_FADE).toPx()
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to AndoBackground.copy(alpha = 0f),
+                        0.25f to AndoBackground.copy(alpha = 0.5f),
+                        0.55f to AndoBackground.copy(alpha = 0.72f),
+                        1f to AndoBackground.copy(alpha = 0.8f),
+                        startY = size.height - h, endY = size.height,
+                    ),
+                    topLeft = Offset(0f, size.height - h),
+                    size = androidx.compose.ui.geometry.Size(size.width, h),
+                )
+            },
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -1323,22 +1342,6 @@ fun LauncherScreen(
                 .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
         )
     }
-    // Behind the dock, home's ground fading in from clear: the header's fade turned upside down.
-    val dockBox = com.ando.launcher.ui.DockShared.dockBox.value
-    Box(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .height(bars.calculateBottomPadding() + 22.dp + dockBox + 18.dp + HEADER_FADE)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to AndoBackground.copy(alpha = 0f),
-                    0.14f to AndoBackground.copy(alpha = 0.6f),
-                    0.28f to AndoBackground,
-                    1f to AndoBackground,
-                ),
-            ),
-    )
     // The dock: the shortcut row's size and icons. The middle button: a tap is the everything-search;
     // held, it listens, and what is said is done right on the phone when it is a known kind of
     // request, else asked of Claude. The AI app's button, held, sends what is said there as a new chat.
@@ -1349,6 +1352,7 @@ fun LauncherScreen(
         onMiddleTap = { currentOnPullDown() },
         onMiddleSpoken = { text -> onVoiceCommand(text) },
         onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) },
+        backdrop = backdrop,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()

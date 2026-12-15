@@ -49,6 +49,8 @@ fun DockRow(
     onMiddleTap: () -> Unit,
     onMiddleSpoken: (String) -> String?,
     onRequestMic: () -> Unit,
+    /** What lies behind (home's feed), for the middle glass to bend; none over apps. */
+    backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = ActionIconStyleStore.current.value
@@ -73,6 +75,7 @@ fun DockRow(
             size = box,
             // Clear glass with its own ring and dot, as before, in the row's size.
             crystal = true,
+            backdrop = backdrop,
             modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
         ) {}
         right.forEach { DockSlot(it, box, style, onRequestMic) }
