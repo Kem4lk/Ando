@@ -836,7 +836,10 @@ class MainActivity : ComponentActivity() {
         // then steps aside: home has no status bar of its own.
         com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(true, com.ando.launcher.ui.theme.AndoBackground.toArgb())
         hideStatusBar()
-        com.ando.launcher.ui.LaunchMotion.arrived()
+        // Coming back from an app, home springs in; the screen turning on behind the lock screen is
+        // no arrival: home just stands there, so the lock screen fades into it without anything moving.
+        val locked = runCatching { (getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked }.getOrDefault(false)
+        if (locked) com.ando.launcher.ui.LaunchMotion.gone() else com.ando.launcher.ui.LaunchMotion.arrived()
         val filter = android.content.IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)

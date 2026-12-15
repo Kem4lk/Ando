@@ -251,13 +251,13 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             setContent {
                 AndoTheme {
                     val pin by pinMode
-                    // Unlocked: the whole lock screen lifts away, softening and fading, as home
-                    // springs in underneath.
+                    // Unlocked: the lock screen is home itself, so it stays where it is and only
+                    // fades, briefly, into the same home underneath; nothing lifts or moves.
                     val leaving = exiting.value
                     val out = remember { Animatable(0f) }
                     LaunchedEffect(leaving) {
                         if (leaving) {
-                            out.animateTo(1f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                            out.animateTo(1f, tween(180, easing = androidx.compose.animation.core.LinearEasing))
                             handler.post { hide() }
                         } else {
                             out.snapTo(0f)
@@ -280,12 +280,6 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
                                 val p = out.value
                                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                                 alpha = 1f - p
-                                translationY = -p * size.height * 0.18f
-                                scaleX = 1f + 0.05f * p
-                                scaleY = 1f + 0.05f * p
-                                if (Build.VERSION.SDK_INT >= 31 && p > 0f) {
-                                    renderEffect = androidx.compose.ui.graphics.BlurEffect(24f * p, 24f * p)
-                                }
                             }
                             // One solid ground under both pages, so switching between them never
                             // shows the phone's own screen through; the sensor's window stays clear.
@@ -367,7 +361,7 @@ class LockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
     }
 
     /** The screen is on: show it, and find the fingerprint sensor to leave its window clear. */
-    /** Unlocked: let go of touches at once, and lift the lock screen away (then remove it). */
+    /** Unlocked: let go of touches at once, and fade the lock screen out where it stands (then remove it). */
     private fun leave() {
         if (ui == null || exiting.value) return
         handler.removeCallbacks(watchdog)
