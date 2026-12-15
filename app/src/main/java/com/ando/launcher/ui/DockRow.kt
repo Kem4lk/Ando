@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,15 +56,80 @@ import com.ando.launcher.ui.theme.AndoTextPrimary
 /** The middle button's colour in the coloured icon set. */
 private val MIDDLE_ACCENT = Color(0xFF7B5CFA)
 
-/** The room between the dock's one glass frame and the buttons inside it. */
+/** The room between the dock's one frame and the buttons inside it. */
 private val FRAME_PAD_H = 10.dp
 private val FRAME_PAD_V = 8.dp
 
+/** How the dock is framed: one frame round all its buttons, a frame for each, or none. */
+enum class DockFrame(val label: String) {
+    ONE("Tek çerçeve"),
+    EACH("Her tuş ayrı"),
+    NONE("Çerçevesiz"),
+}
+
+/** What the frame is made of. Crystal (clear, bent glass) is for separate buttons only. */
+enum class DockFill(val label: String) {
+    GLASS("Buzlu cam"),
+    CRYSTAL("Kristal"),
+    PLAIN("Düz"),
+}
+
+/** The glass's tone: with the theme, or always light or always smoked. */
+enum class DockTone(val label: String) {
+    AUTO("Temaya göre"),
+    LIGHT("Açık"),
+    DARK("Koyu"),
+}
+
+/** The dock's style (Görünüm → Dock), the same on home and over apps. */
+object DockLook {
+    private const val PREFS = "ando_settings"
+    val frame = mutableStateOf(DockFrame.ONE)
+    val fill = mutableStateOf(DockFill.GLASS)
+    val shape = mutableStateOf(BarFrameShape.CIRCLE)
+    val tone = mutableStateOf(DockTone.AUTO)
+    /** 0 clear … 1 solid. */
+    val opacity = mutableStateOf(0.45f)
+
+    fun load(context: android.content.Context) {
+        val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        frame.value = DockFrame.values().firstOrNull { it.name == p.getString("dock_frame", null) } ?: DockFrame.ONE
+        fill.value = DockFill.values().firstOrNull { it.name == p.getString("dock_fill", null) } ?: DockFill.GLASS
+        shape.value = listOf(BarFrameShape.CIRCLE, BarFrameShape.SQUIRCLE).firstOrNull { it.name == p.getString("dock_shape", null) } ?: BarFrameShape.CIRCLE
+        tone.value = DockTone.values().firstOrNull { it.name == p.getString("dock_tone", null) } ?: DockTone.AUTO
+        opacity.value = p.getFloat("dock_opacity", 0.45f)
+    }
+
+    private fun save(context: android.content.Context, block: android.content.SharedPreferences.Editor.() -> Unit) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().apply(block).apply()
+    }
+
+    fun setFrame(context: android.content.Context, value: DockFrame) { frame.value = value; save(context) { putString("dock_frame", value.name) } }
+    fun setFill(context: android.content.Context, value: DockFill) { fill.value = value; save(context) { putString("dock_fill", value.name) } }
+    fun setShape(context: android.content.Context, value: BarFrameShape) { shape.value = value; save(context) { putString("dock_shape", value.name) } }
+    fun setTone(context: android.content.Context, value: DockTone) { tone.value = value; save(context) { putString("dock_tone", value.name) } }
+    fun setOpacity(context: android.content.Context, value: Float) { opacity.value = value; save(context) { putFloat("dock_opacity", value) } }
+
+    /** The fill in effect: one frame round the whole dock is never crystal (frosted glass instead). */
+    fun fillFor(frame: DockFrame, fill: DockFill) = if (frame == DockFrame.ONE && fill == DockFill.CRYSTAL) DockFill.GLASS else fill
+
+    /** Whether the glass is smoked. */
+    fun dark(tone: DockTone = this.tone.value) = when (tone) {
+        DockTone.AUTO -> com.ando.launcher.ui.theme.AndoPalette.dark
+        DockTone.LIGHT -> false
+        DockTone.DARK -> true
+    }
+
+    /** The frame's outline: round (a capsule round the whole dock) or a rounded square. */
+    fun outline(shape: BarFrameShape): androidx.compose.ui.graphics.Shape =
+        if (shape == BarFrameShape.SQUIRCLE) RoundedCornerShape(30) else RoundedCornerShape(50)
+}
+
 /**
- * The dock: one glass frame, a capsule, with all its buttons inside it in a row, the same icon set
- * as the shortcut row at the top of home (Görünüm → Kısayollar). The buttons have no frames of
- * their own. The middle one shows a ring and a dot: a tap does [onMiddleTap], held it listens and
- * hands what was said to [onMiddleSpoken]. Used on home, over apps and in Görünüm's preview alike.
+ * The dock: its buttons in a row, the same icon set as the shortcut row at the top of home, framed
+ * as set in Görünüm → Dock (one frame round them all, a frame each, or none). The middle one shows
+ * a ring and a dot: a tap does [onMiddleTap], held it listens and hands what was said to
+ * [onMiddleSpoken]. Used on home, over apps and in Görünüm's preview alike.
  */
 @Composable
 fun DockRow(
@@ -73,63 +139,97 @@ fun DockRow(
     onMiddleTap: () -> Unit,
     onMiddleSpoken: (String) -> String?,
     onRequestMic: () -> Unit,
-    /** What lies behind (home's feed), seen frosted through the glass; none over apps. */
+    /** What lies behind (home's feed), seen through the glass; none over apps. */
     backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = ActionIconStyleStore.current.value
+    val frame = DockLook.frame.value
+    val fill = DockLook.fillFor(frame, DockLook.fill.value)
+    val outline = DockLook.outline(DockLook.shape.value)
+    val dark = DockLook.dark()
+    val opacity = DockLook.opacity.value
+    val one = frame == DockFrame.ONE
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val n = left.size + right.size + 1
     val gap = 12.dp
-    // The buttons spread across the frame's inside (each at most 68dp).
-    val box = minOf(76.dp, (maxWidth - FRAME_PAD_H * 2 - gap * (n - 1)) / n) - 8.dp
+    val padH = if (one) FRAME_PAD_H else 0.dp
+    val padV = if (one) FRAME_PAD_V else 0.dp
+    // The buttons spread across the whole width, inside the frame (each at most 68dp).
+    val box = minOf(76.dp, (maxWidth - padH * 2 - gap * (n - 1)) / n) - 8.dp
     // The dock's full height, frame included, for the feed and the dock's ground to make room.
-    val tall = box + FRAME_PAD_V * 2
+    val tall = box + padV * 2
     androidx.compose.runtime.SideEffect { if (DockShared.dockBox.value != tall) DockShared.dockBox.value = tall }
+    val crystal = frame == DockFrame.EACH && fill == DockFill.CRYSTAL
+    // Each button's own frame (separate buttons in frosted or plain), else none.
+    val each: @Composable () -> Modifier? = {
+        if (frame == DockFrame.EACH && !crystal) Modifier.dockSurface(outline, fill, dark, opacity, backdrop, 6.dp) else null
+    }
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .dockFrame(backdrop)
-            .padding(horizontal = FRAME_PAD_H, vertical = FRAME_PAD_V),
+            .then(if (one) Modifier.dockSurface(outline, fill, dark, opacity, backdrop, 14.dp) else Modifier)
+            .padding(horizontal = padH, vertical = padV),
     ) {
-        left.forEach { DockSlot(it, box, style, onRequestMic) }
-        HoldToTalkButton(
-            state = middle,
-            onTap = onMiddleTap,
-            onRequestMic = onRequestMic,
-            onSpoken = onMiddleSpoken,
-            size = box,
-            // No frame of its own at rest: the dock's glass is the frame.
-            frame = Modifier,
-            modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
-        ) { MiddleGlyph(box * 0.62f, style) }
-        right.forEach { DockSlot(it, box, style, onRequestMic) }
+        left.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
+        if (crystal) {
+            HoldToTalkButton(
+                state = middle,
+                onTap = onMiddleTap,
+                onRequestMic = onRequestMic,
+                onSpoken = onMiddleSpoken,
+                size = box,
+                crystal = true,
+                backdrop = backdrop,
+                modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
+            ) {}
+        } else {
+            val own = each()
+            HoldToTalkButton(
+                state = middle,
+                onTap = onMiddleTap,
+                onRequestMic = onRequestMic,
+                onSpoken = onMiddleSpoken,
+                size = box,
+                frame = own ?: Modifier,
+                modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
+            ) { MiddleGlyph(box * (if (own != null) 0.5f else 0.62f), style) }
+        }
+        right.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
     }
     }
 }
 
 /**
- * The dock's one glass frame: a capsule of frosted glass. On home what lies behind (the feed) shows
- * through it blurred (Android 12+); over apps it is a tinted glass. A bright rim runs along its top
- * edge, a gloss across its upper half, and a soft shadow sets it off the page. Light or smoked
- * with the theme.
+ * The dock's frame: frosted glass (what lies behind shows through blurred on home, Android 12+;
+ * over apps a tinted glass) with a bright rim along its top and a gloss across its upper half, or
+ * a plain card. A soft shadow sets it off the page.
  */
 @Composable
-private fun Modifier.dockFrame(backdrop: Backdrop?): Modifier {
-    val dark = com.ando.launcher.ui.theme.AndoPalette.dark
-    val shape = RoundedCornerShape(percent = 50)
+private fun Modifier.dockSurface(
+    shape: androidx.compose.ui.graphics.Shape,
+    fill: DockFill,
+    dark: Boolean,
+    opacity: Float,
+    backdrop: Backdrop?,
+    elevation: Dp,
+): Modifier {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val origin = remember { arrayOf(Offset.Zero) }
+    val o = opacity.coerceIn(0f, 1f)
+    val shadowed = this.shadow(
+        elevation, shape,
+        ambientColor = Color.Black.copy(alpha = if (dark) 0.4f else 0.18f),
+        spotColor = Color.Black.copy(alpha = if (dark) 0.4f else 0.18f),
+    )
+    if (fill == DockFill.PLAIN) {
+        return shadowed.clip(shape).background(if (dark) Color(0xFF1E1E24) else Color.White)
+    }
     val frosted = backdrop != null && android.os.Build.VERSION.SDK_INT >= 31
     val base = if (dark) Color(0xFF1C1C22) else Color.White
-    return this
-        .shadow(
-            14.dp, shape,
-            ambientColor = Color.Black.copy(alpha = if (dark) 0.4f else 0.18f),
-            spotColor = Color.Black.copy(alpha = if (dark) 0.4f else 0.18f),
-        )
+    return shadowed
         .onGloballyPositioned { origin[0] = it.positionInRoot() }
         .clip(shape)
         .drawBehind {
@@ -147,7 +247,7 @@ private fun Modifier.dockFrame(backdrop: Backdrop?): Modifier {
                 drawLayer(layer)
             }
         }
-        .background(base.copy(alpha = if (frosted) (if (dark) 0.42f else 0.38f) else (if (dark) 0.72f else 0.66f)))
+        .background(base.copy(alpha = (if (frosted) 0.04f else 0.12f) + 0.75f * o))
         .background(
             Brush.verticalGradient(
                 0f to Color.White.copy(alpha = if (dark) 0.14f else 0.45f),
@@ -168,10 +268,26 @@ private fun Modifier.dockFrame(backdrop: Backdrop?): Modifier {
         )
 }
 
-/** A dock button inside the frame: just its icon, which gives a little under the finger. */
+/**
+ * A dock button: crystal glass of its own, its own frosted or plain frame ([own]), or just its
+ * icon inside the dock's one frame. It gives a little under the finger.
+ */
 @Composable
-private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onRequestMic: () -> Unit) {
-    val inner = box * 0.78f
+private fun DockSlot(
+    item: DockShared.Item,
+    box: Dp,
+    style: ActionIconStyle,
+    onRequestMic: () -> Unit,
+    crystal: Boolean,
+    own: Modifier?,
+    backdrop: Backdrop?,
+) {
+    // Inside crystal or a frame the icon leaves a rim; bare, it fills more of the button.
+    val inner = box * when {
+        crystal -> 0.7f
+        own != null -> 0.62f
+        else -> 0.78f
+    }
     val content: @Composable () -> Unit = {
         if (item.actionIcon) {
             ActionIcon(
@@ -202,14 +318,30 @@ private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onR
     val spoken = item.onSpoken
     if (spoken != null) {
         val talk = item.talk ?: remember(item.key) { TalkState() }
-        HoldToTalkButton(
-            state = talk,
-            onTap = item.onClick,
-            onRequestMic = onRequestMic,
-            onSpoken = spoken,
-            size = box,
-            frame = Modifier,
-        ) { Box(contentAlignment = Alignment.Center) { content() } }
+        if (crystal) {
+            HoldToTalkButton(
+                state = talk,
+                onTap = item.onClick,
+                onRequestMic = onRequestMic,
+                onSpoken = spoken,
+                size = box,
+                crystal = true,
+                crystalIcon = true,
+                backdrop = backdrop,
+                content = content,
+            )
+        } else {
+            HoldToTalkButton(
+                state = talk,
+                onTap = item.onClick,
+                onRequestMic = onRequestMic,
+                onSpoken = spoken,
+                size = box,
+                frame = own ?: Modifier,
+            ) { Box(contentAlignment = Alignment.Center) { content() } }
+        }
+    } else if (crystal) {
+        GlassIconButton(onClick = item.onClick, backdrop = backdrop, size = box, description = item.label, content = content)
     } else {
         val view = LocalView.current
         val source = remember { MutableInteractionSource() }
@@ -222,13 +354,140 @@ private fun DockSlot(item: DockShared.Item, box: Dp, style: ActionIconStyle, onR
             modifier = Modifier
                 .size(box)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(CircleShape)
+                .then(own ?: Modifier.clip(CircleShape))
                 .clickable(interactionSource = source, indication = null) {
                     view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     item.onClick()
                 }
                 .semantics { contentDescription = item.label },
         ) { content() }
+    }
+}
+
+/** Görünüm → Dock: the frame, what it is made of, its shape and the glass's tone and clarity. */
+@Composable
+fun DockStylePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val frame = DockLook.frame.value
+    val fill = DockLook.fill.value
+    val shape = DockLook.shape.value
+    val tone = DockLook.tone.value
+    val shown = DockLook.fillFor(frame, fill)
+    @Composable
+    fun <T> Choices(title: String, options: List<T>, selected: T, label: (T) -> String, sample: @Composable (T) -> Unit, onPick: (T) -> Unit) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = com.ando.launcher.ui.theme.AndoTextSecondary,
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isSelected) com.ando.launcher.ui.theme.AndoSoft else Color.Transparent)
+                        .border(
+                            if (isSelected) 2.dp else 1.dp,
+                            if (isSelected) AndoTextPrimary else com.ando.launcher.ui.theme.AndoTextTertiary.copy(alpha = 0.22f),
+                            RoundedCornerShape(16.dp),
+                        )
+                        .clickable { onPick(option) }
+                        .padding(vertical = 8.dp),
+                ) {
+                    Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { sample(option) }
+                    Text(
+                        label(option),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.ExtraBold else androidx.compose.ui.text.font.FontWeight.Medium,
+                        color = if (isSelected) AndoTextPrimary else com.ando.launcher.ui.theme.AndoTextSecondary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+    Choices("Dock çerçevesi", DockFrame.values().toList(), frame, { it.label }, { MiniDock(it, shown, shape, DockLook.dark(tone)) }) {
+        DockLook.setFrame(context, it)
+    }
+    if (frame != DockFrame.NONE) {
+        val fills = if (frame == DockFrame.ONE) listOf(DockFill.GLASS, DockFill.PLAIN) else DockFill.values().toList()
+        Choices("Doku", fills, shown, { it.label }, { MiniDock(frame, it, shape, DockLook.dark(tone)) }) {
+            DockLook.setFill(context, it)
+        }
+        if (shown != DockFill.CRYSTAL) {
+            Choices("Şekil", listOf(BarFrameShape.CIRCLE, BarFrameShape.SQUIRCLE), shape, { it.label }, { MiniDock(frame, shown, it, DockLook.dark(tone)) }) {
+                DockLook.setShape(context, it)
+            }
+            Choices("Ton", DockTone.values().toList(), tone, { it.label }, { MiniDock(frame, shown, shape, DockLook.dark(it)) }) {
+                DockLook.setTone(context, it)
+            }
+        }
+        if (shown == DockFill.GLASS) {
+            Text(
+                "Cam saydamlığı",
+                style = MaterialTheme.typography.labelLarge,
+                color = com.ando.launcher.ui.theme.AndoTextSecondary,
+                modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+            )
+            var opacity by remember { mutableStateOf(DockLook.opacity.value) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text("Saydam", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
+                androidx.compose.material3.Slider(
+                    value = opacity,
+                    onValueChange = {
+                        opacity = it
+                        DockLook.opacity.value = it
+                    },
+                    onValueChangeFinished = { DockLook.setOpacity(context, opacity) },
+                    valueRange = 0f..1f,
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = AndoTextPrimary,
+                        activeTrackColor = AndoTextPrimary,
+                        inactiveTrackColor = com.ando.launcher.ui.theme.AndoSoft,
+                    ),
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                )
+                Text("Dolu", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
+            }
+        }
+    }
+}
+
+/** A small dock of three dots for the style choices, framed as that choice would frame it. */
+@Composable
+private fun MiniDock(frame: DockFrame, fill: DockFill, shape: BarFrameShape, dark: Boolean) {
+    val outline = DockLook.outline(shape)
+    val dot = if (dark && frame != DockFrame.NONE) Color.White.copy(alpha = 0.85f) else AndoTextPrimary
+    val opacity = DockLook.opacity.value
+    @Composable
+    fun Dot() { Box(Modifier.size(7.dp).clip(CircleShape).background(dot)) }
+    @Composable
+    fun Button() {
+        val mod = if (fill == DockFill.CRYSTAL) {
+            Modifier.drawBehind {
+                val r = size.minDimension / 2f
+                drawCircle(Color.White.copy(alpha = if (dark) 0.08f else 0.4f), r)
+                drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), Color.Transparent)), r)
+                drawCircle(Color.White.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.dp.toPx()))
+            }
+        } else {
+            Modifier.dockSurface(outline, fill, dark, opacity, null, 2.dp)
+        }
+        Box(Modifier.size(20.dp).then(mod), contentAlignment = Alignment.Center) { Dot() }
+    }
+    when (frame) {
+        DockFrame.ONE -> Row(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.dockSurface(outline, fill, dark, opacity, null, 3.dp).padding(horizontal = 9.dp, vertical = 7.dp),
+        ) { repeat(3) { Dot() } }
+        DockFrame.EACH -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { repeat(3) { Button() } }
+        DockFrame.NONE -> Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { repeat(3) { Dot() } }
     }
 }
 

@@ -117,6 +117,7 @@ object DockShared {
         everywhere.value = p.getBoolean(KEY, false)
         matchTop.value = p.getBoolean("dock_match_top", false)
         AppDockLook.load(context)
+        DockLook.load(context)
     }
 
     fun setMatchTop(context: Context, value: Boolean) {

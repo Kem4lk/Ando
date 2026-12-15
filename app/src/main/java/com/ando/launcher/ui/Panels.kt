@@ -709,8 +709,9 @@ fun LookSettings() {
                     .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
             ) {
                 ActionIconStylePicker()
+                DockStylePicker()
                 Text(
-                    "Dock, ana ekrandaki ikinci sıra (kısayollar) ile aynı boy ve aynı ikon setindedir; ana ekranda ve uygulamaların içinde aynı görünür.",
+                    "Dock, ana ekrandaki ikinci sıra (kısayollar) ile aynı ikon setindedir; ana ekranda ve uygulamaların içinde aynı görünür.",
                     style = MaterialTheme.typography.labelSmall,
                     color = AndoTextTertiary,
                     modifier = Modifier.padding(start = 4.dp, top = 10.dp),
