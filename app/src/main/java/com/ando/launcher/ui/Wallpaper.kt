@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +78,10 @@ object Wallpaper {
     /** How far the fade reaches, as a share of the screen's height. */
     val fadeHeight = mutableStateOf(0.35f)
     val fade = mutableStateOf(WallpaperFade.TOP)
+    /** How much bigger than just filling the screen (1 … 3), and which part shows (0…1 across, down). */
+    val zoom = mutableStateOf(1f)
+    val focusX = mutableStateOf(0.5f)
+    val focusY = mutableStateOf(0.5f)
     /** Something is being read in (the settings show it). */
     val busy = mutableStateOf(false)
 
@@ -90,6 +95,9 @@ object Wallpaper {
         fadeOpacity.value = p.getFloat("wallpaper_fade_opacity", 0.85f)
         fadeHeight.value = p.getFloat("wallpaper_fade_height", 0.35f)
         fade.value = WallpaperFade.values().firstOrNull { it.name == p.getString("wallpaper_fade", null) } ?: WallpaperFade.TOP
+        zoom.value = p.getFloat("wallpaper_zoom", 1f)
+        focusX.value = p.getFloat("wallpaper_x", 0.5f)
+        focusY.value = p.getFloat("wallpaper_y", 0.5f)
         if (loaded) return
         loaded = true
         val file = File(context.filesDir, FILE)
@@ -112,7 +120,11 @@ object Wallpaper {
                 }
             }
             main.post {
-                if (bmp != null) image.value = bmp.asImageBitmap()
+                if (bmp != null) {
+                    image.value = bmp.asImageBitmap()
+                    // A new picture starts whole and centred.
+                    setZoom(app, 1f); setFocusX(app, 0.5f); setFocusY(app, 0.5f)
+                }
                 busy.value = false
             }
         }
@@ -153,6 +165,9 @@ object Wallpaper {
     fun setFadeOpacity(context: Context, v: Float) { fadeOpacity.value = v; save(context) { putFloat("wallpaper_fade_opacity", v) } }
     fun setFadeHeight(context: Context, v: Float) { fadeHeight.value = v; save(context) { putFloat("wallpaper_fade_height", v) } }
     fun setFade(context: Context, v: WallpaperFade) { fade.value = v; save(context) { putString("wallpaper_fade", v.name) } }
+    fun setZoom(context: Context, v: Float) { zoom.value = v; save(context) { putFloat("wallpaper_zoom", v) } }
+    fun setFocusX(context: Context, v: Float) { focusX.value = v; save(context) { putFloat("wallpaper_x", v) } }
+    fun setFocusY(context: Context, v: Float) { focusY.value = v; save(context) { putFloat("wallpaper_y", v) } }
 }
 
 /**
@@ -163,12 +178,16 @@ fun DrawScope.drawWallpaper(ground: Color) {
     val img = Wallpaper.image.value ?: return
     val alpha = Wallpaper.opacity.value.coerceIn(0f, 1f)
     if (alpha <= 0.001f || size.width <= 0f || size.height <= 0f) return
-    val scale = maxOf(size.width / img.width, size.height / img.height)
+    // Filling the area, made bigger as set, showing the part chosen.
+    val scale = maxOf(size.width / img.width, size.height / img.height) * Wallpaper.zoom.value.coerceIn(1f, 3f)
     val srcW = (size.width / scale).toInt().coerceIn(1, img.width)
     val srcH = (size.height / scale).toInt().coerceIn(1, img.height)
     drawImage(
         img,
-        srcOffset = IntOffset((img.width - srcW) / 2, (img.height - srcH) / 2),
+        srcOffset = IntOffset(
+            ((img.width - srcW) * Wallpaper.focusX.value.coerceIn(0f, 1f)).toInt(),
+            ((img.height - srcH) * Wallpaper.focusY.value.coerceIn(0f, 1f)).toInt(),
+        ),
         srcSize = IntSize(srcW, srcH),
         dstSize = IntSize(size.width.toInt(), size.height.toInt()),
         alpha = alpha,
@@ -225,6 +244,18 @@ fun WallpaperPicker() {
     if (img != null) {
         WallpaperSlider("Saydamlık", "Silik", "Net", Wallpaper.opacity.value, 0f..1f) { v, done ->
             if (done) Wallpaper.setOpacity(context, v) else Wallpaper.opacity.value = v
+        }
+        // Bigger, then which part: to leave out a bar or an edge of the picture.
+        key(img) {
+            WallpaperSlider("Yakınlaştır", "Tümü", "Yakın", Wallpaper.zoom.value, 1f..3f) { v, done ->
+                if (done) Wallpaper.setZoom(context, v) else Wallpaper.zoom.value = v
+            }
+            WallpaperSlider("Dikey konum", "Üst", "Alt", Wallpaper.focusY.value, 0f..1f) { v, done ->
+                if (done) Wallpaper.setFocusY(context, v) else Wallpaper.focusY.value = v
+            }
+            WallpaperSlider("Yatay konum", "Sol", "Sağ", Wallpaper.focusX.value, 0f..1f) { v, done ->
+                if (done) Wallpaper.setFocusX(context, v) else Wallpaper.focusX.value = v
+            }
         }
         Text(
             "Geçiş",
