@@ -139,13 +139,6 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         // The icon buttons (archive, delete, unsubscribe...) sit at the top right, after the time.
         val icons = entry.actions.filter { it.icon != null }.take(4)
         SourceLine(
-            trailing = if (icons.isEmpty()) null else {
-                @Composable {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        icons.forEach { action -> IconActionButton(action, onSettled = poof) }
-                    }
-                }
-            },
             entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent, entry.meta, onDark = dark,
             metaContent = aiStatus?.let { c -> @Composable { AiStatus(c) } } ?: page?.let { p ->
                 @Composable {
@@ -157,6 +150,13 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 220.dp),
                     )
+                }
+            },
+            trailing = if (icons.isEmpty()) null else {
+                @Composable {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        icons.forEach { action -> IconActionButton(action, onSettled = poof) }
+                    }
                 }
             },
         )
