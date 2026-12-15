@@ -610,7 +610,9 @@ class RealContentRepository(private val context: Context) {
         entries += runCatching { buildVideoEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildFilesEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildCallLogEntries() }.getOrDefault(emptyList())
-        entries += runCatching { buildSmsEntries() }.getOrDefault(emptyList())
+        // SMS come as the messages app's own notifications (one chat card each, while unread); read
+        // straight from the phone's SMS box only when Ando cannot see notifications.
+        if (!isNotificationAccessEnabled()) entries += runCatching { buildSmsEntries() }.getOrDefault(emptyList())
         // No app gets a card just for having been opened (buildAppUsageEntries is no longer used):
         // the feed holds what arrived or what is waiting, and Chrome pages come from their own visits.
         return collapseThreads(entries.distinctBy { it.key }.sortedByDescending { it.timestampMillis })
@@ -881,6 +883,7 @@ class RealContentRepository(private val context: Context) {
     /** Notifications from every other app: one plain card each, with its reply box and buttons while they still work. */
     private fun buildOtherNotificationEntries(notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
         val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
+        val defaultSms = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
         return notifications.filterKeys { it !in AppCatalog.trackedNotificationPackages && it != context.packageName }
             .flatMap { (pkg, list) ->
                 if (!isInstalled(pkg)) return@flatMap emptyList()
@@ -897,7 +900,12 @@ class RealContentRepository(private val context: Context) {
                         meta = relativeTime(n.whenMillis) + (n.subText?.takeIf { social }?.let { " · $it" } ?: ""), timestampMillis = n.whenMillis,
                         // A message from a person (an Instagram DM, Messenger, Signal…) is a chat card:
                         // their picture, the conversation, and a reply box while the app allows answering.
-                        content = if (n.isMessage) {
+                        content = if (n.isMessage && pkg == defaultSms) {
+                            // An SMS: a code shows as a code card, anything else as a chat.
+                            val otp = if (OTP_HINT.containsMatchIn(n.text)) OTP_DIGITS.find(n.text)?.groupValues?.get(1) else null
+                            if (otp != null) EntryContent.Sms(n.title.ifBlank { name }, n.text, outgoing = false, otpCode = otp)
+                            else chatContent(n, n.title.ifBlank { name })
+                        } else if (n.isMessage) {
                             chatContent(n, n.title.ifBlank { name })
                         } else if (social) {
                             socialContent(pkg, name, n)
@@ -1773,13 +1781,14 @@ class RealContentRepository(private val context: Context) {
         runCatching {
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
-                arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE),
+                arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ),
                 null, null, "${Telephony.Sms.DATE} DESC",
             )?.use { cursor ->
                 val addressCol = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
                 val bodyCol = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
                 val dateCol = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
                 val typeCol = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
+                val readCol = cursor.getColumnIndex(Telephony.Sms.READ)
                 var rows = 0
                 while (cursor.moveToNext() && items.size < 12 && rows++ < 300) {
                     val address = cursor.getString(addressCol)
@@ -1792,6 +1801,8 @@ class RealContentRepository(private val context: Context) {
                         continue
                     }
                     val answered = address?.let { pendingOwn.remove(it) }.orEmpty()
+                    // Only what is still unread is a card.
+                    if (readCol >= 0 && cursor.getInt(readCol) != 0) continue
                     val otp = if (!outgoing && OTP_HINT.containsMatchIn(body)) OTP_DIGITS.find(body)?.groupValues?.get(1) else null
                     items += TimelineEntry(
                         key = "sms-$dateMillis-$address",
