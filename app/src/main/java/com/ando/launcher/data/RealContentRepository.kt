@@ -2000,6 +2000,25 @@ class RealContentRepository(private val context: Context) {
 /** The second row of the top bar: one button per kind of app, showing the one opened last. */
 internal val CATEGORY_ACTIONS = listOf("maps", "calendar_add", "mail", "youtube", "bank", "social")
 
+/** The order you put the second row's buttons in (hold one and drag it), kept across restarts. */
+object CategoryOrder {
+    private const val PREFS = "ando_settings"
+    private const val KEY = "category_order"
+    val order = androidx.compose.runtime.mutableStateOf(CATEGORY_ACTIONS)
+
+    fun load(context: Context) {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+            ?.split(',')?.filter { it in CATEGORY_ACTIONS }.orEmpty()
+        // Buttons added in a later version join at the end.
+        order.value = saved + CATEGORY_ACTIONS.filterNot { it in saved }
+    }
+
+    fun set(context: Context, ids: List<String>) {
+        order.value = ids
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, ids.joinToString(",")).apply()
+    }
+}
+
 private val MAP_APPS = listOf(
     "com.google.android.apps.maps", "com.waze", "ru.yandex.yandexmaps", "com.here.app.maps", "net.osmand", "com.apple.android.maps",
 )

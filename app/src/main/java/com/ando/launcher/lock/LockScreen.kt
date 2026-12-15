@@ -128,7 +128,8 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
     // The same buttons in the same places as on home.
     val barActions = remember(actions) { listOf("camera", "music").mapNotNull { id -> actions.firstOrNull { it.id == id } } }
     val barEndActions = remember(actions) { actions.filter { it.id == "files_browse" } }
-    val topActions = remember(actions) { com.ando.launcher.data.CATEGORY_ACTIONS.mapNotNull { id -> actions.firstOrNull { it.id == id } } }
+    val categoryOrder = com.ando.launcher.data.CategoryOrder.order.value
+    val topActions = remember(actions, categoryOrder) { categoryOrder.mapNotNull { id -> actions.firstOrNull { it.id == id } } }
     val middle = remember { com.ando.launcher.ui.TalkState() }
     val statusBar = with(LocalDensity.current) {
         val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")

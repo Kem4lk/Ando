@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1151,8 +1152,11 @@ fun QuickActionsGrid(
     onGrantPermission: (String) -> Unit,
     /** 1 = shown, 0 = tucked away; read only while drawing. The icons follow it one after another, left to right. */
     reveal: () -> Float = { 1f },
+    /** Held and dragged, a button changes places; the new order (ids) when it is let go. */
+    onReorder: ((List<String>) -> Unit)? = null,
 ) {
     val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+    val view = androidx.compose.ui.platform.LocalView.current
     // All in one row across, no frames: the icons themselves grow to fill the width, evenly spaced.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val row = actions.take(8)
@@ -1166,28 +1170,77 @@ fun QuickActionsGrid(
             if (DockShared.rowBox.value != box) DockShared.rowBox.value = box
             if (DockShared.rowGap.value != spread) DockShared.rowGap.value = spread
         }
+        val step = with(androidx.compose.ui.platform.LocalDensity.current) { (box + spread).toPx() }
+        // While one is dragged, the row follows the order as it is being changed.
+        val ids = row.map { it.id }
+        var working by androidx.compose.runtime.remember(ids) { androidx.compose.runtime.mutableStateOf(ids) }
+        var dragging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+        var dragX by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        val byId = row.associateBy { it.id }
         Row(
             horizontalArrangement = if (n > 1) Arrangement.SpaceBetween else Arrangement.Center,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            row.forEachIndexed { i, action ->
+            working.mapNotNull { byId[it] }.forEachIndexed { i, action ->
                 val missing = action.missingPermission
+                val held = dragging == action.id
+                val grow by androidx.compose.animation.core.animateFloatAsState(if (held) 1.14f else 1f, label = "hold")
                 Box(
                     modifier = Modifier
+                        .zIndex(if (held) 1f else 0f)
                         .graphicsLayer {
                             // A wave: each icon starts a little after the one to its left.
                             val p = reveal()
                             val local = (p * 1.5f - 0.5f * i / (n - 1).coerceAtLeast(1)).coerceAtMost(1.15f)
                             val shown = local.coerceIn(0f, 1f)
                             alpha = shown * shown
-                            val sc = 0.55f + 0.45f * local.coerceAtLeast(0f)
+                            val sc = (0.55f + 0.45f * local.coerceAtLeast(0f)) * grow
                             scaleX = sc
                             scaleY = sc
                             translationY = -(1f - shown) * lift
+                            if (held) translationX = dragX
                         }
                         .size(box)
                         .clip(RoundedCornerShape(box * 0.28f))
-                        .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() },
+                        .clickable { if (missing != null) onGrantPermission(missing) else action.onClick() }
+                        .then(
+                            if (onReorder == null) Modifier else Modifier.pointerInput(action.id) {
+                                androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragging = action.id
+                                        dragX = 0f
+                                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragX += amount.x
+                                        val list = working.toMutableList()
+                                        val at = list.indexOf(action.id)
+                                        // Past half a place: it swaps with its neighbour.
+                                        if (dragX > step / 2 && at < list.lastIndex) {
+                                            list[at] = list[at + 1]; list[at + 1] = action.id
+                                            working = list
+                                            dragX -= step
+                                            view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                        } else if (dragX < -step / 2 && at > 0) {
+                                            list[at] = list[at - 1]; list[at - 1] = action.id
+                                            working = list
+                                            dragX += step
+                                            view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        dragging = null
+                                        dragX = 0f
+                                        if (working != ids) onReorder(working)
+                                    },
+                                    onDragCancel = {
+                                        dragging = null
+                                        dragX = 0f
+                                    },
+                                )
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.

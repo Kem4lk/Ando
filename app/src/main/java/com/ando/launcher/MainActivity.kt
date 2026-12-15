@@ -1053,7 +1053,10 @@ fun LauncherScreen(
     // Dosyalar sits on the right, beside the weather.
     val barEndActions = remember(quickActions) { quickActions.filter { it.id == "files_browse" } }
     // Haritalar, takvim, e-posta, video, banka, sosyal medya: each shows the app of that kind used last.
-    val topActions = remember(quickActions) { com.ando.launcher.data.CATEGORY_ACTIONS.mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember { com.ando.launcher.data.CategoryOrder.load(context.applicationContext) }
+    val categoryOrder = com.ando.launcher.data.CategoryOrder.order.value
+    val topActions = remember(quickActions, categoryOrder) { categoryOrder.mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     val pullModifier = Modifier
         .pointerInput(threshold) {
         awaitEachGesture {
@@ -1268,7 +1271,10 @@ fun LauncherScreen(
                 },
             ) {
                 Box(Modifier.padding(top = 14.dp)) {
-                    QuickActionsGrid(actions = topActions, onGrantPermission = onGrantPermission, reveal = { appsReveal.value })
+                    QuickActionsGrid(
+                        actions = topActions, onGrantPermission = onGrantPermission, reveal = { appsReveal.value },
+                        onReorder = { ids -> com.ando.launcher.data.CategoryOrder.set(context.applicationContext, ids) },
+                    )
                 }
             }
         }
