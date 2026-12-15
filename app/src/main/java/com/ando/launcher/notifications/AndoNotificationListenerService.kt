@@ -36,6 +36,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
         MediaSessionManager.OnActiveSessionsChangedListener { controllers -> updateControllers(controllers.orEmpty()) }
 
     override fun onListenerConnected() {
+        com.ando.launcher.data.Privacy.load(applicationContext)
         super.onListenerConnected()
         NotificationStore.loadFromDisk(applicationContext)
         MediaHistoryStore.loadFromDisk(applicationContext)

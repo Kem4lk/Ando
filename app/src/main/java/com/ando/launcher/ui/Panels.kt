@@ -58,6 +58,8 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
@@ -339,6 +341,8 @@ fun TopBar(
         }
         // The weather, on the right just before the time: the temperature, then its icon (as inside apps); a tap
         // opens the weather app.
+        // "Tamamen cihazda": no forecast is fetched, so there is no weather to show.
+        if (!com.ando.launcher.data.Privacy.onDeviceOnly.value) {
         val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
         val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
         val weatherTile = BarFrameStore.tile(WEATHER_ACCENT)
@@ -377,6 +381,7 @@ fun TopBar(
                 }
             }
         }
+        }
         // The time, in the same frame as the buttons beside it (round or rounded, plain, glass or
         // coloured, or none), the same height.
         val clockFramed = BarFrameStore.shape.value != BarFrameShape.NONE
@@ -412,7 +417,7 @@ fun TopBar(
 }
 
 @Composable
-fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {}) {
+fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {}, onOpenPermissions: () -> Unit = {}) {
     val shortcuts = SettingsShortcut.values().filter { it != SettingsShortcut.ALL }
     val context = androidx.compose.ui.platform.LocalContext.current
     // Rotation lock is a switch right here: lit while the screen is locked from turning.
@@ -466,7 +471,9 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
             }
             Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
         }
-        DockEverywherePicker()
+        // The dock over apps needs screen reading, which the Play version does not have.
+        if (!com.ando.launcher.data.Privacy.playBuild) DockEverywherePicker()
+        PrivacySettings(onOpenPermissions)
         // Apps and kinds of notification left out from the cards' menus, to bring back.
         MutedNotificationsSettings()
         Row(
@@ -482,6 +489,65 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
             Icon(Icons.Filled.Settings, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(21.dp))
             Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = AndoBackground, modifier = Modifier.padding(start = 10.dp).weight(1f))
             Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * Ayarlar: what Ando may use (İzinler) and what may leave the phone. "Tamamen cihazda" stops every
+ * look-up and hand-off; the Play version has no internet at all, so there it is simply stated.
+ */
+@Composable
+private fun PrivacySettings(onOpenPermissions: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val play = com.ando.launcher.data.Privacy.playBuild
+    val onDevice = com.ando.launcher.data.Privacy.onDeviceOnly.value
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 10.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .clickable(onClick = onOpenPermissions)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(21.dp))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("İzinler", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+            Text("Her biri isteğe bağlı; ne işe yaradığı yanında yazar", style = MaterialTheme.typography.labelMedium, color = AndoTextSecondary)
+        }
+        Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .then(if (play) Modifier else Modifier.clickable { com.ando.launcher.data.Privacy.set(context, !onDevice) })
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(Icons.Filled.Lock, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(21.dp))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("Tamamen cihazda", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+            Text(
+                when {
+                    play -> "Bu sürüm internete hiç bağlanamaz; hiçbir şey telefondan çıkmaz"
+                    onDevice -> "Hiçbir şey telefondan çıkmıyor: hava durumu, site ikonları ve sesle Claude'a gönderme kapalı"
+                    else -> "Ando'nun sunucusu yok, hiçbir şey toplanmaz. Açınca hava durumu, site ikonları ve sesle Claude'a gönderme de kapanır"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextSecondary,
+            )
+        }
+        if (!play) {
+            androidx.compose.material3.Switch(
+                checked = onDevice,
+                onCheckedChange = { com.ando.launcher.data.Privacy.set(context, it) },
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }
@@ -1277,28 +1343,48 @@ fun QuickActionsGrid(
 }
 
 @Composable
-fun PermissionBanner(missing: List<PermissionItem>, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+fun PermissionBanner(missing: List<PermissionItem>, onGrant: (String) -> Unit, onMore: () -> Unit) {
+    // Only the one access the home needs is asked for here; everything else is asked when a
+    // feature first needs it, or from Ayarlar → İzinler.
+    if (missing.none { it.id == com.ando.launcher.data.NOTIFICATION_ACCESS }) return
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFFF2542D))
-            .clickable { onClick() }
+            .background(AndoSoft)
             .padding(16.dp),
     ) {
-        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text("${missing.size} izin eksik", style = MaterialTheme.typography.titleSmall, color = Color.White)
-            Text(
-                missing.joinToString(", ") { it.title },
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.88f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFF2542D)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text("Bildirimler kart olsun", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+                Text(
+                    "Mesajlar, müzik ve canlı etkinlikler burada toplanır. Okunanlar telefonda kalır, hiçbir yere gönderilmez.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AndoTextSecondary,
+                )
+            }
         }
-        Pill("Aç", background = Color.White, content = Color(0xFFC2410C))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        ) {
+            if (missing.size > 1) {
+                Text(
+                    "Diğer izinler",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AndoTextSecondary,
+                    modifier = Modifier.clip(CircleShape).clickable(onClick = onMore).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            Pill("Aç", background = AndoTextPrimary, content = AndoBackground, onClick = { onGrant(com.ando.launcher.data.NOTIFICATION_ACCESS) })
+        }
     }
 }
 

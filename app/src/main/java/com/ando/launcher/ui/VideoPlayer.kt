@@ -26,6 +26,7 @@ object VideoIds {
 
     fun find(title: String, channel: String): String? {
         cache[title]?.let { return it }
+        if (!com.ando.launcher.data.Privacy.networkAllowed()) return null
         return runCatching {
             val query = URLEncoder.encode(listOf(title, channel).filter { it.isNotBlank() }.joinToString(" "), "UTF-8")
             val connection = URL("https://www.youtube.com/results?search_query=$query").openConnection() as HttpURLConnection

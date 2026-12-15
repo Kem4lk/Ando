@@ -55,13 +55,21 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build debug APK
-        run: ./gradlew assembleRelease --stacktrace "-PciBuildNumber=${{ github.run_number }}"
+        run: ./gradlew assembleFullRelease assemblePlayRelease --stacktrace "-PciBuildNumber=${{ github.run_number }}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ando-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/full/release/app-full-release.apk
+          if-no-files-found: error
+
+      - name: Upload Play APK
+        # The Play Store build: no internet, no screen reading, SMS, call log or self-update.
+        uses: actions/upload-artifact@v4
+        with:
+          name: ando-play-apk
+          path: app/build/outputs/apk/play/release/app-play-release.apk
           if-no-files-found: error
 
       - name: Publish APK as a release asset
@@ -71,8 +79,10 @@ jobs:
           tag="apk-${{ github.run_id }}"
           version="1.0.${{ github.run_number }}"
           apkName="ando-v${version}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$apkName"
-          gh release create "$tag" "$apkName" \
+          playName="ando-play-v${version}.apk"
+          cp app/build/outputs/apk/full/release/app-full-release.apk "$apkName"
+          cp app/build/outputs/apk/play/release/app-play-release.apk "$playName"
+          gh release create "$tag" "$apkName" "$playName" \
             --repo "${{ github.repository }}" \
             --title "Ando v${version} (debug)" \
             --notes "Automated debug build from ${{ github.sha }}." \
@@ -85,7 +95,7 @@ jobs:
         # Contents API instead, which has no such redirect.
         run: |
           set -e
-          apk="app/build/outputs/apk/release/app-release.apk"
+          apk="app/build/outputs/apk/full/release/app-full-release.apk"
           version="1.0.${{ github.run_number }}"
           filename="ando-v${version}.apk"
           sha256=$(sha256sum "$apk" | awk '{print $1}')

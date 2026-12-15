@@ -19,6 +19,26 @@ android {
         versionName = if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0-dev"
     }
 
+    // Two versions from one code base:
+    //  - full: everything (screen reading for the lock screen and the dock over apps, SMS and
+    //    call log, self-update from this project's releases); installed by hand.
+    //  - play: for the Play Store. No internet permission at all (nothing can leave the phone),
+    //    no screen reading, SMS, call log, all-files access or self-update: only notification
+    //    access and the usual permission dialogs. Its own id, so both can sit on one phone.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("full") {
+            dimension = "dist"
+            buildConfigField("boolean", "PLAY", "false")
+        }
+        create("play") {
+            dimension = "dist"
+            applicationIdSuffix = ".play"
+            versionNameSuffix = "-play"
+            buildConfigField("boolean", "PLAY", "true")
+        }
+    }
+
     // One fixed signing key, kept in the repository, so every build carries the same
     // signature and a new APK installs over the old one — which is what lets the app update
     // itself. The key is public (this repository is), which is acceptable here because the
@@ -62,6 +82,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {

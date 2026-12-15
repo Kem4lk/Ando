@@ -101,6 +101,8 @@ object PageInfoStore {
 
     /** The final address (after redirects) and up to [limit] bytes of the body. */
     private fun get(url: String, limit: Int, language: String = "tr-TR,tr;q=0.9,en;q=0.8"): Pair<String, ByteArray> {
+        // "Tamamen cihazda" (and the Play version): nothing is looked up; the cards fall back to letters.
+        if (!Privacy.networkAllowed()) throw java.io.IOException("on device only")
         var address = url
         repeat(5) {
             val connection = (URL(address).openConnection() as HttpURLConnection).apply {

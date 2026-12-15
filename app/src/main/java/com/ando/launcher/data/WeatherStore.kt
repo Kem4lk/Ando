@@ -32,6 +32,8 @@ object WeatherStore {
 
     /** The weather known now; starts a refresh (at most every 30 minutes, a failure retried after 5). */
     fun current(context: Context): Now? {
+        // "Tamamen cihazda" (and the Play version): the weather is never looked up.
+        if (!Privacy.networkAllowed()) return null
         val now = System.currentTimeMillis()
         if (cached != null && now - fetchedAt < 30 * 60_000L) return cached
         if (now - triedAt < 5 * 60_000L) return cached

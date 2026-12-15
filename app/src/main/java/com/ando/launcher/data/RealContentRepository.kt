@@ -168,6 +168,19 @@ class RealContentRepository(private val context: Context) {
         else -> listOf(id)
     }
 
+    /**
+     * Whether a permission is offered at all: the Play version has no SMS, call log, all-files,
+     * screen reading or self-update, and with "Tamamen cihazda" there is no weather to locate.
+     */
+    private fun offeredHere(id: String): Boolean {
+        val play = Privacy.playBuild
+        return when (id) {
+            SCREEN_READER_ACCESS, Manifest.permission.READ_CALL_LOG, PERM_SMS, MANAGE_STORAGE_ACCESS -> !play
+            INSTALL_ACCESS, Manifest.permission.ACCESS_COARSE_LOCATION -> !play && Privacy.networkAllowed()
+            else -> true
+        }
+    }
+
     fun buildPermissionItems(): List<PermissionItem> = listOf(
         PermissionItem(NOTIFICATION_ACCESS, "Bildirimler", "Mesajlar, canlı bildirimler, müzik", Icons.Filled.NotificationsActive, Color(0xFFF2542D), isNotificationAccessEnabled()),
         PermissionItem(Manifest.permission.RECORD_AUDIO, "Mikrofon", "Sesle yanıt yazmak için", Icons.Filled.Mic, Color(0xFFE0382B), hasPermission(Manifest.permission.RECORD_AUDIO)),
@@ -181,7 +194,7 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(Manifest.permission.READ_CALENDAR, "Takvim", "Aramada etkinlikleri bulmak için", Icons.Filled.Event, Color(0xFFEA4335), hasPermission(Manifest.permission.READ_CALENDAR)),
         PermissionItem(MANAGE_STORAGE_ACCESS, "Dosyalar", "İndirilenler ve belgeler", Icons.Filled.FolderOpen, Color(0xFFE89A0C), hasFilesAccess()),
         PermissionItem(INSTALL_ACCESS, "Otomatik güncelleme", "Yeni sürümleri kendiliğinden kurar", Icons.Filled.SystemUpdate, Color(0xFF7B5CFA), Updater.canInstall(context)),
-    )
+    ).filter { offeredHere(it.id) }
 
     /** Real name + icon of any installed app (used for live notification cards). */
     fun appIdentity(packageName: String): Pair<String, ImageBitmap?> = realAppIdentity(packageName, packageName)
@@ -443,6 +456,8 @@ class RealContentRepository(private val context: Context) {
                 return "${app.second} açıldı"
             }
         }
+        // "Tamamen cihazda": what the phone cannot do itself stays here, nothing is handed on.
+        if (!Privacy.handoffAllowed()) return "Bunu telefonda yapamıyorum"
         // Everything else: Claude, as a new chat.
         val claude = "com.anthropic.claude".takeIf { isInstalled(it) } ?: lastAiApp()?.first
         if (claude != null) {
@@ -455,6 +470,7 @@ class RealContentRepository(private val context: Context) {
 
     /** Today's weather where the phone is, or a hint to allow location. */
     private fun weatherContent(): EntryContent.Generic? {
+        if (!Privacy.networkAllowed()) return null
         if (!WeatherStore.hasLocation(context)) return EntryContent.Generic("Hava durumu", "Görmek için Ayarlar'dan konum izni ver", weather = true)
         val w = WeatherStore.current(context) ?: return null
         val range = if (w.high != null && w.low != null) "En yüksek ${w.high}° · en düşük ${w.low}°" else ""

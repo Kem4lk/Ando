@@ -359,6 +359,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.BarIconStyleStore.load(applicationContext)
         com.ando.launcher.ui.BarFrameStore.load(applicationContext)
         com.ando.launcher.ui.Wallpaper.load(applicationContext)
+        com.ando.launcher.data.Privacy.load(applicationContext)
         com.ando.launcher.ui.DockShared.load(applicationContext)
         com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)
         com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
@@ -649,7 +650,7 @@ class MainActivity : ComponentActivity() {
                                 )
                         },
                     ) {
-                        SettingsPage(onOpen = { shortcut -> openSettings(shortcut) }, onClose = { settingsOpen = false })
+                        SettingsPage(onOpen = { shortcut -> openSettings(shortcut) }, onClose = { settingsOpen = false }, onOpenPermissions = { permissionsOpen = true })
                     }
 
                     // And from the left edge, dragged right: the widget page.
@@ -1166,8 +1167,8 @@ fun LauncherScreen(
         if (SHOW_CONTACTS && whatsAppContacts.isNotEmpty()) {
             item(key = "contacts") { ContactsStrip(contacts = whatsAppContacts) }
         }
-        if (missingPermissions.isNotEmpty()) {
-            item(key = "banner-permissions") { PermissionBanner(missingPermissions, onOpenPermissions) }
+        if (missingPermissions.any { it.id == NOTIFICATION_ACCESS }) {
+            item(key = "banner-permissions") { PermissionBanner(missingPermissions, onGrantPermission, onOpenPermissions) }
         }
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
             item(key = "empty") {
@@ -1415,7 +1416,7 @@ internal fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composa
 
 /** Settings as a full page: the title and a close button on top, everything below it scrolling. */
 @Composable
-private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit) {
+private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit, onOpenPermissions: () -> Unit = {}) {
     // Ayarlar, and one level deeper, Görünüm (back goes up a level first).
     var look by remember { mutableStateOf(false) }
     BackHandler(enabled = look) { look = false }
@@ -1501,7 +1502,7 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
                     .navigationBarsPadding()
                     .padding(bottom = 24.dp),
             ) {
-                if (deeper) com.ando.launcher.ui.LookSettings() else SettingsSheet(onOpen, onOpenLook = { look = true })
+                if (deeper) com.ando.launcher.ui.LookSettings() else SettingsSheet(onOpen, onOpenLook = { look = true }, onOpenPermissions = onOpenPermissions)
             }
             }
         }

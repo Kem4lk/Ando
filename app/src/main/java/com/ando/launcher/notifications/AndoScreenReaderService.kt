@@ -149,6 +149,7 @@ class AndoScreenReaderService : AccessibilityService() {
     private var headsUpGuard: HeadsUpGuard? = null
 
     override fun onServiceConnected() {
+        com.ando.launcher.data.Privacy.load(applicationContext)
         super.onServiceConnected()
         instance = this
         com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The Play version: what the full version declares, less everything Play keeps for special
+    cases or that could send anything off the phone. Merged over src/main/AndroidManifest.xml.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- No internet at all: nothing Ando sees can leave the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Kept by Play for the default SMS and phone apps; notifications bring SMS and missed calls. -->
+    <uses-permission android:name="android.permission.READ_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" tools:node="remove" />
+    <!-- Recent files come from the photo picker and the files app instead. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- Play updates the app. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:node="remove" />
+    <!-- The weather needs the internet, which this version does not have. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+
+    <application>
+        <!-- No screen reading: no lock screen, dock over apps or shade guard of Ando's own. -->
+        <service
+            android:name=".notifications.AndoScreenReaderService"
+            tools:node="remove" />
+        <receiver
+            android:name=".update.UpdateReceiver"
+            tools:node="remove" />
+    </application>
+</manifest>
