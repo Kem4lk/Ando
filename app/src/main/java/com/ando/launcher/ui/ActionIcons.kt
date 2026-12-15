@@ -337,6 +337,11 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         listOf("M22 20h56a12 12 0 0 1 12 12v36a12 12 0 0 1-12 12h-56a12 12 0 0 1-12-12v-36a12 12 0 0 1 12-12z"),
         listOf("M16 33l34 24l34-24" to 6f),
     )
+    // A heart: social media.
+    "social" -> FilledGlyph(
+        listOf("M50 84C20 62 10 46 10 32a18 18 0 0 1 40-6a18 18 0 0 1 40 6c0 14-10 30-40 52z"),
+        emptyList(),
+    )
     "youtube" -> FilledGlyph(
         listOf("M26 22h48a16 16 0 0 1 16 16v24a16 16 0 0 1-16 16h-48a16 16 0 0 1-16-16v-24a16 16 0 0 1 16-16z"),
         // Stroked wide enough to fill the small triangle completely.
@@ -415,6 +420,7 @@ private fun linePaths(id: String): List<String> = when (id) {
         "M21 22h58a9 9 0 0 1 9 9v38a9 9 0 0 1-9 9h-58a9 9 0 0 1-9-9v-38a9 9 0 0 1 9-9z",
         "M14 31l36 26l36-26",
     )
+    "social" -> listOf("M50 84C20 62 10 46 10 32a18 18 0 0 1 40-6a18 18 0 0 1 40 6c0 14-10 30-40 52z")
     "youtube" -> listOf(
         "M24 24h52a12 12 0 0 1 12 12v28a12 12 0 0 1-12 12h-52a12 12 0 0 1-12-12v-28a12 12 0 0 1 12-12z",
         "M43 39v22l18-11z",

@@ -333,7 +333,7 @@ class MainActivity : ComponentActivity() {
         useFastestRefreshRate()
         // The instant the status bar shows (a swipe from the top), it is hidden again.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
-            if (insets.isVisible(WindowInsetsCompat.Type.statusBars())) view.post { hideStatusBar() }
+            if (insets.isVisible(WindowInsetsCompat.Type.statusBars()) || insets.isVisible(WindowInsetsCompat.Type.navigationBars())) view.post { hideStatusBar() }
             androidx.core.view.ViewCompat.onApplyWindowInsets(view, insets)
         }
         // Returning home shows the home screen in place: no zoom or fade of its own.
@@ -741,11 +741,9 @@ class MainActivity : ComponentActivity() {
     /** Ando's own screens never show the status bar or the home bar; the camera cutout keeps its gap. */
     private fun hideStatusBar() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            // Only the status bar is hidden. The navigation bar is left in place but see-through:
-            // hidden, a swipe up from the bottom edge brought back both bars for a moment; in place,
-            // that swipe is just the home gesture and nothing shows.
-            hide(WindowInsetsCompat.Type.statusBars())
-            show(WindowInsetsCompat.Type.navigationBars())
+            // Both bars are hidden, the home bar (gesture handle) too. A swipe up from the bottom
+            // edge can still bring them out for a moment; the listener below puts them away again.
+            hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
             // A swipe down from the top always brings the status bar out (no app can stop that).
             // In this mode Ando is told the moment it appears, and puts it straight away again
             // (below), instead of it lingering for seconds as a "peek".
@@ -766,7 +764,7 @@ class MainActivity : ComponentActivity() {
     private val barsWatch = object : Runnable {
         override fun run() {
             val insets = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
-            if (insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == true) {
+            if (insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == true || insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) == true) {
                 hideStatusBar()
             }
             window.decorView.postDelayed(this, 1000)
@@ -1049,7 +1047,8 @@ fun LauncherScreen(
     val barActions = remember(quickActions) { listOf("camera", "sms_new", "music").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     // Music sits with them on the left.
     val barEndActions = emptyList<QuickAction>()
-    val topActions = remember(quickActions) { quickActions.filter { it.id !in setOf("web", "phone_dial", "camera", "sms_new", "music") } }
+    // Haritalar, takvim, e-posta, video, banka, sosyal medya: each shows the app of that kind used last.
+    val topActions = remember(quickActions) { com.ando.launcher.data.CATEGORY_ACTIONS.mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     val pullModifier = Modifier
         .pointerInput(threshold) {
         awaitEachGesture {

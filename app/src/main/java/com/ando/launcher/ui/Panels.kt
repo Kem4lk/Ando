@@ -1173,7 +1173,16 @@ fun QuickActionsGrid(
                     contentAlignment = Alignment.Center,
                 ) {
                     // Icon only: the label is kept for screen readers. A faded icon means a permission is missing.
-                    ActionIcon(
+                    // A category button shows the real icon of the app it opens, as the dock does.
+                    val picked = action.appIcon
+                    if (action.appPicked && picked != null) {
+                        androidx.compose.foundation.Image(
+                            picked,
+                            contentDescription = action.label,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(box * 0.76f * 1.25f).clip(RoundedCornerShape(28)),
+                        )
+                    } else ActionIcon(
                         id = action.id,
                         accent = action.accent,
                         style = ActionIconStyleStore.current.value,

@@ -148,6 +148,8 @@ data class QuickAction(
     val missingPermission: String? = null,
     /** The icon of the app this action opens, for the "Uygulama" icon set. */
     val appIcon: ImageBitmap? = null,
+    /** A category button (maps, mail, video...): it shows and opens the app of that kind used last. */
+    val appPicked: Boolean = false,
     val onClick: () -> Unit,
 )
 

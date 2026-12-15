@@ -590,14 +590,8 @@ class RealContentRepository(private val context: Context) {
         entries += runCatching { buildFilesEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildCallLogEntries() }.getOrDefault(emptyList())
         entries += runCatching { buildSmsEntries() }.getOrDefault(emptyList())
-        // Every other app you opened: one card each, unless the app already has a card from that visit.
-        if (hasUsageAccess()) {
-            entries += runCatching { buildAppUsageEntries() }.getOrDefault(emptyList()).filterNot { opened ->
-                // Weather and Chrome visits carry other content: their start is their time.
-                val start = (opened.content as? EntryContent.AppOpened)?.startMillis ?: opened.timestampMillis
-                entries.any { it.appName == opened.appName && it.timestampMillis >= start - 60_000 }
-            }
-        }
+        // No app gets a card just for having been opened (buildAppUsageEntries is no longer used):
+        // the feed holds what arrived or what is waiting, and Chrome pages come from their own visits.
         return collapseThreads(entries.distinctBy { it.key }.sortedByDescending { it.timestampMillis })
     }
 
@@ -1321,13 +1315,7 @@ class RealContentRepository(private val context: Context) {
 
     /** An installed bank app: a known Turkish bank, or any app whose name says bank. */
     private fun bankApp(): String? {
-        val launchable = runCatching {
-            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        }.getOrDefault(emptyList()).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }.distinctBy { it.first }
-        val tr = java.util.Locale("tr")
-        val banks = launchable.filter { (pkg, label) ->
-            pkg in KNOWN_BANKS || label.lowercase(tr).let { l -> "bank" in l || "banka" in l || "enpara" in l || "cepte" in l || "şube" in l }
-        }.map { it.first }
+        val banks = bankApps()
         if (banks.size <= 1) return banks.firstOrNull()
         val used = runCatching {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
@@ -1337,11 +1325,21 @@ class RealContentRepository(private val context: Context) {
         return banks.maxByOrNull { used[it]?.totalTimeInForeground ?: 0L }
     }
 
+    private fun bankApps(): List<String> {
+        val launchable = runCatching {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        }.getOrDefault(emptyList()).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }.distinctBy { it.first }
+        val tr = java.util.Locale("tr")
+        val banks = launchable.filter { (pkg, label) ->
+            pkg in KNOWN_BANKS || label.lowercase(tr).let { l -> "bank" in l || "banka" in l || "enpara" in l || "cepte" in l || "şube" in l }
+        }.map { it.first }
+        return banks
+    }
+
     /** Runs a quick action in exactly [pkg]: the action itself where it has one, else the app. */
     private fun openInApp(id: String, pkg: String): Boolean {
         val specific = when (id) {
             "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-            "calendar_add" -> Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
             "phone_dial" -> Intent(Intent.ACTION_DIAL)
             else -> null
         }
@@ -1433,28 +1431,42 @@ class RealContentRepository(private val context: Context) {
             ?.activityInfo?.packageName?.takeUnless { it == "android" || "resolver" in it }
             ?: mostUsed(packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName } + known.filter { isInstalled(it) })
         fun installed(vararg packages: String): String? = mostUsed(packages.filter { isInstalled(it) })
+        // A category button: of the apps of that kind, the one opened last.
+        fun recent(candidates: List<String>): String? = candidates.distinct()
+            .filter { (usage[it]?.lastTimeUsed ?: 0L) > 0L && packageManager.getLaunchIntentForPackage(it) != null }
+            .maxByOrNull { usage[it]?.lastTimeUsed ?: 0L }
+        fun handlers(intent: Intent): List<String> = runCatching {
+            packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }
+        }.getOrDefault(emptyList()).filter { it != "android" && "resolver" !in it }
+        val geo = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
+        val calendarInsert = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+        val mailto = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
         return when (id) {
             "camera" -> resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
             // The browser used last (Chrome, Samsung Internet, Firefox...), else the default one.
             "web" -> lastUsedBrowser() ?: resolve(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
-            "calendar_add" -> resolve(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
+            "calendar_add" -> recent(handlers(calendarInsert) + CALENDAR_APPS)
+                ?: resolve(calendarInsert)
                 ?: installed("com.google.android.calendar", "com.samsung.android.calendar")
             "phone_dial" -> resolve(Intent(Intent.ACTION_DIAL))
                 ?: runCatching { (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage }.getOrNull()
             // Messaging means WhatsApp where it is installed; plain SMS otherwise.
             // The phone's own messages app (WhatsApp has its own button at the bottom).
             "sms_new" -> Telephony.Sms.getDefaultSmsPackage(context)
-            "mail" -> resolve(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")))
+            "mail" -> recent(handlers(mailto) + MAIL_APPS)
+                ?: resolve(mailto)
                 ?: installed("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
-            "youtube" -> installed("com.google.android.youtube")
+            "youtube" -> recent(VIDEO_APPS) ?: installed(*VIDEO_APPS.toTypedArray())
             // Every music app counts, also those that do not call themselves one (Spotify).
             "music" -> resolve(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
                 "com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music", "com.turkcell.gncplay",
                 "deezer.android.app", "com.soundcloud.android", "com.aspiro.tidal", "com.amazon.mp3", "com.sec.android.app.music",
             )
-            "bank" -> bankApp()
-            "maps" -> resolve(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")), "com.google.android.apps.maps", "ru.yandex.yandexmaps", "com.waze")
+            "bank" -> recent(bankApps()) ?: bankApp()
+            "maps" -> recent(handlers(geo) + MAP_APPS) ?: resolve(geo, *MAP_APPS.toTypedArray())
+            // Social media starts as Instagram until another one is opened.
+            "social" -> recent(SOCIAL_APPS) ?: SOCIAL_APPS.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
             "files_browse" -> installed("com.google.android.apps.nbu.files", "com.sec.android.app.myfiles", "com.google.android.documentsui")
             else -> null
         }
@@ -1845,8 +1857,8 @@ class RealContentRepository(private val context: Context) {
         actions += QuickAction("maps", "Harita", Icons.Filled.Map, Color(0xFF1A73E8)) {
             if (!launchFirst("com.google.android.apps.maps")) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")))
         }
-        actions += QuickAction("calendar_add", "Etkinlik", Icons.Filled.Event, Color(0xFF0E9AA7)) {
-            safeStart(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
+        actions += QuickAction("calendar_add", "Takvim", Icons.Filled.Event, Color(0xFF0E9AA7)) {
+            if (!openAppCategory(Intent.CATEGORY_APP_CALENDAR)) safeStart(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
         }
         actions += QuickAction("phone_dial", "Ara", Icons.Filled.Call, Color(0xFF18A058)) {
             safeStart(Intent(Intent.ACTION_DIAL))
@@ -1855,10 +1867,10 @@ class RealContentRepository(private val context: Context) {
             Telephony.Sms.getDefaultSmsPackage(context)?.let { launchPackage(it) } ?: safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:")))
         }
         // The phone's own mail and music apps, whichever they are.
-        actions += QuickAction("mail", "Posta", Icons.Filled.Public, Color(0xFF4263EB)) {
+        actions += QuickAction("mail", "E-posta", Icons.Filled.Public, Color(0xFF4263EB)) {
             if (!openAppCategory(Intent.CATEGORY_APP_EMAIL)) launchFirst("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
         }
-        actions += QuickAction("youtube", "YouTube", Icons.Filled.Public, Color(0xFFFF0033)) {
+        actions += QuickAction("youtube", "Video", Icons.Filled.Public, Color(0xFFFF0033)) {
             if (!launchFirst("com.google.android.youtube")) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")))
         }
         actions += QuickAction("music", "Müzik", Icons.Filled.Public, Color(0xFFE64980)) {
@@ -1867,6 +1879,9 @@ class RealContentRepository(private val context: Context) {
         // The phone's bank app; with several, the one used most this month.
         bankApp()?.let { bank ->
             actions += QuickAction("bank", "Banka", Icons.Filled.Public, Color(0xFF0CA678)) { launchFirst(bank) }
+        }
+        actions += QuickAction("social", "Sosyal medya", Icons.Filled.Public, Color(0xFFE1306C)) {
+            if (!launchFirst(*SOCIAL_APPS.toTypedArray())) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com")))
         }
         val hasFiles = hasFilesAccess()
         actions += QuickAction(
@@ -1905,6 +1920,7 @@ class RealContentRepository(private val context: Context) {
             val fallback = action.onClick
             action.copy(
                 appIcon = realAppIdentity(pkg, "").second,
+                appPicked = action.id in CATEGORY_ACTIONS,
                 onClick = { if (!openInApp(action.id, pkg)) fallback() },
             )
         }
@@ -1932,3 +1948,27 @@ class RealContentRepository(private val context: Context) {
         val identityCache = LruCache<String, Pair<String, ImageBitmap?>>(32)
     }
 }
+
+/** The second row of the top bar: one button per kind of app, showing the one opened last. */
+internal val CATEGORY_ACTIONS = listOf("maps", "calendar_add", "mail", "youtube", "bank", "social")
+
+private val MAP_APPS = listOf(
+    "com.google.android.apps.maps", "com.waze", "ru.yandex.yandexmaps", "com.here.app.maps", "net.osmand", "com.apple.android.maps",
+)
+private val CALENDAR_APPS = listOf(
+    "com.google.android.calendar", "com.samsung.android.calendar", "com.nothing.calendar", "com.microsoft.office.outlook",
+)
+private val MAIL_APPS = listOf(
+    "com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider",
+    "com.yahoo.mobile.client.android.mail", "ch.protonmail.android", "com.readdle.spark",
+)
+private val VIDEO_APPS = listOf(
+    "com.google.android.youtube", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus",
+    "com.blutv", "com.exxen.android", "tv.twitch.android.app", "com.mubi", "com.hbo.hbonow", "com.wbd.stream",
+    "com.google.android.apps.youtube.kids", "com.vimeo.android.videoapp",
+)
+private val SOCIAL_APPS = listOf(
+    "com.instagram.android", "com.instagram.barcelona", "com.twitter.android", "com.zhiliaoapp.musically",
+    "com.ss.android.ugc.trill", "com.facebook.katana", "com.reddit.frontpage", "com.linkedin.android",
+    "com.snapchat.android", "com.pinterest", "xyz.blueskyweb.app", "org.joinmastodon.android",
+)
