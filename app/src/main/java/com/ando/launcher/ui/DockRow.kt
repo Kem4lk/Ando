@@ -52,11 +52,12 @@ fun DockRow(
     modifier: Modifier = Modifier,
 ) {
     val style = ActionIconStyleStore.current.value
-    // The buttons grow to fill the whole width, a small gap apart (no larger than 76dp each).
+    // The buttons spread across the whole width (each at most 68dp).
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val n = left.size + right.size + 1
     val gap = 12.dp
-    val box = minOf(76.dp, (maxWidth - gap * (n - 1)) / n)
+    // 8dp under the full width's share, the row still spread edge to edge.
+    val box = minOf(76.dp, (maxWidth - gap * (n - 1)) / n) - 8.dp
     androidx.compose.runtime.SideEffect { if (DockShared.dockBox.value != box) DockShared.dockBox.value = box }
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
