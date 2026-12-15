@@ -26,6 +26,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Keep Gradle's downloads between runs, so a build doesn't fetch every dependency
+          # from Maven Central again (which answers 429 when asked too often).
+          cache: gradle
 
       - name: Install required Android SDK packages
         # GitHub's ubuntu-latest runners ship with the SDK + cmdline-tools preinstalled
