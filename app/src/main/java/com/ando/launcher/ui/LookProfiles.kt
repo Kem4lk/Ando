@@ -22,7 +22,7 @@ object LookProfiles {
         "strip_strength@app", "strip_custom_color@app", "strip_ink@app",
         "dock_match_top@app", "bottom_icon_style@app",
         // The dock's style (Görünüm → Dock).
-        "dock_frame", "dock_fill", "dock_shape", "dock_tone", "dock_opacity" "dock_middle_style", "dock_middle_color",
+        "dock_frame", "dock_fill", "dock_shape", "dock_tone", "dock_opacity", "dock_middle_style", "dock_middle_color",
     )
 
     private fun name(dark: Boolean) = if (dark) "dark" else "light"
