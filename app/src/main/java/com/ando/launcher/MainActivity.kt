@@ -1354,7 +1354,7 @@ private val SIDE_BOTTOM = 22.dp + 40.dp - 28.dp
  * the status bar's height) or roomy around the row as it is, with the chosen lower corners.
  */
 @Composable
-private fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+internal fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
     val style = com.ando.launcher.notifications.StripStyle
     val corners = style.home.corners.value
     val radius = style.home.radius.value.dp.dp

@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.edit
 import com.ando.launcher.notifications.NotificationStore
 import com.ando.launcher.ui.theme.AndoBackground
@@ -89,50 +91,52 @@ object LockScreenSettings {
 
 private data class LockNote(val app: String, val icon: androidx.compose.ui.graphics.ImageBitmap?, val title: String, val text: String, val whenMillis: Long)
 
+/**
+ * The lock screen is home itself: the same top bar, shortcut row, cards and dock, as they are
+ * now (new notifications arrive on it), only nothing on it can be used until the phone is
+ * unlocked: a tap anywhere, or a swipe up, unlocks (the fingerprint, through its clear window,
+ * unlocks straight away).
+ */
 @Composable
 internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androidx.compose.ui.geometry.Rect? = null, screenHeight: Float = 0f, appear: Float = 1f) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val repository = remember {
+        com.ando.launcher.data.DismissStore.load(context.applicationContext)
+        com.ando.launcher.data.RealContentRepository(context.applicationContext)
+    }
+    val store by NotificationStore.byPackage.collectAsState()
+    val dismissed by com.ando.launcher.data.DismissStore.state.collectAsState()
+    val prefsVersion by com.ando.launcher.notifications.NotificationPrefs.version.collectAsState()
+    val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
+    var all by remember { mutableStateOf<List<com.ando.launcher.model.TimelineEntry>>(emptyList()) }
+    LaunchedEffect(store, prefsVersion, weatherVersion) {
+        all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { repository.buildTimeline() }.getOrNull()
+        } ?: all
+    }
+    var actions by remember { mutableStateOf<List<com.ando.launcher.model.QuickAction>>(emptyList()) }
     LaunchedEffect(Unit) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(60_000 - now % 60_000 + 50)
+        actions = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { repository.buildQuickActions() }.getOrDefault(emptyList())
         }
     }
-    val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
-    val weather = remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
-    val store by NotificationStore.byPackage.collectAsState()
-    val notes = remember(store) {
-        val pm = context.packageManager
-        store.flatMap { (pkg, list) -> list.filter { it.key != null }.map { pkg to it } }
-            .sortedByDescending { it.second.whenMillis }
-            .take(4)
-            .map { (pkg, n) ->
-                val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
-                LockNote(
-                    app = info?.let { pm.getApplicationLabel(it).toString() } ?: pkg,
-                    icon = info?.let { runCatching { pm.getApplicationIcon(it).toImageBitmap() }.getOrNull() },
-                    title = n.conversationTitle ?: n.title,
-                    text = n.text,
-                    whenMillis = n.whenMillis,
-                )
-            }
+    val timeline = remember(all, dismissed) {
+        com.ando.launcher.model.groupMedia(all.filterNot { com.ando.launcher.data.DismissStore.isHidden(dismissed, it) })
     }
+    // The same buttons in the same places as on home.
+    val barActions = remember(actions) { listOf("camera", "sms_new", "music").mapNotNull { id -> actions.firstOrNull { it.id == id } } }
+    val barEndActions = remember(actions) { actions.filter { it.id == "files_browse" } }
+    val topActions = remember(actions) { com.ando.launcher.data.CATEGORY_ACTIONS.mapNotNull { id -> actions.firstOrNull { it.id == id } } }
+    val middle = remember { com.ando.launcher.ui.TalkState() }
+    val statusBar = with(LocalDensity.current) {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        (if (id > 0) context.resources.getDimensionPixelSize(id) else 0).toDp()
+    }.let { if (it < 20.dp) 28.dp else it }
+
     // Swipe up: everything follows the finger; far enough, it unlocks, else it springs back.
     val lift = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { 140.dp.toPx() }
-    // The buttons sit above the fingerprint sensor, never on it.
-    val holeLift = with(LocalDensity.current) {
-        if (hole == null || screenHeight <= 0f) {
-            0.dp
-        } else {
-            val below = (screenHeight - hole.top).toDp()
-            if (below > 300.dp) 0.dp else (below - 30.dp).coerceAtLeast(0.dp)
-        }
-    }
-    val is24 = android.text.format.DateFormat.is24HourFormat(context)
-    val tr = java.util.Locale("tr")
     Box(
         Modifier
             .fillMaxSize()
@@ -150,121 +154,98 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
                     )
                 }
             }
-            .background(AndoBackground)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            if (-lift.value > threshold) onUnlock()
-                            lift.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 300f))
-                        }
-                    },
-                    onVerticalDrag = { change, dy ->
-                        change.consume()
-                        scope.launch { lift.snapTo((lift.value + dy).coerceAtMost(0f)) }
-                    },
-                )
-            },
+            .background(AndoBackground),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
+        Box(
+            Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = lift.value * 0.6f + (1f - appear) * 32.dp.toPx()
+                    translationY = lift.value * 0.6f + (1f - appear) * 24.dp.toPx()
                     alpha = (1f - (-lift.value / (threshold * 2.2f)).coerceIn(0f, 0.7f)) * (0.25f + 0.75f * appear.coerceIn(0f, 1f))
-                    val s = 0.97f + 0.03f * appear
+                    val s = 0.98f + 0.02f * appear
                     scaleX = s
                     scaleY = s
-                }
-                .padding(horizontal = 20.dp),
+                },
         ) {
-            Spacer(Modifier.height(96.dp))
-            Text(
-                java.text.SimpleDateFormat(if (is24) "HH:mm" else "h:mm", tr).format(java.util.Date(now)),
-                fontFamily = Manrope,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 92.sp,
-                letterSpacing = (-2).sp,
-                color = AndoTextPrimary,
-            )
-            Text(
-                java.text.SimpleDateFormat("EEEE, d MMMM", tr).format(java.util.Date(now)).replaceFirstChar { it.titlecase(tr) },
-                style = MaterialTheme.typography.titleMedium,
-                color = AndoTextSecondary,
-            )
-            if (weather != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
-                    com.ando.launcher.ui.WeatherIllustration(weather.code, weather.isDay, Modifier.size(40.dp))
-                    Text(
-                        "${weather.temperature}° · ${weather.condition}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = AndoTextPrimary,
-                        modifier = Modifier.padding(start = 8.dp),
+            Column(Modifier.fillMaxSize()) {
+                val topBar: @Composable () -> Unit = {
+                    com.ando.launcher.ui.TopBar(
+                        settingsOpen = false, onToggleSettings = {},
+                        shortcuts = barActions, endShortcuts = barEndActions,
                     )
                 }
-            }
-            Spacer(Modifier.height(34.dp))
-            // What is waiting, as on home's cards: icon, app and title, then the text.
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                notes.forEach { note ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(AndoCard)
-                            .clickable { onUnlock() }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (note.icon != null) {
-                                Image(note.icon, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)))
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(note.app, style = MaterialTheme.typography.labelLarge, color = AndoTextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
-                            Text(
-                                java.text.SimpleDateFormat(if (is24) "HH:mm" else "h:mm", tr).format(java.util.Date(note.whenMillis)),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AndoTextTertiary,
-                            )
-                        }
-                        Text(
-                            note.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = AndoTextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        if (note.text.isNotBlank()) {
-                            Text(note.text, style = MaterialTheme.typography.bodyMedium, color = AndoTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                if (com.ando.launcher.notifications.StripStyle.onHome.value) {
+                    com.ando.launcher.HomeStripHeader(statusBar, topBar)
+                } else {
+                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) { topBar() }
+                }
+                if (topActions.isNotEmpty()) {
+                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                        com.ando.launcher.ui.QuickActionsGrid(actions = topActions, onGrantPermission = {})
+                    }
+                }
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    userScrollEnabled = false,
+                ) {
+                    items(timeline.size, key = { timeline[it].key }) { i ->
+                        com.ando.launcher.ui.EntryCard(timeline[i], onRequestMic = {})
                     }
                 }
             }
+            // Home's ground fading in behind the dock, as on home.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(com.ando.launcher.ui.DockShared.dockBox.value + 70.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to AndoBackground.copy(alpha = 0f),
+                            0.3f to AndoBackground.copy(alpha = 0.6f),
+                            1f to AndoBackground.copy(alpha = 0.9f),
+                        ),
+                    ),
+            )
+            com.ando.launcher.ui.DockRow(
+                left = com.ando.launcher.ui.DockShared.left.value,
+                right = com.ando.launcher.ui.DockShared.right.value,
+                middle = middle,
+                onMiddleTap = onUnlock,
+                onMiddleSpoken = { null },
+                onRequestMic = {},
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            )
         }
-        // The camera and the torch at the bottom corners, the glass unlock in the middle.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 28.dp, end = 28.dp, bottom = holeLift + 44.dp),
-        ) {
-            CornerButton(Icons.Filled.PhotoCamera, "Kamera", onCamera)
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                com.ando.launcher.ui.GlassIconButton(onClick = onUnlock, backdrop = null, size = 72.dp, description = "Kilidi aç") {
-                    Icon(Icons.Filled.LockOpen, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(26.dp))
+        // Over all of it: nothing underneath can be used while locked. A tap unlocks; so does a
+        // swipe up far enough.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    androidx.compose.foundation.gestures.detectTapGestures(onTap = { onUnlock() })
                 }
-                Text(
-                    if (hole != null) "Parmak izi ya da yukarı kaydır" else "Açmak için yukarı kaydır",
-                    style = MaterialTheme.typography.labelMedium, color = AndoTextTertiary, modifier = Modifier.padding(top = 10.dp),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            TorchButton()
-        }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                if (-lift.value > threshold) onUnlock()
+                                lift.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 300f))
+                            }
+                        },
+                        onVerticalDrag = { change, dy ->
+                            change.consume()
+                            scope.launch { lift.snapTo((lift.value + dy).coerceAtMost(0f)) }
+                        },
+                    )
+                }
+                .semantics { contentDescription = "Kilitli; açmak için dokun ya da yukarı kaydır" },
+        )
     }
 }
 
