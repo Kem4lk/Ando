@@ -153,7 +153,7 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
     Box(
         modifier = Modifier
             .padding(end = 4.dp)
-            .size(40.dp)
+            .size(38.dp)
             .then(barFrame(action.accent))
             .combinedClickable(
                 onLongClick = action.onLongClick,
@@ -209,7 +209,7 @@ fun TopBar(
         Box(
             modifier = Modifier
                 .padding(end = 6.dp)
-                .height(40.dp)
+                .height(38.dp)
                 .then(barFrame(WEATHER_ACCENT))
                 .clickable { openWeatherApp(context) }
                 .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
@@ -244,7 +244,7 @@ fun TopBar(
         Box(
             modifier = Modifier
                 .padding(end = 6.dp)
-                .size(42.dp)
+                .size(40.dp)
                 .then(barFrame(WIDGETS_ACCENT))
                 .clickable { onOpenWidgets() },
             contentAlignment = Alignment.Center,
@@ -293,7 +293,7 @@ fun TopBar(
             Box(
                 modifier = Modifier
                     .padding(end = 6.dp)
-                    .size(40.dp)
+                    .size(38.dp)
                     .then(barFrame(AndoCard, fill = if (BarFrameStore.fill.value == BarFrameFill.TINT) BarFrameFill.PLAIN else BarFrameStore.fill.value))
                     .clickable { onRestore(item.key) },
                 contentAlignment = Alignment.Center,
@@ -346,7 +346,7 @@ fun TopBar(
         // Settings, then the time at the far right.
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(40.dp)
                 .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
@@ -380,7 +380,7 @@ fun TopBar(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .height(40.dp)
+                .height(38.dp)
                 .then(barFrame(CLOCK_ACCENT)),
         ) {
             Text(
