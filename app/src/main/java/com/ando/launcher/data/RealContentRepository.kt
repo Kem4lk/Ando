@@ -631,7 +631,12 @@ class RealContentRepository(private val context: Context) {
 
     /** Apps opened in the last two days (from usage access): the last visit to each. */
     private fun buildAppUsageEntries(): List<TimelineEntry> {
-        val skip = AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }.flatMap { it.packageCandidates }.toSet() + context.packageName
+        // Messaging apps (WhatsApp, Telegram, Messages) never get a bare "opened" card: opening one
+        // to read is not news, and a message still waiting for an answer has its own card.
+        val messaging = AppCatalog.notificationApps.filter { it.id in CHAT_APP_IDS }.flatMap { it.packageCandidates } +
+            AppCatalog.messages.packageCandidates +
+            listOfNotNull(runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull())
+        val skip = AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }.flatMap { it.packageCandidates }.toSet() + context.packageName + messaging
         val last = HashMap<String, LongArray>()
         runCatching {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
