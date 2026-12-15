@@ -242,48 +242,40 @@ fun TopBar(
                 }
             }
         }
-        // The weather, right after the widgets button: the temperature, then its icon (as inside apps); a tap
-        // opens the weather app.
-        val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
-        val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
-        val weatherTile = BarFrameStore.tile(WEATHER_ACCENT)
-        val weatherFramed = BarFrameStore.shape.value != BarFrameShape.NONE
-        Box(
-            modifier = Modifier
-                .padding(end = 6.dp)
-                .height(38.dp)
-                .then(barFrame(WEATHER_ACCENT))
-                .clickable { openWeatherApp(context) }
-                .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = if (weatherFramed) 10.dp else 2.dp),
-            ) {
-                if (weather != null) {
-                    Text(
-                        "${weather.temperature}°",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (weatherTile != null) Color.White else AndoTextPrimary,
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-                val code = weather?.code ?: -1
-                val day = weather?.isDay ?: true
-                when {
-                    weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp))
-                    weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = Color.White, gap = weatherTile)
-                    else -> when (barStyle) {
-                        BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp))
-                        BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = AndoTextPrimary)
-                        BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp))
-                    }
-                }
-            }
-        }
         // Camera and messages, right next to it, the same size.
         shortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
+        endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
+        // Settings, last of the left group.
+        Box(
+            modifier = Modifier
+                .padding(end = 4.dp)
+                .size(40.dp)
+                .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
+                .clickable { onToggleSettings() },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (barStyle == BarIconStyle.LINE) {
+                // One thin outline, as thin as the other line icons.
+                BarGlyph(
+                    "settings", AndoTextPrimary, BarIconStyle.LINE,
+                    Modifier.size(17.dp).semantics { contentDescription = "Ayarlar" },
+                    tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
+                    tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Tune,
+                    contentDescription = "Ayarlar",
+                    tint = when {
+                        settingsOpen -> AndoBackground
+                        BarFrameStore.tile(SETTINGS_ACCENT) != null -> Color.White
+                        barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
+                        else -> AndoTextPrimary
+                    },
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
@@ -342,38 +334,46 @@ fun TopBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
-        // Settings, then the time at the far right.
+        // The weather, on the right just before the time: the temperature, then its icon (as inside apps); a tap
+        // opens the weather app.
+        val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
+        val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
+        val weatherTile = BarFrameStore.tile(WEATHER_ACCENT)
+        val weatherFramed = BarFrameStore.shape.value != BarFrameShape.NONE
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
-                .clickable { onToggleSettings() },
+                .padding(end = 6.dp)
+                .height(38.dp)
+                .then(barFrame(WEATHER_ACCENT))
+                .clickable { openWeatherApp(context) }
+                .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
             contentAlignment = Alignment.Center,
         ) {
-            if (barStyle == BarIconStyle.LINE) {
-                // One thin outline, as thin as the other line icons.
-                BarGlyph(
-                    "settings", AndoTextPrimary, BarIconStyle.LINE,
-                    Modifier.size(17.dp).semantics { contentDescription = "Ayarlar" },
-                    tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
-                    tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
-                )
-            } else {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = "Ayarlar",
-                    tint = when {
-                        settingsOpen -> AndoBackground
-                        BarFrameStore.tile(SETTINGS_ACCENT) != null -> Color.White
-                        barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
-                        else -> AndoTextPrimary
-                    },
-                    modifier = Modifier.size(19.dp),
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = if (weatherFramed) 10.dp else 2.dp),
+            ) {
+                if (weather != null) {
+                    Text(
+                        "${weather.temperature}°",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (weatherTile != null) Color.White else AndoTextPrimary,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                }
+                val code = weather?.code ?: -1
+                val day = weather?.isDay ?: true
+                when {
+                    weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp))
+                    weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = Color.White, gap = weatherTile)
+                    else -> when (barStyle) {
+                        BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp))
+                        BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = AndoTextPrimary)
+                        BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp))
+                    }
+                }
             }
         }
-        Spacer(Modifier.width(8.dp))
         // The time, in the same frame as the buttons beside it (round or rounded, plain, glass or
         // coloured, or none), the same height.
         val clockFramed = BarFrameStore.shape.value != BarFrameShape.NONE
