@@ -447,14 +447,13 @@ class StatusBarMask(private val service: AccessibilityService) {
         text.gravity = Gravity.CENTER_VERTICAL
         // Across from them: the time, then the weather icon at the edge, in the same type and size.
         row.addView(View(service), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
-        // Across from them: the weather icon and the temperature, then the time (with the day or
+        // Across from them: the temperature and the weather icon, then the time (with the day or
         // date if chosen, Ayarlar → Üst şerit), in the same type and size as the name.
         val weather = android.widget.ImageView(service).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
         // Half as large again as before (1.5 × 85% of the app icon).
         val weatherSize = (iconSize * 1.28f).toInt()
-        row.addView(weather, android.widget.LinearLayout.LayoutParams(weatherSize, weatherSize).apply {
-            topMargin = (iconSize - weatherSize) / 2
-        })
+        // The icon's drawing leaves a margin of its own on each side, taken back around it.
+        val weatherInset = (weatherSize * 0.12f).toInt()
         fun label() = android.widget.TextView(service).apply {
             textSize = 14f
             maxLines = 1
@@ -464,13 +463,15 @@ class StatusBarMask(private val service: AccessibilityService) {
             fontVariationSettings = text.fontVariationSettings
         }
         val temp = label()
-        row.addView(temp, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize).apply {
-            // Snug against the icon: its drawing leaves a margin of its own, taken back here.
-            marginStart = -(weatherSize * 0.12f).toInt()
+        row.addView(temp, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize))
+        // Snug after the temperature.
+        row.addView(weather, android.widget.LinearLayout.LayoutParams(weatherSize, weatherSize).apply {
+            topMargin = (iconSize - weatherSize) / 2
+            marginStart = -weatherInset + (2 * density).toInt()
         })
         val clock = label()
         row.addView(clock, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, iconSize).apply {
-            marginStart = (10 * density).toInt()
+            marginStart = (10 * density).toInt() - weatherInset
         })
         tempText = temp
         clockText = clock

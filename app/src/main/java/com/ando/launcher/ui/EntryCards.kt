@@ -945,16 +945,17 @@ private fun WeatherBody(c: EntryContent.Generic) {
             if (c.text.isNotBlank()) CardText(c.text, maxLines = 2, modifier = Modifier.padding(top = 3.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
-            Text(sky, fontSize = 30.sp)
+            // The temperature, then the sky beside it.
             if (temp != null) {
                 Text(
                     "$temp°",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = AndoTextPrimary,
-                    modifier = Modifier.padding(start = 6.dp),
+                    modifier = Modifier.padding(end = 6.dp),
                 )
             }
+            Text(sky, fontSize = 30.sp)
         }
     }
 }

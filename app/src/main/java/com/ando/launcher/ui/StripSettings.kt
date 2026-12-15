@@ -663,7 +663,6 @@ private fun AppStripPreview(corners: StripStyle.Corners, radius: androidx.compos
                 color = ink,
                 modifier = androidx.compose.ui.Modifier.padding(start = 8.dp).weight(1f),
             )
-            WeatherGlyph(weather?.code ?: 1, weather?.isDay ?: true, ink, androidx.compose.ui.Modifier.size(20.dp))
             androidx.compose.material3.Text(
                 "${weather?.temperature ?: 18}°",
                 fontFamily = com.ando.launcher.ui.theme.Manrope,
@@ -671,6 +670,7 @@ private fun AppStripPreview(corners: StripStyle.Corners, radius: androidx.compos
                 fontSize = 13.sp,
                 color = ink,
             )
+            WeatherGlyph(weather?.code ?: 1, weather?.isDay ?: true, ink, androidx.compose.ui.Modifier.padding(start = 3.dp).size(20.dp))
             androidx.compose.material3.Text(
                 time,
                 fontFamily = com.ando.launcher.ui.theme.Manrope,
