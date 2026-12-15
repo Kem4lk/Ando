@@ -102,6 +102,8 @@ object DockLook {
     /** 0 clear … 1 solid. */
     val opacity = mutableStateOf(0.45f)
     val middleStyle = mutableStateOf(MiddleStyle.AUTO)
+    /** The buttons' size: 1 as they were, smaller below, a touch bigger above. */
+    val size = mutableStateOf(1f)
     /** The middle button's colour (ARGB); 0 for black or white with the theme. */
     val middleColor = mutableStateOf(0)
 
@@ -114,6 +116,7 @@ object DockLook {
         opacity.value = p.getFloat("dock_opacity", 0.45f)
         middleStyle.value = MiddleStyle.values().firstOrNull { it.name == p.getString("dock_middle_style", null) } ?: MiddleStyle.AUTO
         middleColor.value = p.getInt("dock_middle_color", 0)
+        size.value = p.getFloat("dock_size", 1f)
     }
 
     private fun save(context: android.content.Context, block: android.content.SharedPreferences.Editor.() -> Unit) {
@@ -125,6 +128,7 @@ object DockLook {
     fun setShape(context: android.content.Context, value: BarFrameShape) { shape.value = value; save(context) { putString("dock_shape", value.name) } }
     fun setTone(context: android.content.Context, value: DockTone) { tone.value = value; save(context) { putString("dock_tone", value.name) } }
     fun setOpacity(context: android.content.Context, value: Float) { opacity.value = value; save(context) { putFloat("dock_opacity", value) } }
+    fun setSize(context: android.content.Context, value: Float) { size.value = value; save(context) { putFloat("dock_size", value) } }
     fun setMiddleStyle(context: android.content.Context, value: MiddleStyle) { middleStyle.value = value; save(context) { putString("dock_middle_style", value.name) } }
     fun setMiddleColor(context: android.content.Context, value: Int) { middleColor.value = value; save(context) { putInt("dock_middle_color", value) } }
 
@@ -174,7 +178,9 @@ fun DockRow(
     val padH = if (one) FRAME_PAD_H else 0.dp
     val padV = if (one) FRAME_PAD_V else 0.dp
     // The buttons spread across the whole width, inside the frame (each at most 68dp).
-    val box = minOf(76.dp, (maxWidth - padH * 2 - gap * (n - 1)) / n) - 8.dp
+    val share = (maxWidth - padH * 2 - gap * (n - 1)) / n
+    // As set (Görünüm → Dock → İkon boyu), never wider than its share of the row.
+    val box = minOf(share, (minOf(76.dp, share) - 8.dp) * DockLook.size.value)
     // The dock's full height, frame included, for the feed and the dock's ground to make room.
     val tall = box + padV * 2
     androidx.compose.runtime.SideEffect { if (DockShared.dockBox.value != tall) DockShared.dockBox.value = tall }
@@ -476,6 +482,33 @@ fun DockStylePicker() {
                 Text("Dolu", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
             }
         }
+    }
+    // The buttons' size, seen at once in the preview above.
+    Text(
+        "İkon boyu",
+        style = MaterialTheme.typography.labelLarge,
+        color = com.ando.launcher.ui.theme.AndoTextSecondary,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+    )
+    var sizeNow by remember { mutableStateOf(DockLook.size.value) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Text("Küçük", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
+        androidx.compose.material3.Slider(
+            value = sizeNow,
+            onValueChange = {
+                sizeNow = it
+                DockLook.size.value = it
+            },
+            onValueChangeFinished = { DockLook.setSize(context, sizeNow) },
+            valueRange = 0.65f..1.12f,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = AndoTextPrimary,
+                activeTrackColor = AndoTextPrimary,
+                inactiveTrackColor = com.ando.launcher.ui.theme.AndoSoft,
+            ),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Text("Büyük", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
     }
     // The middle button's mark (crystal draws its own, in the glass).
     if (!(frame == DockFrame.EACH && shown == DockFill.CRYSTAL)) {
