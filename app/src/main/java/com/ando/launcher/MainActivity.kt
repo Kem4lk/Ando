@@ -385,6 +385,8 @@ class MainActivity : ComponentActivity() {
                     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(AndoBackground.toArgb()))
                 }
                 val tick by refreshTick
+                // A moving gradient behind home drifts on while home is in front.
+                com.ando.launcher.ui.WallpaperClock()
                 val notificationSnapshot by NotificationStore.byPackage.collectAsState()
                 val mediaSnapshot by MediaHistoryStore.byPackage.collectAsState()
                 val liveSnapshot by LiveStore.items.collectAsState()

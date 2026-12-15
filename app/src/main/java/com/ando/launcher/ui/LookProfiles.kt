@@ -25,6 +25,8 @@ object LookProfiles {
         "dock_frame", "dock_fill", "dock_shape", "dock_tone", "dock_opacity", "dock_middle_style", "dock_middle_color", "dock_size", "dock_align",
         // The wallpaper's look (the picture itself is one for both).
         "wallpaper_opacity", "wallpaper_fade_opacity", "wallpaper_fade_height", "wallpaper_fade",
+        // The moving gradient, if one is chosen: each theme keeps its own.
+        "wallpaper_gradient", "wallpaper_speed", "wallpaper_grain",
     )
 
     private fun name(dark: Boolean) = if (dark) "dark" else "light"

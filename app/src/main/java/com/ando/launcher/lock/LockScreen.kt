@@ -140,6 +140,7 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
     }.let { if (it < 20.dp) 28.dp else it }
 
     remember { com.ando.launcher.ui.Wallpaper.load(context.applicationContext) }
+    com.ando.launcher.ui.WallpaperClock()
     val wallGround = AndoBackground
     // Swipe up: everything follows the finger; far enough, it unlocks, else it springs back.
     val lift = remember { Animatable(0f) }
