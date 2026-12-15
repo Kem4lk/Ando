@@ -167,6 +167,10 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
                     val s = 0.98f + 0.02f * appear
                     scaleX = s
                     scaleY = s
+                    // Locked, all of home is frosted: seen, not read. Unlocking clears it.
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        renderEffect = androidx.compose.ui.graphics.BlurEffect(22.dp.toPx(), 22.dp.toPx())
+                    }
                 },
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -224,6 +228,21 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
                     .padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
             )
         }
+        // The frost's tint and sheen over everything (the fingerprint's window stays clear above it).
+        val frostDark = com.ando.launcher.ui.theme.AndoPalette.dark
+        val blurs = android.os.Build.VERSION.SDK_INT >= 31
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(AndoBackground.copy(alpha = if (blurs) 0.32f else 0.72f))
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to androidx.compose.ui.graphics.Color.White.copy(alpha = if (frostDark) 0.05f else 0.18f),
+                        0.5f to androidx.compose.ui.graphics.Color.White.copy(alpha = if (frostDark) 0.02f else 0.06f),
+                        1f to androidx.compose.ui.graphics.Color.White.copy(alpha = if (frostDark) 0.04f else 0.12f),
+                    ),
+                ),
+        )
         // Over all of it: nothing underneath can be used while locked. A tap unlocks; so does a
         // swipe up far enough.
         Box(
