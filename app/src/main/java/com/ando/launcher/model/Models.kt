@@ -43,6 +43,8 @@ data class EntryAction(
     val done: String? = null,
     /** "İlgilenmiyorum" and the like: the card goes away (puff) as the button works. */
     val dismiss: Boolean = false,
+    /** Shown as a round icon button instead of a labelled pill (the label is kept for screen readers). */
+    val icon: ImageVector? = null,
     val onClick: () -> Unit,
 )
 

@@ -170,8 +170,14 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
         if (entry.actions.isNotEmpty()) {
             // Whatever button is used, the card has done its job and goes away by itself.
             val poof = com.ando.launcher.ui.LocalPoof.current
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                entry.actions.take(3).forEach { action ->
+            val pills = entry.actions.filter { it.icon == null }.take(3)
+            val icons = entry.actions.filter { it.icon != null }.take(4)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            ) {
+                pills.forEach { action ->
                     if (action.dismiss) {
                         Pill(action.label, modifier = Modifier.weight(1f, fill = false), onClick = {
                             action.onClick()
@@ -186,7 +192,63 @@ fun EntryCard(entry: TimelineEntry, onRequestMic: () -> Unit) {
                         })
                     }
                 }
+                // The icon buttons (archive, delete, unsubscribe...) together at the right.
+                if (icons.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    icons.forEach { action -> IconActionButton(action, onSettled = poof) }
+                }
             }
+        }
+    }
+}
+
+/**
+ * A round icon button on a card (archive, delete, unsubscribe): a tap does it, a green tick pops
+ * in where the icon was, then the card puffs away.
+ */
+@Composable
+private fun IconActionButton(action: EntryAction, onSettled: () -> Unit) {
+    var done by remember(action.label) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(done) {
+        if (done) {
+            kotlinx.coroutines.delay(650)
+            onSettled()
+        }
+    }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val background by androidx.compose.animation.animateColorAsState(
+        if (done) AndoGreen.copy(alpha = 0.16f) else com.ando.launcher.ui.theme.AndoSoft,
+        androidx.compose.animation.core.tween(260), label = "iconActionBg",
+    )
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (done) AndoGreen else AndoTextPrimary, androidx.compose.animation.core.tween(260), label = "iconActionTint",
+    )
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(enabled = !done, onClickLabel = action.label) {
+                done = true
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                action.onClick()
+            },
+    ) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = done,
+            transitionSpec = {
+                (androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), initialScale = 0.4f) +
+                    androidx.compose.animation.fadeIn()) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+            },
+            label = "iconActionDone",
+        ) { isDone ->
+            Icon(
+                if (isDone) Icons.Filled.Check else action.icon ?: Icons.Filled.Check,
+                contentDescription = action.label,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

@@ -16,6 +16,10 @@ import android.content.ClipboardManager
 import android.os.Bundle
 import android.telephony.SmsManager
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MarkEmailRead
+import androidx.compose.material.icons.outlined.Unsubscribe
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
@@ -421,6 +425,52 @@ class RealContentRepository(private val context: Context) {
             EntryAction(button.label, done) { button.intent.fireQuietly() }
         } else {
             EntryAction(button.label) { button.intent.launch() }
+        }
+    }
+
+    /**
+     * An e-mail card's buttons: no "Yanıtla" (the card's own box answers), archive, delete and
+     * read as small icon buttons, and "Abonelikten çık", done in the background in the mail app.
+     */
+    private fun mailActions(
+        packageName: String,
+        buttons: List<com.ando.launcher.notifications.NotificationButton>,
+        open: android.app.PendingIntent?,
+    ): List<EntryAction> {
+        val tr = java.util.Locale("tr")
+        val reply = Regex("yanıtla|cevapla|reply")
+        val out = buttons.filterNot { reply.containsMatchIn(it.label.lowercase(tr)) }.map { button ->
+            val l = button.label.lowercase(tr)
+            val icon = when {
+                Regex("arşiv|archive").containsMatchIn(l) -> Icons.Outlined.Archive
+                Regex("^sil|delete|çöp|trash").containsMatchIn(l) -> Icons.Outlined.Delete
+                Regex("okundu|okunmuş|read").containsMatchIn(l) -> Icons.Outlined.MarkEmailRead
+                else -> null
+            }
+            val action = notificationAction(button)
+            if (icon != null) action.copy(icon = icon) else action
+        }.toMutableList()
+        if (open != null) {
+            out += EntryAction("Abonelikten çık", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Unsubscribe) {
+                unsubscribeMail(packageName, open)
+            }
+        }
+        return out
+    }
+
+    /** "Abonelikten çık": the mail opened under home's picture, its own unsubscribe pressed, back home. */
+    private fun unsubscribeMail(packageName: String, open: android.app.PendingIntent) {
+        val toast = { text: String -> android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show() }
+        if (!AndoScreenReaderService.isRunning()) {
+            // Without the screen reader it cannot be pressed for you: the mail opens instead.
+            open.launch()
+            toast("E-postada \"Abonelikten çık\"a dokun")
+            return
+        }
+        com.ando.launcher.notifications.HomeSnapshot.capture { snapshot ->
+            AndoScreenReaderService.unsubscribeMail(packageName, snapshot, { open.fireQuietly() }) { ok ->
+                toast(if (ok) "Abonelikten çıkıldı" else "Abonelikten çıkılamadı: e-postada bağlantı yok ya da web sayfası istiyor")
+            }
         }
     }
 
@@ -830,7 +880,11 @@ class RealContentRepository(private val context: Context) {
                     }
                     else -> null
                 },
-                actions = n.actions.map { button -> notificationAction(button) },
+                actions = if (entry.id == "mail") {
+                    mailActions(installedPackage, n.actions, n.contentIntent)
+                } else {
+                    n.actions.map { button -> notificationAction(button) }
+                },
             )
         }
     }

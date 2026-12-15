@@ -510,6 +510,80 @@ class AndoScreenReaderService : AccessibilityService() {
         }
     }
 
+    /** An e-mail being unsubscribed from in the background (see [unsubscribeMail]). */
+    private class UnsubscribeJob(val packageName: String, val done: (Boolean) -> Unit) {
+        val startedAt = System.currentTimeMillis()
+        var linkClickedAt = 0L
+    }
+
+    private var unsubscribing: UnsubscribeJob? = null
+
+    private val unsubscribeTick = object : Runnable {
+        override fun run() {
+            val job = unsubscribing ?: return
+            val now = System.currentTimeMillis()
+            val finished = runCatching { unsubscribeStep(job, now) }.getOrNull()
+            when {
+                finished != null -> endUnsubscribe(job, finished)
+                now - job.startedAt > 12_000 -> endUnsubscribe(job, false)
+                else -> handler.postDelayed(this, 350)
+            }
+        }
+    }
+
+    /**
+     * One look at the open e-mail: first the mail app's own "Abonelikten çık" (Unsubscribe) next
+     * to the sender, then its confirming button. True once confirmed, false when it cannot be done
+     * here (no such link, or it only leads to a web page), null to look again.
+     */
+    private fun unsubscribeStep(job: UnsubscribeJob, now: Long): Boolean? {
+        val roots = runCatching { windows.mapNotNull { it.root } }.getOrNull().orEmpty().ifEmpty { listOfNotNull(rootInActiveWindow) }
+        val ours = roots.filter { it.packageName?.toString() == job.packageName }
+        if (ours.isEmpty()) {
+            // The link left the mail app (a browser opened): that page needs a person.
+            return if (job.linkClickedAt > 0 && now - job.linkClickedAt > 1500) false else null
+        }
+        fun matches(node: AccessibilityNodeInfo): Boolean {
+            val label = labelOf(node)
+            return label.length in 4..40 && UNSUBSCRIBE.containsMatchIn(label) && node.isVisibleToUser
+        }
+        fun inWeb(node: AccessibilityNodeInfo): Boolean {
+            var p: AccessibilityNodeInfo? = node.parent
+            var depth = 0
+            while (p != null && depth++ < 20) {
+                if (p.className?.toString()?.contains("WebView") == true) return true
+                p = p.parent
+            }
+            return false
+        }
+        val found = ours.flatMap { flatten(it) }.filter { matches(it) && !inWeb(it) }
+        if (job.linkClickedAt == 0L) {
+            if (now - job.startedAt < 900) return null
+            val link = found.firstOrNull()?.let { clickable(it) } ?: return null
+            link.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            job.linkClickedAt = now
+            return null
+        }
+        if (now - job.linkClickedAt < 700) return null
+        // The confirming dialog: its button says the same ("Abonelikten çık", "Unsubscribe").
+        val confirm = found.lastOrNull { it.className?.toString()?.contains("Button") == true }
+            ?: found.lastOrNull()
+        if (confirm != null) {
+            clickable(confirm)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: return null
+            return true
+        }
+        // No dialog: the mail app did it right away.
+        return if (now - job.linkClickedAt > 2500) true else null
+    }
+
+    private fun endUnsubscribe(job: UnsubscribeJob, ok: Boolean) {
+        if (unsubscribing === job) unsubscribing = null
+        // Back home under the cover, then the cover goes, as if the mail had never been opened.
+        handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 500)
+        handler.postDelayed({ hideCover() }, 1300)
+        handler.postDelayed({ job.done(ok) }, 1300)
+    }
+
     private fun hideCover() {
         val view = cover ?: return
         cover = null
@@ -637,6 +711,24 @@ class AndoScreenReaderService : AccessibilityService() {
             service.handler.post { service.begin(SendRequest(packageName, "", text, newChat = true).also { it.newChatReady = shared }) }
             return true
         }
+
+        /**
+         * Unsubscribes from the e-mail that [launch] opens in [packageName], in the background:
+         * home's picture ([snapshot]) covers the screen while the mail app's own "Abonelikten çık"
+         * is pressed and confirmed, then the phone goes back home. [done] says whether it worked.
+         * False when the service is not running. Main thread only.
+         */
+        fun unsubscribeMail(packageName: String, snapshot: Bitmap?, launch: () -> Unit, done: (Boolean) -> Unit): Boolean {
+            val service = instance ?: return false
+            service.showCover(snapshot)
+            launch()
+            service.unsubscribing = UnsubscribeJob(packageName, done)
+            service.handler.removeCallbacks(service.unsubscribeTick)
+            service.handler.postDelayed(service.unsubscribeTick, 700)
+            return true
+        }
+
+        val UNSUBSCRIBE = Regex("(?i)abonel(i|İ)kten çık|abonel(i|İ)ğ(i|İ) (iptal|sonlandır)|unsubscribe|aboneliği iptal")
 
         /** Buttons that sit in the top bar next to (or instead of) the conversation title. */
         val ARTIFACTS_LABEL = Regex("(?i)(yapıtlar|yapıt|artifacts|artifact|artefaktlar)")
