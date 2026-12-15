@@ -13,6 +13,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.graphics.drawable.toBitmap
 import com.ando.launcher.data.AppCatalog
 import com.ando.launcher.util.toImageBitmap
@@ -136,6 +137,8 @@ class AndoNotificationListenerService : NotificationListenerService() {
             ?: runCatching { Notification.WearableExtender(notification).actions.firstOrNull { it.hasFreeFormInput() } }.getOrNull()
 
         val avatar = largeIconOf(notification, 96)
+        // Kept on disk too, so a card (a new follower, a like) still shows the person after a restart.
+        if (avatar != null) NotificationPictures.saveAvatar(applicationContext, packageName, sbn.postTime, avatar.asAndroidBitmap())
         // The big picture (a liked post, a shared photo), kept a sensible size and on disk.
         val pictureBitmap = pictureOf(notification)
         if (pictureBitmap != null) NotificationPictures.save(applicationContext, packageName, sbn.postTime, pictureBitmap)
@@ -163,6 +166,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                     extras.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$MessagingStyle",
                 picture = pictureBitmap?.asImageBitmap(),
                 channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId else null,
+                subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() },
             ),
         )
     }

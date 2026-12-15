@@ -123,7 +123,15 @@ sealed interface EntryContent {
 
     /** X / Reddit post-style notification. */
     /** [picture]: the post the notification is about (a liked photo), when the app sent one. */
-    data class Social(val author: String, val text: String, val avatar: ImageBitmap?, val picture: ImageBitmap? = null) : EntryContent
+    data class Social(
+        val author: String,
+        val text: String,
+        val avatar: ImageBitmap?,
+        val picture: ImageBitmap? = null,
+        /** A new follower: their name and counts ("Ad Soyad · 1.204 takipçi"), and their bio. */
+        val details: String? = null,
+        val bio: String? = null,
+    ) : EntryContent
 
     /** Any other notification; [weather] when it comes from a weather app (shown with the temperature at the right). */
     data class Generic(val title: String, val text: String, val weather: Boolean = false, val temperature: Int? = null) : EntryContent

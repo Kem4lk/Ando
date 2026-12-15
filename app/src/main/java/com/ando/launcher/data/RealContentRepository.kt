@@ -112,6 +112,16 @@ private const val CHROME = "com.android.chrome"
 private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
 
+/** Social apps Ando has no catalog entry for: their notices are people (a follow, a like), shown with their picture. */
+private val SOCIAL_PACKAGES = setOf(
+    INSTAGRAM, "com.instagram.barcelona", "com.facebook.katana", "com.zhiliaoapp.musically",
+    "com.ss.android.ugc.trill", "com.linkedin.android",
+)
+private const val INSTAGRAM = "com.instagram.android"
+
+/** "kullanici.adi seni takip etmeye başladı" / "username started following you". */
+private val NEW_FOLLOWER = Regex("""(?:^|\s)@?([A-Za-z0-9._]{2,30})(?:\s+adlı kullanıcı)?\s+(?:seni takip etmeye başladı|seni takip etti|started following you|followed you)""", RegexOption.IGNORE_CASE)
+
 private val OTP_HINT = Regex("(?i)(kod|code|şifre|sifre|doğrulama|dogrulama|otp|verification|parola|pin)")
 private val OTP_DIGITS = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
 
@@ -797,6 +807,33 @@ class RealContentRepository(private val context: Context) {
     private fun normTitle(text: String): String =
         text.trim().trimEnd('…', '.').trim().lowercase(java.util.Locale("tr")).replace(Regex("\\s+"), " ")
 
+    /**
+     * A social app's notice (a follow, a like, a comment): the person's picture, the words, the
+     * post's picture; for a new Instagram follower also their name, counts and bio, read from
+     * their public profile page.
+     */
+    private fun socialContent(pkg: String, name: String, n: CapturedNotification): EntryContent.Social {
+        val avatar = n.avatar ?: com.ando.launcher.notifications.NotificationPictures.loadAvatar(context, pkg, n.whenMillis)
+        val picture = n.picture ?: com.ando.launcher.notifications.NotificationPictures.load(context, pkg, n.whenMillis)
+        val follower = if (pkg == INSTAGRAM) NEW_FOLLOWER.find(n.text)?.groupValues?.get(1) ?: NEW_FOLLOWER.find("${n.title} ${n.text}")?.groupValues?.get(1) else null
+        val profile = follower?.let { PageInfoStore.instagramProfile(context, it) }
+        val details = profile?.let { p ->
+            listOfNotNull(
+                p.name.takeIf { it.isNotBlank() },
+                p.followers?.let { "$it takipçi" },
+                p.posts?.let { "$it gönderi" },
+            ).joinToString(" · ").ifBlank { null }
+        }
+        return EntryContent.Social(
+            author = follower ?: n.title.ifBlank { name },
+            text = n.text,
+            avatar = avatar ?: profile?.picture,
+            picture = picture,
+            details = details,
+            bio = profile?.bio?.takeIf { it.isNotBlank() },
+        )
+    }
+
     /** Notifications from every other app: one plain card each, with its reply box and buttons while they still work. */
     private fun buildOtherNotificationEntries(notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
         val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
@@ -804,11 +841,13 @@ class RealContentRepository(private val context: Context) {
             .flatMap { (pkg, list) ->
                 if (!isInstalled(pkg)) return@flatMap emptyList()
                 val (name, iconBitmap) = realAppIdentity(pkg, pkg)
+                val social = pkg in SOCIAL_PACKAGES
                 list.filter { it.whenMillis >= since }.take(10).map { n ->
                     TimelineEntry(
                         key = "notif-$pkg-${n.whenMillis}-${n.title}-${n.text.hashCode()}",
                         appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
-                        meta = relativeTime(n.whenMillis), timestampMillis = n.whenMillis,
+                        // Which of your accounts it is for (hood.turkiye, …), beside the time.
+                        meta = relativeTime(n.whenMillis) + (n.subText?.takeIf { social }?.let { " · $it" } ?: ""), timestampMillis = n.whenMillis,
                         // A message from a person (an Instagram DM, Messenger, Signal…) is a chat card:
                         // their picture, the conversation, and a reply box while the app allows answering.
                         content = if (n.isMessage) {
@@ -818,6 +857,8 @@ class RealContentRepository(private val context: Context) {
                                 avatar = n.avatar,
                                 groupName = n.conversationTitle?.takeIf { n.isGroup || it != n.title },
                             )
+                        } else if (social) {
+                            socialContent(pkg, name, n)
                         } else {
                             EntryContent.Generic(n.title.ifBlank { name }, n.text, weather = isWeatherApp(pkg, name))
                         },

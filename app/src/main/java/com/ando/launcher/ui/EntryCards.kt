@@ -904,6 +904,22 @@ private fun SocialBody(c: EntryContent.Social, entry: TimelineEntry) {
         Column(Modifier.padding(start = if (c.avatar != null) 12.dp else 0.dp).weight(1f)) {
             CardTitle(c.author)
             CardText(c.text, maxLines = 6, color = AndoTextPrimary, modifier = Modifier.padding(top = 3.dp))
+            // A new follower: who they are (name, counts) and their bio.
+            c.details?.let { CardText(it, maxLines = 1, color = AndoTextTertiary, modifier = Modifier.padding(top = 4.dp)) }
+            c.bio?.let { bio ->
+                Text(
+                    bio,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AndoTextSecondary,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(com.ando.launcher.ui.theme.AndoSoft)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
     }
     // The post itself (the liked photo), as big as the card allows, never taller than wide.

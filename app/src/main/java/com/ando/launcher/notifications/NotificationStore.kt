@@ -39,6 +39,8 @@ data class CapturedNotification(
     val picture: ImageBitmap? = null,
     /** The app's kind of notification it was posted as (its channel). */
     val channelId: String? = null,
+    /** The small line in the notification's header: for Instagram, which of your accounts it is for. */
+    val subText: String? = null,
 )
 
 /**
@@ -52,11 +54,25 @@ object NotificationPictures {
     fun save(context: Context, pkg: String, whenMillis: Long, bitmap: android.graphics.Bitmap) {
         runCatching {
             file(context, pkg, whenMillis).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
-            dir(context).listFiles()?.sortedByDescending { it.lastModified() }?.drop(60)?.forEach { it.delete() }
+            dir(context).listFiles()?.sortedByDescending { it.lastModified() }?.drop(160)?.forEach { it.delete() }
         }
     }
 
-    private val memory = android.util.LruCache<String, ImageBitmap>(12)
+    private val memory = android.util.LruCache<String, ImageBitmap>(24)
+
+    /** The sender's picture (the notification's large icon), kept so it is still there after a restart. */
+    fun saveAvatar(context: Context, pkg: String, whenMillis: Long, bitmap: android.graphics.Bitmap) {
+        runCatching {
+            java.io.File(dir(context), "${pkg}_${whenMillis}_avatar.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            dir(context).listFiles()?.sortedByDescending { it.lastModified() }?.drop(160)?.forEach { it.delete() }
+        }
+    }
+
+    fun loadAvatar(context: Context, pkg: String, whenMillis: Long): ImageBitmap? = runCatching {
+        val f = java.io.File(dir(context), "${pkg}_${whenMillis}_avatar.png")
+        memory.get(f.name) ?: if (!f.exists()) null else
+            android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap()?.also { memory.put(f.name, it) }
+    }.getOrNull()
 
     fun load(context: Context, pkg: String, whenMillis: Long): ImageBitmap? = runCatching {
         val f = file(context, pkg, whenMillis)
@@ -140,6 +156,7 @@ object NotificationStore {
                     item.shortcutId?.let { put("shortcut", it) }
                     if (item.isMessage) put("msg", true)
                     item.channelId?.let { put("ch", it) }
+                    item.subText?.let { put("sub", it) }
                 },
             )
         }
@@ -159,6 +176,7 @@ object NotificationStore {
                 shortcutId = obj.optString("shortcut").takeIf { it.isNotBlank() },
                 isMessage = obj.optBoolean("msg", false),
                 channelId = obj.optString("ch").takeIf { it.isNotBlank() },
+                subText = obj.optString("sub").takeIf { it.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())

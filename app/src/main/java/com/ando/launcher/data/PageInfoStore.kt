@@ -100,7 +100,7 @@ object PageInfoStore {
     }
 
     /** The final address (after redirects) and up to [limit] bytes of the body. */
-    private fun get(url: String, limit: Int): Pair<String, ByteArray> {
+    private fun get(url: String, limit: Int, language: String = "tr-TR,tr;q=0.9,en;q=0.8"): Pair<String, ByteArray> {
         var address = url
         repeat(5) {
             val connection = (URL(address).openConnection() as HttpURLConnection).apply {
@@ -108,7 +108,7 @@ object PageInfoStore {
                 readTimeout = 8000
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36")
-                setRequestProperty("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.8")
+                setRequestProperty("Accept-Language", language)
             }
             try {
                 val code = connection.responseCode
@@ -134,6 +134,68 @@ object PageInfoStore {
             }
         }
         error("too many redirects")
+    }
+
+    // ---- Instagram profiles (a new follower's card) ----
+
+    /** What an Instagram profile's public page says: the name, follower and post counts, the bio, the picture. */
+    data class Profile(val name: String, val followers: String?, val posts: String?, val bio: String, val picture: ImageBitmap?)
+
+    private const val PROFILES = "ando_ig_profiles"
+    private val profiles = ConcurrentHashMap<String, Any>() // username -> Profile, or NONE
+
+    /** The profile of [username], or null while it is fetched (or when Instagram would not say). */
+    fun instagramProfile(context: Context, username: String): Profile? {
+        val user = username.trim().trimStart('@').lowercase().ifEmpty { return null }
+        profiles[user]?.let { return it as? Profile }
+        val saved = context.getSharedPreferences(PROFILES, Context.MODE_PRIVATE).getString(user, null)
+        if (saved != null) {
+            val profile = runCatching {
+                val o = org.json.JSONObject(saved)
+                if (!o.optBoolean("ok")) null else Profile(
+                    o.optString("name"), o.optString("followers").ifEmpty { null }, o.optString("posts").ifEmpty { null }, o.optString("bio"),
+                    File(File(context.cacheDir, "ig_profiles"), "$user.jpg").takeIf { it.exists() }?.let { f -> runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() },
+                )
+            }.getOrNull()
+            profiles[user] = profile ?: NONE
+            return profile
+        }
+        val key = "ig:$user"
+        if (!asked.add(key)) return null
+        val app = context.applicationContext
+        worker.execute {
+            // In English, whose page description has a known shape:
+            // "1,234 Followers, 56 Following, 78 Posts - Name (@user) on Instagram: "bio""
+            val html = runCatching { String(get("https://www.instagram.com/$user/", 512 * 1024, "en-US,en;q=0.9").second, Charsets.UTF_8) }.getOrNull()
+            val description = html?.let { metaContent(it, "og:description") ?: metaContent(it, "description") }?.let(::unescape)
+            val counts = description?.let { Regex("([\\d.,]+[KMB]?) Followers?, ([\\d.,]+[KMB]?) Following, ([\\d.,]+[KMB]?) Posts?", RegexOption.IGNORE_CASE).find(it) }
+            val name = description?.let { Regex(" - (.+?) \\(@").find(it)?.groupValues?.get(1)?.trim() }.orEmpty()
+            val bio = description?.substringAfter("on Instagram: ", "")?.trim()?.removeSurrounding("\"")?.trim().orEmpty()
+            val ok = counts != null || bio.isNotEmpty()
+            var picture: Bitmap? = null
+            if (ok) {
+                val image = html?.let { metaContent(it, "og:image") }?.let(::unescape)
+                picture = image?.let { runCatching { get(it, 512 * 1024).second }.getOrNull() }?.let { b -> runCatching { BitmapFactory.decodeByteArray(b, 0, b.size) }.getOrNull() }
+                picture?.let { bmp ->
+                    runCatching {
+                        val dir = File(app.cacheDir, "ig_profiles").apply { mkdirs() }
+                        File(dir, "$user.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    }
+                }
+            }
+            val profile = if (ok) Profile(name, counts?.groupValues?.get(1), counts?.groupValues?.get(3), bio, picture?.asImageBitmap()) else null
+            profiles[user] = profile ?: NONE
+            // A page that would not answer (Instagram asks for a login now and then) is asked again next time.
+            if (html != null) {
+                app.getSharedPreferences(PROFILES, Context.MODE_PRIVATE).edit().putString(
+                    user,
+                    org.json.JSONObject().put("ok", ok).put("name", name).put("followers", profile?.followers.orEmpty())
+                        .put("posts", profile?.posts.orEmpty()).put("bio", bio).toString(),
+                ).apply()
+            }
+            _version.value = _version.value + 1
+        }
+        return null
     }
 
     private fun unescape(text: String): String =
