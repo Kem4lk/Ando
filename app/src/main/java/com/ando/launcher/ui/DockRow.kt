@@ -214,9 +214,8 @@ fun DockRow(
                 frame = own ?: Modifier,
                 modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
             ) {
-                // The same size as the icons beside it (their glyph; an app icon's size in that set).
-                val glyph = box * (if (own != null) 0.62f else 0.78f) * 0.72f
-                MiddleGlyph(if (style == ActionIconStyle.APP) glyph * 1.25f else glyph, style)
+                // As big as the app icons beside it (WhatsApp, the AI app, the phone): the button's inside.
+                MiddleGlyph(box * (if (own != null) 0.62f else 0.78f), style)
             }
         }
         right.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
@@ -581,12 +580,12 @@ private fun MiddleGlyph(
         val r = size.minDimension / 2f
         if (line) {
             // As thin as the other line icons.
-            val w = size.minDimension * 0.07f
-            drawCircle(ink, r * 0.86f - w / 2f, center, style = Stroke(w))
+            val w = size.minDimension * 0.06f
+            drawCircle(ink, r - w / 2f, center, style = Stroke(w))
             drawCircle(ink, r * 0.2f, center)
         } else {
-            drawCircle(ink, r * 0.92f, center)
-            drawCircle(cut, r * 0.46f, center, style = Stroke(r * 0.12f))
+            drawCircle(ink, r, center)
+            drawCircle(cut, r * 0.46f, center, style = Stroke(r * 0.11f))
             drawCircle(cut, r * 0.13f, center)
         }
     }
