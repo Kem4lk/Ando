@@ -64,6 +64,9 @@ import androidx.compose.ui.unit.sp
 import com.ando.launcher.ui.theme.Manrope
 import android.content.ComponentName
 import android.content.Intent
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -1923,14 +1926,30 @@ private fun SearchHitRow(hit: SearchHit, tokens: List<String>, search: Universal
     }
 }
 
+/**
+ * One app on the apps screen. A tap opens it; held, a small menu offers to uninstall it (the
+ * system asks to confirm) or to open its info page. Apps built into the phone cannot be removed,
+ * so for them only the info page is offered.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AppDrawerItem(app: LauncherApp, onLaunch: (LauncherApp) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
+    Box {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable { onLaunch(app) }
+            .combinedClickable(
+                onClick = { onLaunch(app) },
+                onLongClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    menu = true
+                },
+            )
             .padding(vertical = 8.dp),
     ) {
         Image(
@@ -1952,4 +1971,41 @@ private fun AppDrawerItem(app: LauncherApp, onLaunch: (LauncherApp) -> Unit) {
             )
         }
     }
+    val removable = remember(app.packageName) { isRemovable(context, app.packageName) }
+    androidx.compose.material3.DropdownMenu(
+        expanded = menu,
+        onDismissRequest = { menu = false },
+        shape = RoundedCornerShape(18.dp),
+        containerColor = AndoCard,
+    ) {
+        if (removable) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Kaldır", color = Color(0xFFE5484D), fontWeight = FontWeight.SemiBold) },
+                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color(0xFFE5484D)) },
+                onClick = {
+                    menu = false
+                    val uri = android.net.Uri.fromParts("package", app.packageName, null)
+                    runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                },
+            )
+        }
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text("Uygulama bilgisi", color = AndoTextPrimary) },
+            leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null, tint = AndoTextPrimary) },
+            onClick = {
+                menu = false
+                val uri = android.net.Uri.fromParts("package", app.packageName, null)
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            },
+        )
+    }
+    }
 }
+
+/** Whether [pkg] can be uninstalled: not part of the phone's own system image (updates aside). */
+private fun isRemovable(context: android.content.Context, pkg: String): Boolean = runCatching {
+    val flags = context.packageManager.getApplicationInfo(pkg, 0).flags
+    flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0
+}.getOrDefault(false)
