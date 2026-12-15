@@ -1048,9 +1048,10 @@ fun LauncherScreen(
     val browserAction = quickActions.firstOrNull { it.id == "web" }
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
     // Camera and messages sit in the top bar beside the widgets button.
-    val barActions = remember(quickActions) { listOf("camera", "sms_new", "music", "files_browse").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
+    val barActions = remember(quickActions) { listOf("camera", "sms_new", "music").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     // Music sits with them on the left.
-    val barEndActions = emptyList<QuickAction>()
+    // Dosyalar sits on the right, beside the weather.
+    val barEndActions = remember(quickActions) { quickActions.filter { it.id == "files_browse" } }
     // Haritalar, takvim, e-posta, video, banka, sosyal medya: each shows the app of that kind used last.
     val topActions = remember(quickActions) { com.ando.launcher.data.CATEGORY_ACTIONS.mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     val pullModifier = Modifier

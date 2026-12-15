@@ -508,10 +508,10 @@ fun LookPreview() {
         )
     }
     val music = androidx.compose.runtime.remember {
-        listOf(
-            com.ando.launcher.model.QuickAction("music", "Müzik", androidx.compose.material.icons.Icons.Filled.MusicNote, Color(0xFFFF2D55), onClick = {}),
-            com.ando.launcher.model.QuickAction("files_browse", "Dosyalar", androidx.compose.material.icons.Icons.Filled.FolderOpen, Color(0xFFE89A0C), onClick = {}),
-        )
+        listOf(com.ando.launcher.model.QuickAction("music", "Müzik", androidx.compose.material.icons.Icons.Filled.MusicNote, Color(0xFFFF2D55), onClick = {}))
+    }
+    val files = androidx.compose.runtime.remember {
+        listOf(com.ando.launcher.model.QuickAction("files_browse", "Dosyalar", androidx.compose.material.icons.Icons.Filled.FolderOpen, Color(0xFFE89A0C), onClick = {}))
     }
     val inert = androidx.compose.ui.Modifier.pointerInput(Unit) {
         awaitPointerEventScope {
@@ -551,7 +551,7 @@ fun LookPreview() {
                     }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                TopBar(settingsOpen = false, onToggleSettings = {}, shortcuts = samples + music)
+                TopBar(settingsOpen = false, onToggleSettings = {}, shortcuts = samples + music, endShortcuts = files)
             }
             androidx.compose.foundation.layout.Spacer(
                 androidx.compose.ui.Modifier.padding(top = 58.dp).height(if (onHome && corners == StripStyle.Corners.INNER) radius + 6.dp else 10.dp),
