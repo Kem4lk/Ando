@@ -36,7 +36,7 @@ private val MIDDLE_ACCENT = Color(0xFF7B5CFA)
 
 /**
  * The dock: its buttons in one row, the same size and the same icon set as the shortcut row at
- * the top of home (Görünüm → Kısayollar), no frames. The middle one is a ring and a dot: a tap
+ * the top of home (Görünüm → Kısayollar), no frames. The middle one is clear glass with a ring and a dot: a tap
  * does [onMiddleTap], held it listens and hands what was said to [onMiddleSpoken]. Used on home,
  * over apps and in Görünüm's preview alike.
  */
@@ -64,11 +64,10 @@ fun DockRow(
             onRequestMic = onRequestMic,
             onSpoken = onMiddleSpoken,
             size = box,
-            frame = Modifier,
+            // Clear glass with its own ring and dot, as before, in the row's size.
+            crystal = true,
             modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
-        ) {
-            MiddleGlyph(box * 0.76f, style)
-        }
+        ) {}
         right.forEach { DockSlot(it, box, style, onRequestMic) }
     }
 }
