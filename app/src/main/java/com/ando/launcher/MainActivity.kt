@@ -1422,6 +1422,9 @@ fun LauncherScreen(
     }
 }
 
+/** The search screen's bottom row: the × and the AI / Google buttons, all one size. */
+private val SEARCH_BUTTON = 56.dp
+
 /** The glass buttons beside the middle one; their middles line up with its (22dp + 40dp up). */
 private val SIDE_BUTTON = 56.dp
 private val SIDE_BOTTOM = 22.dp + 40.dp - 28.dp
@@ -1856,20 +1859,21 @@ private fun AllAppsDrawer(
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
                 .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
         ) {
-            com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop)
+            // All five the same size.
+            com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop, size = SEARCH_BUTTON)
             Spacer(Modifier.weight(1f))
             askers.forEachIndexed { i, (label, icon) ->
                 com.ando.launcher.ui.GlassIconButton(
                     onClick = { ask(i) },
                     backdrop = searchBackdrop,
-                    size = 52.dp,
+                    size = SEARCH_BUTTON,
                     description = if (query.isBlank()) label else "$label: sor",
                 ) {
                     if (icon != null) {
                         androidx.compose.foundation.Image(
                             icon, contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.size(36.dp).clip(CircleShape),
+                            modifier = Modifier.size(SEARCH_BUTTON * 0.68f).clip(CircleShape),
                         )
                     } else {
                         Text("G", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color(0xFF4285F4))
