@@ -1046,8 +1046,31 @@ class RealContentRepository(private val context: Context) {
                 onClick = {
                     // The exact chat/screen: the notification's own target while it is known,
                     // else the app's conversation shortcut, else just the app.
-                    val opened = n.contentIntent?.let { it.launch() } ?: false
-                    if (!opened && !openShortcut(installedPackage, n.shortcutId)) openApp()
+                    val openInApp = {
+                        val opened = n.contentIntent?.let { it.launch() } ?: false
+                        if (!opened && !openShortcut(installedPackage, n.shortcutId)) openApp()
+                    }
+                    if (entry.id == "mail") {
+                        // A mail opens in a pop-up over home, read from its notification; the app stays shut.
+                        val subject = n.text.trim()
+                        val body = n.bigText.orEmpty().trim().let { big ->
+                            if (subject.isNotEmpty() && big.startsWith(subject)) big.removePrefix(subject).trim() else big
+                        }
+                        val reply = n.replyAction
+                        com.ando.launcher.ui.MailReader.show(
+                            com.ando.launcher.ui.MailView(
+                                appName = name, appIcon = iconBitmap, accent = entry.accent,
+                                sender = title, subject = subject.ifBlank { title }, body = body,
+                                time = relativeTime(n.whenMillis),
+                                actions = mailActions(installedPackage, n),
+                                offered = n.smartReplies,
+                                reply = reply?.let { a -> { text: String -> sendNotificationReply(a, text) } },
+                                openInApp = openInApp,
+                            ),
+                        )
+                    } else {
+                        openInApp()
+                    }
                 },
                 reply = when {
                     // The notification's own reply box answers in place, without opening the app.

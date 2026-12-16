@@ -118,10 +118,15 @@ class AndoNotificationListenerService : NotificationListenerService() {
         val known = packageName in AppCatalog.trackedNotificationPackages
         if (!known && (packageName in SYSTEM_NOISE_PACKAGES || isMinImportance(sbn))) return
         // The app's kind of notification, by name, for the card's menu (Mesajlar, Promosyonlar…).
+        // The phone's own smart replies for it (Android 10+, made on the phone), when it offers some.
+        val systemReplies = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching {
             val ranking = Ranking()
             if (currentRanking.getRanking(sbn.key, ranking)) {
                 ranking.channel?.let { ch -> NotificationPrefs.noteChannel(applicationContext, packageName, ch.id, ch.name?.toString()?.ifBlank { null } ?: ch.id) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ranking.smartReplies.orEmpty().mapNotNullTo(systemReplies) { it?.toString()?.trim()?.takeIf { r -> r.isNotEmpty() } }
+                }
             }
         }
 
@@ -181,6 +186,9 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                 category = sbn.notification.category,
                 messages = messages,
+                bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()?.takeIf { it.length > text.length },
+                smartReplies = (systemReplies + replyAction?.remoteInputs.orEmpty().flatMap { ri -> ri.choices.orEmpty().map { it.toString() } })
+                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(5),
             ),
         )
     }

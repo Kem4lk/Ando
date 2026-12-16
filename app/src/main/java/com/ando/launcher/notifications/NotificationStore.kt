@@ -45,6 +45,10 @@ data class CapturedNotification(
     val category: String? = null,
     /** A chat's messages as the app lists them in the notification (unread ones), oldest first. */
     val messages: List<com.ando.launcher.model.ChatLine> = emptyList(),
+    /** The notification's long text (a mail's first lines), when longer than [text]. */
+    val bigText: String? = null,
+    /** Replies offered with the notification: the phone's own smart replies and the app's choices. */
+    val smartReplies: List<String> = emptyList(),
 )
 
 /**
@@ -166,6 +170,7 @@ object NotificationStore {
                     item.channelId?.let { put("ch", it) }
                     item.subText?.let { put("sub", it) }
                     item.category?.let { put("cat", it) }
+                    item.bigText?.let { put("big", it) }
                     if (item.messages.isNotEmpty()) {
                         put("msgs", JSONArray().apply {
                             item.messages.forEach { m ->
@@ -199,6 +204,7 @@ object NotificationStore {
                 channelId = obj.optString("ch").takeIf { it.isNotBlank() },
                 subText = obj.optString("sub").takeIf { it.isNotBlank() },
                 category = obj.optString("cat").takeIf { it.isNotBlank() },
+                bigText = obj.optString("big").takeIf { it.isNotBlank() },
                 messages = obj.optJSONArray("msgs")?.let { a ->
                     (0 until a.length()).map { i ->
                         val m = a.getJSONObject(i)

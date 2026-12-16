@@ -752,6 +752,8 @@ class MainActivity : ComponentActivity() {
                             onClose = { permissionsOpen = false },
                         )
                     }
+                    // A mail card's pop-up, over everything on home.
+                    com.ando.launcher.ui.MailSheet()
                     // Android blocked the access because Ando was installed from a file: show the way round.
                     restrictedHint.value?.let { blocked ->
                         com.ando.launcher.ui.RestrictedSettingsHelp(
@@ -1678,7 +1680,7 @@ private fun AllAppsDrawer(
                         .weight(1f)
                         .height(56.dp)
                         .then(com.ando.launcher.ui.liquidGlass(RoundedCornerShape(28.dp)))
-                        .padding(start = 16.dp, end = if (aiApps.isEmpty()) 16.dp else 6.dp),
+                        .padding(start = 16.dp, end = 16.dp),
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(22.dp))
                     Box(Modifier.padding(start = 10.dp).weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -1715,20 +1717,6 @@ private fun AllAppsDrawer(
                             contentDescription = "Temizle",
                             tint = AndoTextTertiary,
                             modifier = Modifier.size(22.dp).clip(CircleShape).clickable { query = "" },
-                        )
-                    }
-                    // Claude, ChatGPT and Gemini at the right end of the bar: a tap opens the app, or
-                    // asks it what is typed as a new chat.
-                    aiApps.forEachIndexed { i, app ->
-                        androidx.compose.foundation.Image(
-                            app.icon,
-                            contentDescription = if (query.isBlank()) app.label else "${app.label}: sor",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier
-                                .padding(start = if (i == 0) 12.dp else 10.dp)
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable { if (query.isBlank()) onLaunch(app) else onAskAi(app.packageName, query.trim()) },
                         )
                     }
                 }
@@ -1829,14 +1817,67 @@ private fun AllAppsDrawer(
                 }
             }
         }
-        com.ando.launcher.ui.GlassCloseButton(
-            onClick = onClose,
-            backdrop = searchBackdrop,
+        // Just above the keyboard: Claude, ChatGPT and Gemini, then Google, either side of the
+        // glass × that closes. A tap asks what is typed (a new chat, or a Google search); with
+        // nothing typed it opens the app.
+        val google = remember(apps) { apps.firstOrNull { it.packageName == "com.google.android.googlequicksearchbox" } }
+        val askers: List<Pair<String, @Composable () -> Unit>> = aiApps.map { app ->
+            app.label to @Composable {
+                androidx.compose.foundation.Image(
+                    app.icon, contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(36.dp).clip(CircleShape),
+                )
+            }
+        } + listOf("Google" to @Composable {
+            if (google != null) {
+                androidx.compose.foundation.Image(
+                    google.icon, contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(36.dp).clip(CircleShape),
+                )
+            } else {
+                Text("G", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color(0xFF4285F4))
+            }
+        })
+        fun ask(i: Int) {
+            val text = query.trim()
+            if (i < aiApps.size) {
+                val app = aiApps[i]
+                if (text.isBlank()) onLaunch(app) else onAskAi(app.packageName, text)
+            } else if (text.isNotBlank()) {
+                onWebSearch(text)
+            } else if (google != null) {
+                onLaunch(google)
+            } else {
+                onWebSearch("")
+            }
+        }
+        val half = (askers.size + 1) / 2
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
                 .padding(bottom = 14.dp),
-        )
+        ) {
+            askers.forEachIndexed { i, (label, icon) ->
+                if (i == half) {
+                    com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop)
+                }
+                com.ando.launcher.ui.GlassIconButton(
+                    onClick = { ask(i) },
+                    backdrop = searchBackdrop,
+                    size = 52.dp,
+                    description = if (query.isBlank()) label else "$label: sor",
+                ) { icon() }
+            }
+            if (askers.size < 2 || half >= askers.size) {
+                com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop)
+            }
+        }
         }
     }
 }
