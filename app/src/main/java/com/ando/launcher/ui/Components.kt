@@ -1014,8 +1014,8 @@ fun HoldToTalkButton(
     crystalIcon: Boolean = false,
     /** Not crystal: this frame at rest (the top row's, see [barFrame]) instead of a plain card. */
     frame: Modifier? = null,
-    /** With [crystal]: an × at rest, as search's close button; it folds into the orb while listening. */
-    restCross: Boolean = false,
+    /** With [crystal]: nothing in the glass at rest (no ring); the orb still grows while listening. */
+    restEmpty: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -1032,7 +1032,7 @@ fun HoldToTalkButton(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     val cancelAnim = androidx.compose.animation.core.animateFloatAsState(
-        if (state.cancelArmed || (restCross && !listening)) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "cancel",
+        if (state.cancelArmed) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "cancel",
     )
     val lensLayer = if (crystal) androidx.compose.ui.graphics.rememberGraphicsLayer() else null
     val lens = remember { if (crystal) Lens.create() else null }
@@ -1101,6 +1101,7 @@ fun HoldToTalkButton(
                             tilt = tilt(), press = press.value, listen = listen.value, level = voice.value, cancel = state.cancelArmed,
                             mark = !crystalIcon, dark = dark, markColor = AndoTextPrimary,
                             hold = motion.hold.value, ripple = motion.ripple.value, touch = motion.touch.value, cancelAnim = cancelAnim.value,
+                            ring = !restEmpty,
                         )
                     }
                 } else if (frame != null && !(state.recording && !state.sending)) {

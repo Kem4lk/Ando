@@ -86,8 +86,8 @@ enum class MiddleStyle(val label: String) {
     AUTO("Otomatik"),
     FILLED("Dolu"),
     LINE("Çizgi"),
-    /** The clear glass with an ×, as the button that closes search. */
-    CROSS("Cam ×"),
+    /** The clear glass of search's close button, empty: nothing in its middle. */
+    CROSS("Cam"),
 }
 
 /** The middle button's colours to pick from; 0 is black on light and white on dark. */
@@ -212,7 +212,7 @@ fun DockRow(
             .padding(horizontal = padH, vertical = padV),
     ) {
         left.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
-        // "Cam ×": the very glass of search's close button, on any dock.
+        // "Cam": the very glass of search's close button, empty, on any dock.
         val crossMiddle = DockLook.middleStyle.value == MiddleStyle.CROSS
         if (crystal || crossMiddle) {
             HoldToTalkButton(
@@ -222,7 +222,7 @@ fun DockRow(
                 onSpoken = onMiddleSpoken,
                 size = box,
                 crystal = true,
-                restCross = crossMiddle,
+                restEmpty = crossMiddle,
                 backdrop = backdrop,
                 modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
             ) {}
@@ -544,7 +544,7 @@ fun DockStylePicker() {
         val picked = if (crystalDock && mStyle != MiddleStyle.CROSS) MiddleStyle.AUTO else mStyle
         Choices(
             "Orta tuş", options, picked,
-            { if (crystalDock && it == MiddleStyle.AUTO) "Halka" else it.label },
+            { if (crystalDock && it == MiddleStyle.AUTO) "Halka" else if (crystalDock) "Boş" else it.label },
             { MiddleGlyph(26.dp, iconStyle, if (crystalDock && it == MiddleStyle.AUTO) MiddleStyle.LINE else it, mColor) },
         ) {
             DockLook.setMiddleStyle(context, it)
@@ -646,13 +646,11 @@ private fun MiddleGlyph(
     Canvas(Modifier.size(glyph)) {
         val r = size.minDimension / 2f
         if (middle == MiddleStyle.CROSS) {
-            // A sketch of the glass: a faint lens, its rim, and the ×.
+            // A sketch of the glass: a faint lens, a gloss on top and its rim; nothing inside.
             val w = size.minDimension * 0.06f
             drawCircle(ink.copy(alpha = 0.07f), r, center)
+            drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent), startY = 0f, endY = r), r, center)
             drawCircle(ink.copy(alpha = 0.35f), r - w / 2f, center, style = Stroke(w))
-            val arm = r * 0.3f
-            drawLine(ink, center + Offset(-arm, -arm), center + Offset(arm, arm), w * 1.5f, androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(ink, center + Offset(-arm, arm), center + Offset(arm, -arm), w * 1.5f, androidx.compose.ui.graphics.StrokeCap.Round)
         } else if (line) {
             // As thin as the other line icons.
             val w = size.minDimension * 0.06f

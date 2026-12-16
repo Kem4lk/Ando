@@ -220,6 +220,8 @@ fun DrawScope.drawClearGlass(
     ripple: Float = 1f,
     touch: Offset = Offset.Unspecified,
     cancelAnim: Float = 0f,
+    /** The ring of the mark; off, the glass is empty at rest and only the orb shows while listening. */
+    ring: Boolean = true,
 ) {
     val r = size.minDimension / 2f
     val c = center
@@ -346,7 +348,7 @@ fun DrawScope.drawClearGlass(
         // centre and breathes with the voice; pulled up to cancel, the orb folds into an ×.
         val stroke = 1.5.dp.toPx()
         val ringR = r * 0.62f * (1f + 0.25f * listen)
-        val ringA = (1f - 0.8f * listen) * (1f - cancelAnim)
+        val ringA = if (ring) (1f - 0.8f * listen) * (1f - cancelAnim) else 0f
         val dotR = (5.5.dp.toPx() + 8.dp.toPx() * level) * listen * (1f - 0.85f * cancelAnim)
         // A crisp ring and dot in the text colour; over a bent backdrop, a negative of what lies
         // behind (white in difference mode), so it reads on any wallpaper or card.
