@@ -215,12 +215,8 @@ class RealContentRepository(private val context: Context) {
         val candidates = (listOf("com.whatsapp", "com.whatsapp.w4b") + listOfNotNull(sms) + MESSAGING_APPS)
             .distinct().filter { isInstalled(it) && packageManager.getLaunchIntentForPackage(it) != null }
         if (candidates.isEmpty()) return null
-        val used = runCatching {
-            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val now = System.currentTimeMillis()
-            usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(14), now)
-        }.getOrNull().orEmpty()
-        val pkg = candidates.filter { (used[it]?.lastTimeUsed ?: 0L) > 0L }.maxByOrNull { used[it]?.lastTimeUsed ?: 0L }
+        val used = LastUse.map(context, 14)
+        val pkg = candidates.filter { (used[it] ?: 0L) > 0L }.maxByOrNull { used[it] ?: 0L }
             ?: candidates.first()
         val (name, icon) = realAppIdentity(pkg, pkg)
         return Triple(pkg, name, icon)
@@ -230,14 +226,10 @@ class RealContentRepository(private val context: Context) {
         val installed = AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }
             .mapNotNull { e -> e.packageCandidates.firstOrNull { isInstalled(it) && packageManager.getLaunchIntentForPackage(it) != null } }
         if (installed.isEmpty()) return null
-        val used = runCatching {
-            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val now = System.currentTimeMillis()
-            usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(14), now)
-        }.getOrNull().orEmpty()
+        val used = LastUse.map(context, 14)
         val chats = AiChatStore.byPackage.value
         fun lastUse(pkg: String): Long = maxOf(
-            used[pkg]?.lastTimeUsed ?: 0L,
+            used[pkg] ?: 0L,
             chats[pkg].orEmpty().maxOfOrNull { it.updatedMillis } ?: 0L,
         )
         val pkg = installed.maxByOrNull { lastUse(it) } ?: return null
@@ -394,12 +386,8 @@ class RealContentRepository(private val context: Context) {
         // A ride or a scooter with no app named: the ride app used last (not a map).
         if (Regex("\\b(taksi|taxi|scooter|skuter)").containsMatchIn(low)) {
             val rides = mobility.map { it.first }.filter { it !in MAP_APPS }
-            val used = runCatching {
-                val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-                val now = System.currentTimeMillis()
-                usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(60), now)
-            }.getOrNull().orEmpty()
-            val pick = rides.maxByOrNull { used[it]?.lastTimeUsed ?: 0L }
+            val used = LastUse.map(context, 60)
+            val pick = rides.maxByOrNull { used[it] ?: 0L }
             val label = mobility.firstOrNull { it.first == pick }?.second
             if (pick != null && launchFirst(pick)) return "$label açıldı"
         }
@@ -1458,11 +1446,7 @@ class RealContentRepository(private val context: Context) {
             }.getOrDefault(0L)
         } else {
             val dialer = runCatching { (context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage }.getOrNull()
-            runCatching {
-                val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-                val now = System.currentTimeMillis()
-                usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(30), now)[dialer]?.lastTimeUsed ?: 0L
-            }.getOrDefault(0L)
+            dialer?.let { LastUse.map(context, 30)[it] } ?: 0L
         }
         return wa.takeIf { waCall > phoneCall }
     }
@@ -1474,12 +1458,8 @@ class RealContentRepository(private val context: Context) {
             Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE), PackageManager.MATCH_ALL,
         ).map { it.activityInfo.packageName }.distinct().filter { it != "android" && "resolver" !in it }
         if (browsers.isEmpty()) return null
-        val used = runCatching {
-            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val now = System.currentTimeMillis()
-            usm.queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(14), now)
-        }.getOrNull().orEmpty()
-        return browsers.filter { (used[it]?.lastTimeUsed ?: 0L) > 0L }.maxByOrNull { used[it]?.lastTimeUsed ?: 0L }
+        val used = LastUse.map(context, 14)
+        return browsers.filter { (used[it] ?: 0L) > 0L }.maxByOrNull { used[it] ?: 0L }
     }
 
     private var waCallIcon: ImageBitmap? = null
@@ -1522,9 +1502,10 @@ class RealContentRepository(private val context: Context) {
             ?: mostUsed(packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName } + known.filter { isInstalled(it) })
         fun installed(vararg packages: String): String? = mostUsed(packages.filter { isInstalled(it) })
         // A category button: of the apps of that kind, the one opened last.
+        val lastUse by lazy { LastUse.map(context, 30) }
         fun recent(candidates: List<String>): String? = candidates.distinct()
-            .filter { (usage[it]?.lastTimeUsed ?: 0L) > 0L && packageManager.getLaunchIntentForPackage(it) != null }
-            .maxByOrNull { usage[it]?.lastTimeUsed ?: 0L }
+            .filter { (lastUse[it] ?: 0L) > 0L && packageManager.getLaunchIntentForPackage(it) != null }
+            .maxByOrNull { lastUse[it] ?: 0L }
         fun handlers(intent: Intent): List<String> = runCatching {
             packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }
         }.getOrDefault(emptyList()).filter { it != "android" && "resolver" !in it }

@@ -49,6 +49,11 @@ object LaunchMotion {
     }
 
     fun start(fallback: Context, intent: Intent, extra: Bundle? = null) {
+        // Remembered, so a category button shows the app of its kind opened last even without usage access.
+        val pkg = intent.`package` ?: intent.component?.packageName ?: runCatching {
+            fallback.packageManager.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        }.getOrNull()
+        com.ando.launcher.data.LastUse.record(fallback, pkg)
         val home = activity?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
         val opts = options()?.toBundle()?.also { if (extra != null) it.putAll(extra) } ?: extra
         if (home != null && home.hasWindowFocus()) {
@@ -62,6 +67,8 @@ object LaunchMotion {
     /** Fires a notification's link with the same growing motion. */
     fun send(pending: PendingIntent): Boolean = runCatching {
         val home = activity?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+        // A notification's link opens the app that posted it.
+        home?.let { com.ando.launcher.data.LastUse.record(it, pending.creatorPackage) }
         val opts = (options() ?: if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic() else null)
         if (Build.VERSION.SDK_INT >= 34) {
             opts?.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
