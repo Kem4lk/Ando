@@ -753,7 +753,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     // A mail card's pop-up, over everything on home.
-                    com.ando.launcher.ui.MailSheet()
+                    com.ando.launcher.ui.PopViewSheet()
                     // Android blocked the access because Ando was installed from a file: show the way round.
                     restrictedHint.value?.let { blocked ->
                         com.ando.launcher.ui.RestrictedSettingsHelp(

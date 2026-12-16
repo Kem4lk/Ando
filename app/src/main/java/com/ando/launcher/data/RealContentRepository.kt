@@ -949,6 +949,59 @@ class RealContentRepository(private val context: Context) {
         )
     }
 
+    /**
+     * Opens a card as a pop view over home, read from its notification, the app left shut: a chat
+     * as its bubbles, anything else as its whole text and picture, with the app's buttons and its
+     * reply box. False when it is something else (a code, a song) or there is nothing more to see
+     * than the card already shows: then the caller opens the app as before.
+     */
+    private fun showPopView(
+        name: String,
+        icon: ImageBitmap?,
+        accent: Color,
+        n: CapturedNotification,
+        content: EntryContent,
+        actions: List<EntryAction>,
+        openInApp: () -> Unit,
+    ): Boolean {
+        val reply = n.replyAction?.let { a -> { text: String -> sendNotificationReply(a, text) } }
+        val time = relativeTime(n.whenMillis)
+        val full = n.bigText?.trim()?.takeIf { it.length > n.text.trim().length } ?: n.text.trim()
+        val view = when (content) {
+            is EntryContent.Chat -> com.ando.launcher.ui.PopView(
+                kind = com.ando.launcher.ui.PopKind.CHAT,
+                appName = name, appIcon = icon, accent = accent,
+                sender = content.groupName ?: content.sender, subject = "", body = content.text, time = time,
+                actions = actions.filter { a -> !Regex("(?i)^(yanıtla|cevapla|reply)$").matches(a.label.trim()) },
+                offered = n.smartReplies, reply = reply, openInApp = openInApp,
+                avatar = content.avatar, messages = content.messages, group = content.groupName != null,
+            )
+            is EntryContent.Social -> com.ando.launcher.ui.PopView(
+                kind = com.ando.launcher.ui.PopKind.NOTICE,
+                appName = name, appIcon = icon, accent = accent,
+                sender = content.author, subject = "",
+                body = listOfNotNull(content.details, full.ifBlank { content.text }.takeIf { it.isNotBlank() }, content.bio).joinToString("\n\n"),
+                time = time, actions = actions, offered = n.smartReplies, reply = reply, openInApp = openInApp,
+                avatar = content.avatar, picture = content.picture,
+            )
+            is EntryContent.Generic -> {
+                // Nothing beyond the card (no more text, picture, buttons or reply): just open the app.
+                val more = full.length > n.text.trim().length || n.picture != null || reply != null || actions.any { !it.inMenu }
+                if (!more) return false
+                com.ando.launcher.ui.PopView(
+                    kind = com.ando.launcher.ui.PopKind.NOTICE,
+                    appName = name, appIcon = icon, accent = accent,
+                    sender = content.title, subject = "", body = full, time = time,
+                    actions = actions, offered = n.smartReplies, reply = reply, openInApp = openInApp,
+                    avatar = n.avatar, picture = n.picture,
+                )
+            }
+            else -> return false
+        }
+        com.ando.launcher.ui.PopViewer.show(view)
+        return true
+    }
+
     /** Notifications from every other app: one plain card each, with its reply box and buttons while they still work. */
     private fun buildOtherNotificationEntries(notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
         val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
@@ -962,28 +1015,35 @@ class RealContentRepository(private val context: Context) {
                     // A message (Instagram DM, Messenger, Signal…) only while it is unread.
                     .filterNot { it.isMessage && it.key == null }
                     .take(10).map { n ->
+                    // A message from a person (an Instagram DM, Messenger, Signal…) is a chat card:
+                    // their picture, the conversation, and a reply box while the app allows answering.
+                    val content: EntryContent = if (n.isMessage && pkg == defaultSms) {
+                        // An SMS: a code shows as a code card, anything else as a chat.
+                        val otp = if (OTP_HINT.containsMatchIn(n.text)) OTP_DIGITS.find(n.text)?.groupValues?.get(1) else null
+                        if (otp != null) EntryContent.Sms(n.title.ifBlank { name }, n.text, outgoing = false, otpCode = otp)
+                        else chatContent(n, n.title.ifBlank { name })
+                    } else if (n.isMessage) {
+                        chatContent(n, n.title.ifBlank { name })
+                    } else if (social) {
+                        socialContent(pkg, name, n)
+                    } else {
+                        EntryContent.Generic(n.title.ifBlank { name }, n.text, weather = isWeatherApp(pkg, name))
+                    }
                     TimelineEntry(
                         key = "notif-$pkg-${n.whenMillis}-${n.title}-${n.text.hashCode()}",
                         appName = name, appIcon = null, appIconBitmap = iconBitmap, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
                         // Which of your accounts it is for (hood.turkiye, …), beside the time.
                         meta = relativeTime(n.whenMillis) + (n.subText?.takeIf { social }?.let { " · $it" } ?: ""), timestampMillis = n.whenMillis,
-                        // A message from a person (an Instagram DM, Messenger, Signal…) is a chat card:
-                        // their picture, the conversation, and a reply box while the app allows answering.
-                        content = if (n.isMessage && pkg == defaultSms) {
-                            // An SMS: a code shows as a code card, anything else as a chat.
-                            val otp = if (OTP_HINT.containsMatchIn(n.text)) OTP_DIGITS.find(n.text)?.groupValues?.get(1) else null
-                            if (otp != null) EntryContent.Sms(n.title.ifBlank { name }, n.text, outgoing = false, otpCode = otp)
-                            else chatContent(n, n.title.ifBlank { name })
-                        } else if (n.isMessage) {
-                            chatContent(n, n.title.ifBlank { name })
-                        } else if (social) {
-                            socialContent(pkg, name, n)
-                        } else {
-                            EntryContent.Generic(n.title.ifBlank { name }, n.text, weather = isWeatherApp(pkg, name))
-                        },
+                        content = content,
                         onClick = {
-                            val opened = n.contentIntent?.let { it.launch() } ?: false
-                            if (!opened && !openShortcut(pkg, n.shortcutId)) launchPackage(pkg)
+                            val openInApp = {
+                                val opened = n.contentIntent?.let { it.launch() } ?: false
+                                if (!opened && !openShortcut(pkg, n.shortcutId)) launchPackage(pkg)
+                            }
+                            // Read in a pop view over home when there is more to it than the card shows.
+                            if (!showPopView(name, iconBitmap, accentFor(pkg) ?: Color(0xFF7A7A88), n, content, n.actions.map { button -> notificationAction(button) }, openInApp)) {
+                                openInApp()
+                            }
                         },
                         reply = n.replyAction?.let { action ->
                             ReplySpec(
@@ -1051,14 +1111,15 @@ class RealContentRepository(private val context: Context) {
                         if (!opened && !openShortcut(installedPackage, n.shortcutId)) openApp()
                     }
                     if (entry.id == "mail") {
-                        // A mail opens in a pop-up over home, read from its notification; the app stays shut.
+                        // A mail opens as a pop view over home, read from its notification; the app stays shut.
                         val subject = n.text.trim()
                         val body = n.bigText.orEmpty().trim().let { big ->
                             if (subject.isNotEmpty() && big.startsWith(subject)) big.removePrefix(subject).trim() else big
                         }
                         val reply = n.replyAction
-                        com.ando.launcher.ui.MailReader.show(
-                            com.ando.launcher.ui.MailView(
+                        com.ando.launcher.ui.PopViewer.show(
+                            com.ando.launcher.ui.PopView(
+                                kind = com.ando.launcher.ui.PopKind.MAIL,
                                 appName = name, appIcon = iconBitmap, accent = entry.accent,
                                 sender = title, subject = subject.ifBlank { title }, body = body,
                                 time = relativeTime(n.whenMillis),
@@ -1068,7 +1129,10 @@ class RealContentRepository(private val context: Context) {
                                 openInApp = openInApp,
                             ),
                         )
-                    } else {
+                    } else if (entry.id in AI_APP_IDS || entry.id == "chrome" || entry.id == "maps") {
+                        // An AI's answer, a page, a place: those are read in their apps.
+                        openInApp()
+                    } else if (!showPopView(name, iconBitmap, entry.accent, n, content, n.actions.map { button -> notificationAction(button) }, openInApp)) {
                         openInApp()
                     }
                 },
