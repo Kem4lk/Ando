@@ -260,8 +260,9 @@ fun PopViewSheet() {
             exit = shrinkVertically(tween(200), shrinkTowards = Alignment.Top) + fadeOut(tween(160)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
+                // Clear of the status bar above, and of the × (and the keyboard) below.
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 90.dp),
         ) {
             PopCard(mail)
         }
@@ -322,6 +323,15 @@ private fun PopCard(mail: PopView) {
             )
             Text(mail.time, style = MaterialTheme.typography.labelMedium, color = AndoTextTertiary)
         }
+        // Everything the notification carries, whole: the middle grows to the free height of the
+        // screen and scrolls as one when there is more (no short boxes cutting the text).
+        val bodyScroll = rememberScrollState()
+        if (chat) {
+            // A chat opens at its newest message, and follows what you send.
+            LaunchedEffect(mail, sent.size) { bodyScroll.scrollTo(bodyScroll.maxValue) }
+            LaunchedEffect(bodyScroll.maxValue) { bodyScroll.scrollTo(bodyScroll.maxValue) }
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(bodyScroll)) {
         when (mail.kind) {
             PopKind.MAIL -> {
                 Text(
@@ -331,8 +341,7 @@ private fun PopCard(mail: PopView) {
                     color = AndoTextPrimary,
                     modifier = Modifier.padding(top = 10.dp),
                 )
-                // The text, as much as the notification carries, scrolling when long.
-                Box(Modifier.padding(top = 8.dp).heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                Box(Modifier.padding(top = 8.dp)) {
                     Text(
                         mail.body.ifBlank { "Bildirimde bu e-postanın yalnızca konusu var. Tamamı için uygulamada aç." },
                         style = MaterialTheme.typography.bodyMedium,
@@ -351,7 +360,7 @@ private fun PopCard(mail: PopView) {
                         modifier = Modifier.padding(top = 10.dp),
                     )
                 }
-                Column(Modifier.padding(top = 8.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.padding(top = 8.dp)) {
                     if (mail.body.isNotBlank()) {
                         Text(mail.body, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary)
                     }
@@ -359,16 +368,17 @@ private fun PopCard(mail: PopView) {
                         Image(
                             mail.picture,
                             contentDescription = null,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            // The whole picture, not a cropped strip.
+                            contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
                             modifier = Modifier
                                 .padding(top = 10.dp)
                                 .fillMaxWidth()
-                                .heightIn(max = 260.dp)
                                 .clip(RoundedCornerShape(18.dp)),
                         )
                     }
                 }
             }
+        }
         }
         // The mail app's own buttons (archive, delete, read) and "open in the app".
         Row(
@@ -509,21 +519,16 @@ private fun PopCard(mail: PopView) {
     }
 }
 
-/** A chat's messages as bubbles (yours on the right), newest at the bottom, scrolled there. */
+/** A chat's messages as bubbles (yours on the right), newest at the bottom. */
 @Composable
 private fun ChatBubbles(view: PopView, sent: List<String>) {
-    val scroll = rememberScrollState()
-    LaunchedEffect(view, sent.size) { scroll.scrollTo(scroll.maxValue) }
-    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     val lines = view.messages.ifEmpty { listOf(com.ando.launcher.model.ChatLine(null, view.body, 0L)) }
         .filter { it.text.isNotBlank() }
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .padding(top = 12.dp)
-            .fillMaxWidth()
-            .heightIn(max = 360.dp)
-            .verticalScroll(scroll),
+            .fillMaxWidth(),
     ) {
         var previous: String? = null
         lines.forEach { line ->

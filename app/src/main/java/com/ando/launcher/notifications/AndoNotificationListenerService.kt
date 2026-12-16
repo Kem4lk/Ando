@@ -96,10 +96,15 @@ class AndoNotificationListenerService : NotificationListenerService() {
         val packageName = sbn.packageName
         if (title.isBlank() && text.isBlank()) return
 
+        // The long form of the text: the expanded text, or an inbox-style list of lines.
+        val longText = listOf(
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty(),
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n") { it.toString() }.orEmpty(),
+        ).map { it.trim() }.maxByOrNull { it.length }.orEmpty()
         val conversation = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.takeIf { it.isNotBlank() }
         if (packageName != applicationContext.packageName) {
             // Everything goes into the search-only archive, with the long form of the text when there is one.
-            val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+            val bigText = longText
             NotificationArchive.record(
                 applicationContext,
                 ArchivedNotification(
@@ -186,7 +191,7 @@ class AndoNotificationListenerService : NotificationListenerService() {
                 subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                 category = sbn.notification.category,
                 messages = messages,
-                bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()?.takeIf { it.length > text.length },
+                bigText = longText.takeIf { it.length > text.length },
                 smartReplies = (systemReplies + replyAction?.remoteInputs.orEmpty().flatMap { ri -> ri.choices.orEmpty().map { it.toString() } })
                     .map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(5),
             ),
