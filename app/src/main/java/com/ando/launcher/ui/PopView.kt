@@ -235,10 +235,12 @@ object PopReplies {
  * The pop view: over home, the card unfolds from the top like an accordion — a mail's subject and
  * text, a chat's messages as bubbles, or a notice's text and picture — with the app's buttons,
  * suggested answers (a tap writes the reply, ready to edit) and a reply box. The clear glass ×
- * at the bottom closes it, as on search.
+ * closes it, as on search; it sits just above the dock, which stays in front and usable. Home
+ * behind is frosted (blurred by home itself while [PopViewer.open] is set) and dimmed a little.
+ * [dockTop]: how far the dock's top is from the bottom of the screen.
  */
 @Composable
-fun PopViewSheet() {
+fun PopViewSheet(dockTop: androidx.compose.ui.unit.Dp = 0.dp) {
     val view = PopViewer.open.value
     var shown by remember { mutableStateOf<PopView?>(null) }
     if (view != null) shown = view
@@ -248,11 +250,16 @@ fun PopViewSheet() {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(AndoBackground.copy(alpha = 0.72f))
+                .background(AndoBackground.copy(alpha = 0.38f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { PopViewer.close() },
         )
     }
     val mail = shown ?: return
+    // The × just above the dock; with the keyboard up (it covers the dock), just above the keyboard.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val ime = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val nav = with(density) { WindowInsets.systemBars.getBottom(this).toDp() }
+    val closeLift = if (ime > 0.dp) ime + 14.dp else maxOf(nav + 18.dp, dockTop + 14.dp)
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
@@ -260,9 +267,9 @@ fun PopViewSheet() {
             exit = shrinkVertically(tween(200), shrinkTowards = Alignment.Top) + fadeOut(tween(160)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                // Clear of the status bar above, and of the × (and the keyboard) below.
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 90.dp),
+                // Clear of the status bar above, and of the × (over the dock or the keyboard) below.
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = closeLift + 64.dp + 14.dp),
         ) {
             PopCard(mail)
         }
@@ -272,8 +279,7 @@ fun PopViewSheet() {
             exit = fadeOut(tween(120)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
-                .padding(bottom = 18.dp),
+                .padding(bottom = closeLift),
         ) {
             GlassCloseButton(onClick = { PopViewer.close() }, backdrop = null)
         }

@@ -141,6 +141,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -752,8 +753,6 @@ class MainActivity : ComponentActivity() {
                             onClose = { permissionsOpen = false },
                         )
                     }
-                    // A mail card's pop-up, over everything on home.
-                    com.ando.launcher.ui.PopViewSheet()
                     // Android blocked the access because Ando was installed from a file: show the way round.
                     restrictedHint.value?.let { blocked ->
                         com.ando.launcher.ui.RestrictedSettingsHelp(
@@ -1190,6 +1189,13 @@ fun LauncherScreen(
             else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 520f),
         )
     }
+    // A card open as a pop view: home behind it frosted (blurred), the dock left sharp and usable.
+    val popFrost by androidx.compose.animation.core.animateFloatAsState(
+        if (com.ando.launcher.ui.PopViewer.open.value != null) 28f else 0f,
+        androidx.compose.animation.core.tween(260),
+        label = "popFrost",
+    )
+    val frost = if (popFrost > 0.5f) Modifier.blur(popFrost.dp) else Modifier
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
@@ -1204,7 +1210,8 @@ fun LauncherScreen(
                 val h = (bars.calculateBottomPadding() + 22.dp + com.ando.launcher.ui.DockShared.dockBox.value + 18.dp + HEADER_FADE).toPx()
                 // Veiled with the page itself (ground and wallpaper), not a flat colour.
                 drawPageVeil(AndoBackground, size.height - h, 0f to 0f, 0.25f to 0.5f, 0.55f to 0.72f, 1f to 0.8f)
-            },
+            }
+            .then(frost),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -1288,6 +1295,7 @@ fun LauncherScreen(
             // The list's top space follows the full header only, so the cards do not jump while the
             // shortcut row tucks away; the fade simply moves up with it.
             .onSizeChanged { if (appsReveal.value >= 0.999f) headerHeight = with(density) { it.height.toDp() } }
+            .then(frost)
             // Solid ground behind the two rows, then a clear fade below them that cards slip into.
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -1331,6 +1339,8 @@ fun LauncherScreen(
             }
         }
     }
+    // A card opened as a pop view: over the feed and the header, under the dock (still usable).
+    com.ando.launcher.ui.PopViewSheet(dockTop = bars.calculateBottomPadding() + 22.dp + com.ando.launcher.ui.DockShared.dockBox.value)
     // Holding the AI button: what is said fills the space left of it, in place of search.
     val talk = remember { com.ando.launcher.ui.TalkState() }
     // Holding the middle button: what is said shows above the buttons.
