@@ -86,6 +86,8 @@ enum class MiddleStyle(val label: String) {
     AUTO("Otomatik"),
     FILLED("Dolu"),
     LINE("Çizgi"),
+    /** The clear glass with an ×, as the button that closes search. */
+    CROSS("Cam ×"),
 }
 
 /** The middle button's colours to pick from; 0 is black on light and white on dark. */
@@ -210,7 +212,9 @@ fun DockRow(
             .padding(horizontal = padH, vertical = padV),
     ) {
         left.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
-        if (crystal) {
+        // "Cam ×": the very glass of search's close button, on any dock.
+        val crossMiddle = DockLook.middleStyle.value == MiddleStyle.CROSS
+        if (crystal || crossMiddle) {
             HoldToTalkButton(
                 state = middle,
                 onTap = onMiddleTap,
@@ -218,6 +222,7 @@ fun DockRow(
                 onSpoken = onMiddleSpoken,
                 size = box,
                 crystal = true,
+                restCross = crossMiddle,
                 backdrop = backdrop,
                 modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
             ) {}
@@ -529,14 +534,23 @@ fun DockStylePicker() {
         )
         Text("Büyük", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
     }
-    // The middle button's mark (crystal draws its own, in the glass).
-    if (!(frame == DockFrame.EACH && shown == DockFill.CRYSTAL)) {
+    // The middle button's mark. A crystal dock draws its own ring in the glass, or the ×.
+    run {
+        val crystalDock = frame == DockFrame.EACH && shown == DockFill.CRYSTAL
         val mStyle = DockLook.middleStyle.value
         val mColor = DockLook.middleColor.value
         val iconStyle = ActionIconStyleStore.current.value
-        Choices("Orta tuş", MiddleStyle.values().toList(), mStyle, { it.label }, { MiddleGlyph(26.dp, iconStyle, it, mColor) }) {
+        val options = if (crystalDock) listOf(MiddleStyle.AUTO, MiddleStyle.CROSS) else MiddleStyle.values().toList()
+        val picked = if (crystalDock && mStyle != MiddleStyle.CROSS) MiddleStyle.AUTO else mStyle
+        Choices(
+            "Orta tuş", options, picked,
+            { if (crystalDock && it == MiddleStyle.AUTO) "Halka" else it.label },
+            { MiddleGlyph(26.dp, iconStyle, if (crystalDock && it == MiddleStyle.AUTO) MiddleStyle.LINE else it, mColor) },
+        ) {
             DockLook.setMiddleStyle(context, it)
         }
+        // Colour is for the drawn marks; the glass takes the colours behind it.
+        if (!crystalDock && mStyle != MiddleStyle.CROSS) {
         Text(
             "Orta tuş rengi",
             style = MaterialTheme.typography.labelLarge,
@@ -568,6 +582,7 @@ fun DockStylePicker() {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -619,7 +634,7 @@ private fun MiddleGlyph(
     val line = when (middle) {
         MiddleStyle.AUTO -> style == ActionIconStyle.LINE
         MiddleStyle.LINE -> true
-        MiddleStyle.FILLED -> false
+        MiddleStyle.FILLED, MiddleStyle.CROSS -> false
     }
     val ink = if (colour == 0) AndoTextPrimary else Color(colour)
     // What is cut out of the solid disc: the page's colour, or white or black on a chosen colour.
@@ -630,7 +645,15 @@ private fun MiddleGlyph(
     }
     Canvas(Modifier.size(glyph)) {
         val r = size.minDimension / 2f
-        if (line) {
+        if (middle == MiddleStyle.CROSS) {
+            // A sketch of the glass: a faint lens, its rim, and the ×.
+            val w = size.minDimension * 0.06f
+            drawCircle(ink.copy(alpha = 0.07f), r, center)
+            drawCircle(ink.copy(alpha = 0.35f), r - w / 2f, center, style = Stroke(w))
+            val arm = r * 0.3f
+            drawLine(ink, center + Offset(-arm, -arm), center + Offset(arm, arm), w * 1.5f, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(ink, center + Offset(-arm, arm), center + Offset(arm, -arm), w * 1.5f, androidx.compose.ui.graphics.StrokeCap.Round)
+        } else if (line) {
             // As thin as the other line icons.
             val w = size.minDimension * 0.06f
             drawCircle(ink, r - w / 2f, center, style = Stroke(w))
