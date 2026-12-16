@@ -1827,9 +1827,9 @@ private fun AllAppsDrawer(
                 }
             }
         }
-        // Just above the keyboard: Claude, ChatGPT and Gemini, then Google, either side of the
-        // glass × that closes. A tap asks what is typed (a new chat, or a Google search); with
-        // nothing typed it opens the app.
+        // Just above the keyboard, all in one row: the glass × that closes at the far left, and
+        // Claude, ChatGPT, Gemini and Google at the right. A tap asks what is typed (a new chat,
+        // or a Google search); with nothing typed it opens the app.
         val google = remember(apps) { apps.firstOrNull { it.packageName == "com.google.android.googlequicksearchbox" } }
         // Each button's name and icon (null: Google not installed, a "G" stands in).
         val askers: List<Pair<String, androidx.compose.ui.graphics.ImageBitmap?>> =
@@ -1847,20 +1847,18 @@ private fun AllAppsDrawer(
                 onWebSearch("")
             }
         }
-        val half = (askers.size + 1) / 2
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
-                .padding(bottom = 14.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
         ) {
+            com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop)
+            Spacer(Modifier.weight(1f))
             askers.forEachIndexed { i, (label, icon) ->
-                if (i == half) {
-                    com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop)
-                }
                 com.ando.launcher.ui.GlassIconButton(
                     onClick = { ask(i) },
                     backdrop = searchBackdrop,
@@ -1877,9 +1875,6 @@ private fun AllAppsDrawer(
                         Text("G", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color(0xFF4285F4))
                     }
                 }
-            }
-            if (askers.size < 2 || half >= askers.size) {
-                com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop)
             }
         }
         }
