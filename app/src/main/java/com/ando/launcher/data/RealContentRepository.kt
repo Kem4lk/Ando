@@ -482,11 +482,9 @@ class RealContentRepository(private val context: Context) {
      * An e-mail card's buttons: no "Yanıtla" (the card's own box answers), archive, delete and
      * read as small icon buttons, and "Abonelikten çık", done in the background in the mail app.
      */
-    private fun mailActions(
-        packageName: String,
-        buttons: List<com.ando.launcher.notifications.NotificationButton>,
-        open: android.app.PendingIntent?,
-    ): List<EntryAction> {
+    private fun mailActions(packageName: String, n: CapturedNotification): List<EntryAction> {
+        val buttons = n.actions
+        val open = n.contentIntent
         val tr = java.util.Locale("tr")
         val reply = Regex("yanıtla|cevapla|reply")
         val out = buttons.filterNot { reply.containsMatchIn(it.label.lowercase(tr)) }.map { button ->
@@ -500,12 +498,59 @@ class RealContentRepository(private val context: Context) {
             val action = notificationAction(button)
             if (icon != null) action.copy(icon = icon) else action
         }.toMutableList()
-        if (open != null) {
-            out += EntryAction("Abonelikten çık", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Block, inMenu = true) {
+        val prefs = com.ando.launcher.notifications.NotificationPrefs
+        val sender = n.title.trim()
+        if (open != null && sender.isNotEmpty()) {
+            // This sender: its own unsubscribe pressed, and its mails no longer in the feed.
+            out += EntryAction("Abonelikten çık: $sender", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Block, inMenu = true) {
+                prefs.setChannelMuted(context, packageName, prefs.senderId(sender), true)
                 unsubscribeMail(packageName, open)
             }
         }
+        // The whole smart category (campaigns, newsletters...): every sender of it now in the
+        // mail app's notifications, one after another, and the category kept out of the feed.
+        val kind = com.ando.launcher.notifications.NotificationKinds.classify(n)
+        if (kind.id != "message" && kind.id != "security") {
+            out += EntryAction("Abonelikten çık: tüm ${kind.name}", done = "Abonelikten çıkılıyor", icon = Icons.Outlined.Block, inMenu = true) {
+                unsubscribeCategory(packageName, kind)
+            }
+        }
         return out
+    }
+
+    /** Every sender of [kind] in [packageName]'s mail notifications, unsubscribed one by one. */
+    private fun unsubscribeCategory(packageName: String, kind: com.ando.launcher.notifications.NotificationKinds.Kind) {
+        val toast = { text: String -> android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show() }
+        val tr = java.util.Locale("tr")
+        val prefs = com.ando.launcher.notifications.NotificationPrefs
+        val targets = NotificationStore.byPackage.value[packageName].orEmpty()
+            .filter { it.contentIntent != null && it.title.isNotBlank() && com.ando.launcher.notifications.NotificationKinds.classify(it).id == kind.id }
+            .distinctBy { it.title.trim().lowercase(tr) }
+        prefs.setChannelMuted(context, packageName, prefs.KIND_PREFIX + kind.id, true)
+        if (!AndoScreenReaderService.isRunning()) {
+            toast("${kind.name} artık akışta görünmeyecek. Abonelikten çıkmak için e-postaları tek tek açman gerekiyor.")
+            return
+        }
+        if (targets.isEmpty()) {
+            toast("${kind.name} artık akışta görünmeyecek")
+            return
+        }
+        toast("${targets.size} göndericiden abonelikten çıkılıyor…")
+        fun next(i: Int, ok: Int) {
+            if (i >= targets.size) {
+                toast(if (ok == targets.size) "$ok göndericiden abonelikten çıkıldı" else "$ok/${targets.size} göndericiden çıkıldı; diğerleri web sayfası istiyor")
+                return
+            }
+            val target = targets[i]
+            com.ando.launcher.notifications.HomeSnapshot.capture { snapshot ->
+                val started = AndoScreenReaderService.unsubscribeMail(packageName, snapshot, { target.contentIntent?.fireQuietly() }) { done ->
+                    if (done) prefs.setChannelMuted(context, packageName, prefs.senderId(target.title), true)
+                    next(i + 1, ok + if (done) 1 else 0)
+                }
+                if (!started) next(targets.size, ok)
+            }
+        }
+        next(0, 0)
     }
 
     /** "Abonelikten çık": the mail opened under home's picture, its own unsubscribe pressed, back home. */
@@ -611,7 +656,7 @@ class RealContentRepository(private val context: Context) {
                     // Ando's own kind for it (a like, a campaign, a delivery...), learnt for the menu.
                     val kind = com.ando.launcher.notifications.NotificationKinds.classify(n).id
                     com.ando.launcher.notifications.NotificationPrefs.noteKind(context, pkg, kind)
-                    com.ando.launcher.notifications.NotificationPrefs.hides(pkg, n.channelId, kind)
+                    com.ando.launcher.notifications.NotificationPrefs.hides(pkg, n.channelId, kind, n.title)
                 }
             }
             AppCatalog.notificationApps.forEach { entries += runCatching { buildNotificationEntries(it, notifications) }.getOrDefault(emptyList()) }
@@ -1017,7 +1062,7 @@ class RealContentRepository(private val context: Context) {
                     else -> null
                 },
                 actions = if (entry.id == "mail") {
-                    mailActions(installedPackage, n.actions, n.contentIntent)
+                    mailActions(installedPackage, n)
                 } else {
                     n.actions.map { button -> notificationAction(button) }
                 },

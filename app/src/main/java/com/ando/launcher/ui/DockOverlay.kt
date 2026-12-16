@@ -278,6 +278,8 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             } else {
                 var drag by androidx.compose.runtime.remember { mutableStateOf(0f) }
                 val command = androidx.compose.runtime.remember { TalkState() }
+                // Held and listening, the middle button rises out of the dock: room above for it.
+                androidx.compose.runtime.SideEffect { lifting.value = command.recording }
                 DockRow(
                     left = DockShared.left.value,
                     right = DockShared.right.value,
@@ -321,6 +323,8 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // The window grows upward (clear) while the middle button is lifted, so it is not cut off.
+            if (lifting.value && !tucked) Box(Modifier.fillMaxWidth().height(56.dp))
             if (!tucked) {
                 Box(
                     Modifier
@@ -362,6 +366,9 @@ class DockOverlay(private val service: AccessibilityService) : LifecycleOwner, S
 
         /** The app's colour just above the dock, from the latest screen reading. */
         val appBottom = mutableStateOf<Int?>(null)
+
+        /** The middle button is held and listening (it rises above the dock). */
+        val lifting = mutableStateOf(false)
     }
 }
 

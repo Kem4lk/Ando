@@ -99,6 +99,11 @@ object NotificationPrefs {
 
     const val KIND_PREFIX = "~"
 
+    /** A sender left out (a mail's "Abonelikten çık: bu gönderici"), as a channel id "@name". */
+    const val SENDER_PREFIX = "@"
+
+    fun senderId(name: String): String = SENDER_PREFIX + name.trim().lowercase(java.util.Locale("tr"))
+
     @Synchronized
     fun channelsOf(pkg: String): List<Channel> = channels[pkg].orEmpty().map { (id, name) -> Channel(id, name) }
 
@@ -117,9 +122,10 @@ object NotificationPrefs {
 
     /** True when a notification from [pkg] on [channelId] is to stay out of the feed now. */
     @Synchronized
-    fun hides(pkg: String, channelId: String?, kindId: String? = null): Boolean =
+    fun hides(pkg: String, channelId: String?, kindId: String? = null, sender: String? = null): Boolean =
         pkg in mutedApps || (channelId != null && "$pkg|$channelId" in mutedChannels) ||
             (kindId != null && "$pkg|$KIND_PREFIX$kindId" in mutedChannels) ||
+            (!sender.isNullOrBlank() && "$pkg|${senderId(sender)}" in mutedChannels) ||
             (quietUntil[pkg] ?: 0L) > System.currentTimeMillis()
 
     @Synchronized
@@ -155,6 +161,7 @@ object NotificationPrefs {
                 val id = key.substringAfter('|')
                 val name = channels[pkg]?.get(id)
                     ?: id.takeIf { it.startsWith(KIND_PREFIX) }?.let { NotificationKinds.all[it.removePrefix(KIND_PREFIX)]?.name }
+                    ?: id.takeIf { it.startsWith(SENDER_PREFIX) }?.let { "Gönderici: " + it.removePrefix(SENDER_PREFIX) }
                 pkg to Channel(id, name ?: id)
             },
             quietUntil.filter { it.value > now }.map { it.key to it.value },

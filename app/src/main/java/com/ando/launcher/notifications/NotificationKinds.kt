@@ -24,6 +24,7 @@ object NotificationKinds {
     private val PROMO = Kind("promo", "Kampanya ve indirimler")
     private val REMINDER = Kind("reminder", "Hatırlatmalar ve etkinlikler")
     private val NEWS = Kind("news", "Haberler")
+    private val NEWSLETTER = Kind("newsletter", "Bültenler")
     private val UPDATE = Kind("update", "Güncelleme ve sistem")
     private val OTHER = Kind("other", "Diğer")
 
@@ -47,9 +48,22 @@ object NotificationKinds {
     )
 
     /** Every kind Ando can tell apart, by id: names for the menu and Ayarlar. */
-    val all: Map<String, Kind> = (listOf(MESSAGE, SECURITY, MENTION, LIKE, FOLLOW, LIVE, POST, SUGGESTION, ORDER, MONEY, PROMO, REMINDER, NEWS, UPDATE, OTHER)).associateBy { it.id }
+    val all: Map<String, Kind> = (listOf(MESSAGE, SECURITY, MENTION, LIKE, FOLLOW, LIVE, POST, SUGGESTION, ORDER, MONEY, PROMO, REMINDER, NEWS, NEWSLETTER, UPDATE, OTHER)).associateBy { it.id }
+
+    /** What only mail is sorted into: the kinds a mail can be, checked in this order. */
+    private val mailRules: List<Pair<Kind, Regex>> = rules.filter { (k, _) -> k in listOf(SECURITY, MONEY, ORDER, PROMO, REMINDER, NEWS, SUGGESTION) } +
+        listOf(NEWSLETTER to rx("bülten|bulten|newsletter|digest|haftalık|haftalik|aylık|weekly|monthly|daily|günlük özet|özetin|blog|webinar|podcast|no-?reply|noreply|abonelik|subscription"))
+
+    /** Whether this is an e-mail: the mail app says so, or it is one of the mail apps. */
+    private fun isMail(n: CapturedNotification) = n.category == Notification.CATEGORY_EMAIL
 
     fun classify(n: CapturedNotification): Kind {
+        // A mail is sorted by what it says (a campaign, a bill, a newsletter...); a mail that is
+        // none of these is a person writing: Mesajlar.
+        if (isMail(n)) {
+            val text = "${n.title}\n${n.text}"
+            return mailRules.firstOrNull { (_, regex) -> regex.containsMatchIn(text) }?.first ?: MESSAGE
+        }
         if (n.isMessage || n.replyAction != null && n.category == Notification.CATEGORY_MESSAGE) return MESSAGE
         when (n.category) {
             Notification.CATEGORY_MESSAGE, Notification.CATEGORY_EMAIL -> return MESSAGE

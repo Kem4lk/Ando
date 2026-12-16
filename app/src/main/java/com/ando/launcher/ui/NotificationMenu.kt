@@ -124,13 +124,13 @@ fun NotificationMenuButton(entry: TimelineEntry, menuActions: List<EntryAction>,
                     }
                 }
             }
-            // Ando's own sorting, for apps that do not name their kinds (or put all on one channel).
+            // Smart categories: Ando's own sorting, for apps that do not name their kinds (or put all on one channel).
             val kinds = remember(version) { NotificationPrefs.kindsOf(pkg) }
             val kindsOff = remember(version) { kinds.filter { NotificationPrefs.isChannelMuted(pkg, it.id) }.map { it.id }.toSet() }
             if (kinds.isNotEmpty()) {
                 MenuDivider()
                 Text(
-                    "Ando'nun ayırdığı türler",
+                    "Akıllı kategoriler",
                     style = MaterialTheme.typography.labelMedium,
                     color = AndoTextTertiary,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),

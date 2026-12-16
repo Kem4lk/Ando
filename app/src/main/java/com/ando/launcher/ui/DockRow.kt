@@ -202,13 +202,16 @@ fun DockRow(
     val each: @Composable () -> Modifier? = {
         if (frame == DockFrame.EACH && !crystal) Modifier.dockSurface(outline, fill, dark, opacity, backdrop, 6.dp) else null
     }
+    // The one frame is drawn behind the buttons, not around them: a frame clips what is inside it,
+    // and the middle button rises out of the dock when pulled up to cancel.
+    Box(Modifier.then(if (centred) Modifier else Modifier.fillMaxWidth())) {
+    if (one) Box(Modifier.matchParentSize().dockSurface(outline, fill, dark, opacity, backdrop, 14.dp))
     Row(
         // Spread edge to edge, or together in the middle (one frame then hugs them).
         horizontalArrangement = if (centred) Arrangement.spacedBy(gap) else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .then(if (centred) Modifier else Modifier.fillMaxWidth())
-            .then(if (one) Modifier.dockSurface(outline, fill, dark, opacity, backdrop, 14.dp) else Modifier)
             .padding(horizontal = padH, vertical = padV),
     ) {
         left.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
@@ -242,6 +245,7 @@ fun DockRow(
             }
         }
         right.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
+    }
     }
     }
 }
