@@ -1821,25 +1821,9 @@ private fun AllAppsDrawer(
         // glass × that closes. A tap asks what is typed (a new chat, or a Google search); with
         // nothing typed it opens the app.
         val google = remember(apps) { apps.firstOrNull { it.packageName == "com.google.android.googlequicksearchbox" } }
-        val askers: List<Pair<String, @Composable () -> Unit>> = aiApps.map { app ->
-            app.label to @Composable {
-                androidx.compose.foundation.Image(
-                    app.icon, contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(36.dp).clip(CircleShape),
-                )
-            }
-        } + listOf("Google" to @Composable {
-            if (google != null) {
-                androidx.compose.foundation.Image(
-                    google.icon, contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(36.dp).clip(CircleShape),
-                )
-            } else {
-                Text("G", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color(0xFF4285F4))
-            }
-        })
+        // Each button's name and icon (null: Google not installed, a "G" stands in).
+        val askers: List<Pair<String, androidx.compose.ui.graphics.ImageBitmap?>> =
+            aiApps.map { it.label to it.icon } + listOf("Google" to google?.icon)
         fun ask(i: Int) {
             val text = query.trim()
             if (i < aiApps.size) {
@@ -1872,7 +1856,17 @@ private fun AllAppsDrawer(
                     backdrop = searchBackdrop,
                     size = 52.dp,
                     description = if (query.isBlank()) label else "$label: sor",
-                ) { icon() }
+                ) {
+                    if (icon != null) {
+                        androidx.compose.foundation.Image(
+                            icon, contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(36.dp).clip(CircleShape),
+                        )
+                    } else {
+                        Text("G", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color(0xFF4285F4))
+                    }
+                }
             }
             if (askers.size < 2 || half >= askers.size) {
                 com.ando.launcher.ui.GlassCloseButton(onClick = onClose, backdrop = searchBackdrop)
