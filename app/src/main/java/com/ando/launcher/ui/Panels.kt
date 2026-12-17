@@ -413,7 +413,8 @@ fun TopBar(
                 }
                 .semantics { contentDescription = "Saat $timeLabel" },
         ) {
-            ClockFace(now, barStyle, clockTile, Modifier.size(bar * 0.6f))
+            // As big as the other buttons' icons look (a full disc reads larger than a line icon).
+            ClockFace(now, barStyle, clockTile, Modifier.size(bar * 0.48f))
         }
     }
     }
