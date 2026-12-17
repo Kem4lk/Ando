@@ -27,6 +27,8 @@ data class TimelineEntry(
     val ownReplies: List<String> = emptyList(),
     /** The app (and kind of notification) it came from, when it is a notification: its card can quiet them. */
     val source: NotificationSource? = null,
+    /** It waits for you: something to answer, read, enter or call back (home shows only these by default). */
+    val waiting: Boolean = false,
 )
 
 /** Where a notification card came from: the app and the notification's channel (its kind). */

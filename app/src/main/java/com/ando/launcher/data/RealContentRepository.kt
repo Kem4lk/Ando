@@ -113,6 +113,12 @@ private val CHAT_COUNTER = Regex("\\s*\\((\\d+)\\s*(?:yeni\\s+)?(?:mesaj|message
 private const val CHROME = "com.android.chrome"
 private val CHROME_STATUS = Regex("(?i)(görüntülenmeye hazır|görüntülemeye hazır|ready to view|ready to be viewed)")
 private val SOCIAL_APP_IDS = setOf("x", "reddit")
+/** Kinds of notification that are news of something, never waiting for you (see waitsForYou). */
+private val NOT_WAITING_KINDS = setOf("like", "live", "post", "suggestion", "promo", "news", "newsletter", "update")
+/** Kinds that wait for you while they show: a message, a code, a mention, a request, a reminder. */
+private val WAITING_KINDS = setOf("message", "security", "mention", "follow", "reminder")
+/** Android's own categories that ask something of you: a missed call, an event, an alarm, a reminder. */
+private val WAITING_CATEGORIES = setOf("missed_call", "event", "reminder", "alarm", "call", "email")
 
 private const val INSTAGRAM = "com.instagram.android"
 
@@ -950,6 +956,22 @@ class RealContentRepository(private val context: Context) {
     }
 
     /**
+     * Whether a notification still waits for you: it is still showing (not read or swiped away),
+     * and it is something to answer or act on (a message, a mail that is not a newsletter, a code,
+     * a mention, a request, a reminder, or a notice with its own button), not just news of
+     * something (a like, a campaign, a new post, a payment made).
+     */
+    private fun waitsForYou(n: CapturedNotification, kindId: String): Boolean {
+        if (n.key == null) return false
+        if (kindId in NOT_WAITING_KINDS) return false
+        if (n.isMessage || n.replyAction != null) return true
+        if (kindId in WAITING_KINDS) return true
+        if (n.category in WAITING_CATEGORIES) return true
+        // Anything else: only with a button of its own that does something (not "Kapat").
+        return n.actions.any { !com.ando.launcher.notifications.isDismissLabel(it.label) }
+    }
+
+    /**
      * Opens a card as a pop view over home, read from its notification, the app left shut: a chat
      * as its bubbles, anything else as its whole text and picture, with the app's buttons and its
      * reply box. False when it is something else (a code, a song) or there is nothing more to see
@@ -1054,6 +1076,8 @@ class RealContentRepository(private val context: Context) {
                         },
                         actions = n.actions.map { button -> notificationAction(button) },
                         source = com.ando.launcher.model.NotificationSource(pkg, n.channelId, com.ando.launcher.notifications.NotificationKinds.classify(n).id),
+                        // A code to enter waits too, whatever its kind.
+                        waiting = waitsForYou(n, com.ando.launcher.notifications.NotificationKinds.classify(n).id) || (content is EntryContent.Sms && content.otpCode != null && n.key != null),
                     )
                 }
             }
@@ -1154,6 +1178,8 @@ class RealContentRepository(private val context: Context) {
                     n.actions.map { button -> notificationAction(button) }
                 },
                 source = com.ando.launcher.model.NotificationSource(installedPackage, n.channelId, com.ando.launcher.notifications.NotificationKinds.classify(n).id),
+                // An AI's finished answer still showing is waiting to be read too.
+                waiting = waitsForYou(n, com.ando.launcher.notifications.NotificationKinds.classify(n).id) || (entry.id in AI_APP_IDS && n.key != null),
             )
         }
     }
@@ -1870,6 +1896,9 @@ class RealContentRepository(private val context: Context) {
         if (!hasPermission(Manifest.permission.READ_CALL_LOG)) return emptyList()
         val entry = AppCatalog.phone
         val items = mutableListOf<TimelineEntry>()
+        // Numbers already called back, answered later, or with a newer missed call shown: newest first.
+        val settled = mutableSetOf<String>()
+        val dayAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
         runCatching {
             context.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
@@ -1893,7 +1922,12 @@ class RealContentRepository(private val context: Context) {
                         CallLog.Calls.BLOCKED_TYPE -> CallKind.BLOCKED
                         else -> CallKind.OTHER
                     }
+                    val who = number?.filter { it.isDigit() }?.takeLast(10).orEmpty()
+                    // A missed call waits for you until you call back (or they reach you), for a day.
+                    val missedWaiting = kind == CallKind.MISSED && dateMillis >= dayAgo && who.isNotEmpty() && who !in settled
+                    if (who.isNotEmpty() && (kind == CallKind.OUTGOING || kind == CallKind.MISSED || (kind == CallKind.INCOMING && cursor.getLong(durationCol) > 0))) settled += who
                     items += TimelineEntry(
+                        waiting = missedWaiting,
                         key = "call-$dateMillis-$number",
                         appName = entry.fallbackName, appIcon = entry.fallbackIcon, appIconBitmap = null, accent = entry.accent,
                         meta = relativeTime(dateMillis), timestampMillis = dateMillis,

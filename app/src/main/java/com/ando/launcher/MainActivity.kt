@@ -370,6 +370,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.BarFrameStore.load(applicationContext)
         com.ando.launcher.ui.Wallpaper.load(applicationContext)
         com.ando.launcher.data.Privacy.load(applicationContext)
+        com.ando.launcher.data.HomeFeed.load(applicationContext)
         com.ando.launcher.ui.DockShared.load(applicationContext)
         com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)
         com.ando.launcher.ui.BottomIconStyleStore.load(applicationContext)
@@ -419,8 +420,15 @@ class MainActivity : ComponentActivity() {
                 val notificationPrefsVersion by com.ando.launcher.notifications.NotificationPrefs.version.collectAsState()
                 val timelineAll by inBackground<List<TimelineEntry>?>(null, tick, notificationSnapshot, mediaSnapshot, aiChatSnapshot, sentSnapshot, webSnapshot, weatherVersion, pageInfoVersion, notificationPrefsVersion) { repository.buildTimeline() }
                 val dismissed by DismissStore.state.collectAsState()
-                val timeline = remember(timelineAll, dismissed) {
-                    com.ando.launcher.model.groupMedia(timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) })
+                // Home shows only what waits for you (unless "Her şeyi göster" is on); an AI still
+                // writing its answer stays too, as the live story of what you asked.
+                val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value
+                val timeline = remember(timelineAll, dismissed, onlyWaiting) {
+                    com.ando.launcher.model.groupMedia(
+                        timelineAll.orEmpty()
+                            .filterNot { DismissStore.isHidden(dismissed, it) }
+                            .filter { !onlyWaiting || it.waiting || (it.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true },
+                    )
                 }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
                 val lastAi by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick, aiChatSnapshot) { repository.lastAiApp() }
@@ -1232,7 +1240,8 @@ fun LauncherScreen(
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
             item(key = "empty") {
                 Text(
-                    text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
+                    text = if (com.ando.launcher.data.HomeFeed.onlyWaiting.value) "Seni bekleyen bir şey yok."
+                    else "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = AndoTextSecondary,
                     modifier = Modifier.padding(top = 8.dp, start = 6.dp),

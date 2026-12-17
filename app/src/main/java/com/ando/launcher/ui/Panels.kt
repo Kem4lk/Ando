@@ -473,6 +473,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
         }
         // The dock over apps needs screen reading, which the Play version does not have.
         if (!com.ando.launcher.data.Privacy.playBuild) DockEverywherePicker()
+        HomeFeedSetting()
         PrivacySettings(onOpenPermissions)
         // Apps and kinds of notification left out from the cards' menus, to bring back.
         MutedNotificationsSettings()
@@ -549,6 +550,38 @@ private fun PrivacySettings(onOpenPermissions: () -> Unit) {
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+    }
+}
+
+/** Ayarlar → "Ana ekran": only what waits for you (the default), or the whole timeline. */
+@Composable
+private fun HomeFeedSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val everything = !com.ando.launcher.data.HomeFeed.onlyWaiting.value
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .clickable { com.ando.launcher.data.HomeFeed.set(context, everything) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Her şeyi göster", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+            Text(
+                if (everything) "Ana ekranda geçmiş de var: dinlediklerin, gezdiğin sayfalar, fotoğraflar, okunmuşlar"
+                else "Ana ekranda yalnızca senden bir şey bekleyenler var: okunmamış mesaj ve e-posta, kod, cevapsız arama. Gerisi aramada",
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextSecondary,
+            )
+        }
+        androidx.compose.material3.Switch(
+            checked = everything,
+            onCheckedChange = { com.ando.launcher.data.HomeFeed.set(context, it) },
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
