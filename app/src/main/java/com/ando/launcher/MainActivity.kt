@@ -426,16 +426,18 @@ class MainActivity : ComponentActivity() {
                 // writing its answer stays too, as the live story of what you asked.
                 val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value && !com.ando.launcher.data.HomeFeed.peek.value
                 val timeline = remember(timelineAll, dismissed, onlyWaiting) {
-                    // Your latest conversation with each AI app (Claude, ChatGPT, Gemini) in the last
-                    // six hours stays too: where you left off, to pick up again. In the Play version
-                    // it is the app's session read from usage access (there is no screen reading).
+                    // Your conversations with the AI apps (Claude, ChatGPT, Gemini) from the last six
+                    // hours stay too, each of them: work in progress and answers to pick up. Where
+                    // no conversation is known (the Play version has no screen reading), the app's
+                    // latest session from usage access stands in.
                     val all = timelineAll.orEmpty()
                     val since = System.currentTimeMillis() - 6 * 60 * 60_000L
-                    val lastAi = all
-                        .filter { it.timestampMillis >= since && (it.content is com.ando.launcher.model.EntryContent.AiConversation || it.content is com.ando.launcher.model.EntryContent.AiUsage) }
+                    val recentAi = all.filter { it.timestampMillis >= since }
+                    val chats = recentAi.filter { it.content is com.ando.launcher.model.EntryContent.AiConversation }
+                    val lastAi = chats.map { it.key }.toSet() + recentAi
+                        .filter { e -> e.content is com.ando.launcher.model.EntryContent.AiUsage && chats.none { it.appName == e.appName } }
                         .groupBy { it.appName }
                         .mapNotNull { (_, list) -> list.maxByOrNull { it.timestampMillis }?.key }
-                        .toSet()
                     com.ando.launcher.model.groupMedia(
                         all
                             .filterNot { DismissStore.isHidden(dismissed, it) }
@@ -531,11 +533,16 @@ class MainActivity : ComponentActivity() {
                 }
                 // The song playing now is its live card, or its icon at the top once swiped away;
                 // either way it is not repeated as a card in the feed.
-                val shownTimeline = remember(timeline, nowPlayingUi, minimizedAi, live) {
-                    // An app with a live card (shown or swiped up into an icon) has no ordinary card
-                    // from the same stretch of time: the live card is that story.
+                val shownTimeline = remember(timeline, nowPlayingUi, minimizedAi, live, hiddenLive) {
+                    // An app with a live card showing has no ordinary card from the same stretch of
+                    // time: the live card is that story. Not so once the live card was swiped away
+                    // (then nothing of the app would be left), and never for an AI conversation:
+                    // its card says which chat and how many tasks, which the app's "working" notice
+                    // does not.
+                    val shownLive = live.filterNot { it.item.key in hiddenLive }
                     val base = (timeline - minimizedAi.toSet()).filterNot { e ->
-                        live.any { l -> l.appName == e.appName && e.timestampMillis >= l.item.since - 30 * 60_000L }
+                        e.content !is com.ando.launcher.model.EntryContent.AiConversation &&
+                            shownLive.any { l -> l.appName == e.appName && e.timestampMillis >= l.item.since - 30 * 60_000L }
                     }
                     val playing = nowPlayingUi?.playing ?: return@remember base
                     base.filterNot { e ->
