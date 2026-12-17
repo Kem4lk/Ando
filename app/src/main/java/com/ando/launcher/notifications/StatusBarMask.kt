@@ -67,6 +67,17 @@ class StatusBarMask(private val service: AccessibilityService) {
         running = true
         active = this
         drawsHomeBar.value = true
+        // Unlocking, or the screen coming on: look at once, not at the next tick.
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                service, wakeReceiver,
+                android.content.IntentFilter().apply {
+                    addAction(Intent.ACTION_USER_PRESENT)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                },
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
         StripStyle.load(service)
         ShadeBlock.load(service)
         handler.post(tick)
@@ -75,10 +86,29 @@ class StatusBarMask(private val service: AccessibilityService) {
     fun stop() {
         if (active === this) active = null
         drawsHomeBar.value = false
+        runCatching { service.unregisterReceiver(wakeReceiver) }
         running = false
         handler.removeCallbacks(tick)
         hide()
         dropShadeCover()
+    }
+
+    private val wakeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) = poke()
+    }
+
+    /** When the strip was last rightly up (a bar under it, or home in front with Ando's own bar). */
+    private var shownAt = 0L
+
+    /**
+     * The bar missing (or a window of Ando's own in front) may be only the moment between two
+     * screens: an app opening, the way home. The strip stays up through that moment, so the
+     * phone's own bar is never seen first and covered after; it goes when the moment lasts (a
+     * full-screen app, Ando's lock screen).
+     */
+    private fun hideUnlessBrief(now: Long) {
+        if (view != null && now - shownAt < 600) return
+        hide()
     }
 
     /** A window changed: look again right away instead of at the next tick. */
@@ -148,6 +178,7 @@ class StatusBarMask(private val service: AccessibilityService) {
             }
             setColor(homeColor)
             show(bar?.bottom ?: statusBarHeight())
+            shownAt = now
             stripBg?.plain = true
             updateOwn()
             return
@@ -179,18 +210,19 @@ class StatusBarMask(private val service: AccessibilityService) {
             stripBg?.plain = !StripStyle.onHome.value
             return
         }
-        val found = bar ?: return hide()
+        val found = bar ?: return hideUnlessBrief(now)
         stripBg?.plain = false
         // Another app came to the front: its known colour right away, and a fresh reading as soon as allowed.
         val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
         // Our own lock screen hides the bar itself.
-        if (pkg == service.packageName) return hide()
+        if (pkg == service.packageName) return hideUnlessBrief(now)
         if (pkg != null && pkg != frontPackage) {
             frontPackage = pkg
             colorByPackage[pkg]?.let { setColor(it) }
             shotAt = 0L
         }
         show(found.bottom)
+        shownAt = now
         if (com.ando.launcher.data.StatusBarPref.own) {
             updateOwn()
         } else {

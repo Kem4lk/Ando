@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,11 +92,19 @@ fun OwnStatusBar(modifier: Modifier = Modifier) {
         readBattery(sticky).let { level = it.level; charging = it.charging }
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
+    // Coming home, the phone's own bar is still on its way out for a moment: Ando's waits for
+    // it to go and then fades in, so the two are never seen on top of each other.
+    val systemBarUp = WindowInsets.statusBars.getTop(density) > 0
+    val shown by androidx.compose.animation.core.animateFloatAsState(
+        if (systemBarUp) 0f else 1f,
+        androidx.compose.animation.core.tween(if (systemBarUp) 0 else 180),
+        label = "ownBar",
+    )
     val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
     val time = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now))
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().height(height).padding(horizontal = 26.dp),
+        modifier = modifier.fillMaxWidth().height(height).graphicsLayer { alpha = shown }.padding(horizontal = 26.dp),
     ) {
         Text(time, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = AndoTextPrimary)
         Spacer(Modifier.weight(1f))
