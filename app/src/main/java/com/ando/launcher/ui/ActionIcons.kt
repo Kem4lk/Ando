@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
@@ -284,7 +285,7 @@ private fun PlayMark(modifier: Modifier) {
     Canvas(modifier) {
         val unit = size.width / 100f
         scale(unit, unit, pivot = Offset.Zero) {
-            androidx.compose.ui.graphics.drawscope.clipPath(outline) {
+            clipPath(outline) {
                 // The two lines cross at (50.6, 50); each part runs past the outline and is clipped to it.
                 drawPath(polygon(0f, -17f, 50.6f, 50f, 0f, 117f), Color(0xFF4285F4))
                 drawPath(polygon(0f, -17f, 100f, -16f, 50.6f, 50f), Color(0xFF34A853))
