@@ -66,6 +66,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         if (running) return
         running = true
         active = this
+        drawsHomeBar.value = true
         StripStyle.load(service)
         ShadeBlock.load(service)
         handler.post(tick)
@@ -73,6 +74,7 @@ class StatusBarMask(private val service: AccessibilityService) {
 
     fun stop() {
         if (active === this) active = null
+        drawsHomeBar.value = false
         running = false
         handler.removeCallbacks(tick)
         hide()
@@ -133,6 +135,21 @@ class StatusBarMask(private val service: AccessibilityService) {
                     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                 }
             }
+            return
+        }
+        // Ando's own status bar is one and the same everywhere: on home too it is this strip (in
+        // home's colour), so coming home it never changes or doubles; home only leaves it room.
+        if (com.ando.launcher.data.StatusBarPref.own && launcherInFront) {
+            if (now - shotAt > 4_000) shoot("home")
+            val key = StripStyle.app.signature()
+            if (key != styleKey) {
+                hide()
+                styleKey = key
+            }
+            setColor(homeColor)
+            show(bar?.bottom ?: statusBarHeight())
+            stripBg?.plain = true
+            updateOwn()
             return
         }
         if (launcherInFront && !homeCover) {
@@ -619,6 +636,9 @@ class StatusBarMask(private val service: AccessibilityService) {
         @Volatile private var active: StatusBarMask? = null
         @Volatile private var frontSince = 0L
         @Volatile private var homeColor = Color.BLACK
+
+        /** The strip is running, and so draws Ando's own status bar on home as well (home leaves it room). */
+        val drawsHomeBar = androidx.compose.runtime.mutableStateOf(false)
 
         /** Home is coming up (or going away): the cover follows right away, not at the next tick. */
         fun setLauncherInFront(front: Boolean, color: Int = homeColor) {

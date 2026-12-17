@@ -1365,8 +1365,14 @@ fun LauncherScreen(
             )
         }
         if (com.ando.launcher.data.StatusBarPref.own) {
-            // Ando's own status bar (the time, the battery) where the phone's is hidden; the top row under it.
-            com.ando.launcher.ui.OwnStatusBar()
+            // Ando's own status bar (the time, the battery) where the phone's is hidden; the top row
+            // under it. With screen reading on, the strip over apps draws it on home too (one bar
+            // everywhere, nothing doubling on the way home): here only its room is kept.
+            if (com.ando.launcher.notifications.StatusBarMask.drawsHomeBar.value) {
+                Spacer(Modifier.fillMaxWidth().height(homeStripBar))
+            } else {
+                com.ando.launcher.ui.OwnStatusBar()
+            }
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) { topBar() }
         } else if (com.ando.launcher.notifications.StripStyle.onHome.value && !com.ando.launcher.data.StatusBarPref.systemShown) {
             // The two-tone strip across the top of home, holding the top row (Ayarlar → Üst şerit).
