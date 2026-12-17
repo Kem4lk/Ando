@@ -1691,7 +1691,29 @@ private fun AllAppsDrawer(
         }
         Box(Modifier.fillMaxSize()) {
         // The apps scroll up beneath the search bar, which is glass: they show through it.
-        Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp).then(Modifier.backdropSource(searchBackdrop))) {
+        Box(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding().padding(horizontal = 16.dp).then(Modifier.backdropSource(searchBackdrop))
+                // Behind the bottom row (the × and the AI / Google buttons): the ground, full at the
+                // bottom and fading to nothing above them, so the apps scrolling down slip under it.
+                // Drawn into the recording, so the glass buttons bend it too; edge to edge, past
+                // this box's side padding, and down under the keyboard.
+                .drawWithContent {
+                    drawContent()
+                    val side = 16.dp.toPx()
+                    val top = size.height - (14.dp + SEARCH_BUTTON + 64.dp).toPx()
+                    val solid = size.height - (14.dp + SEARCH_BUTTON * 0.5f).toPx()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to AndoBackground.copy(alpha = 0f),
+                            1f to AndoBackground,
+                            startY = top,
+                            endY = solid,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(-side, top),
+                        size = androidx.compose.ui.geometry.Size(size.width + side * 2, size.height - top + 400.dp.toPx()),
+                    )
+                },
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.align(Alignment.TopCenter).zIndex(1f).fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
