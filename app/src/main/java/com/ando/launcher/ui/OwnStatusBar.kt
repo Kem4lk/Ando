@@ -61,6 +61,7 @@ fun readBattery(intent: Intent?): BatteryNow {
  * Ando's own status bar on home, where the phone's is hidden: the time at the left, the battery
  * (its percentage and a little battery) at the right, as tall as the phone's bar.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun OwnStatusBar(modifier: Modifier = Modifier) {
     val context = LocalContext.current
