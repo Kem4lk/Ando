@@ -15,6 +15,9 @@ object HomeFeed {
 
     val onlyWaiting = mutableStateOf(true)
 
+    /** "Geçmişi göster" on home: the whole timeline for now, until hidden again or home is left. */
+    val peek = mutableStateOf(false)
+
     fun load(context: Context) {
         onlyWaiting.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
     }

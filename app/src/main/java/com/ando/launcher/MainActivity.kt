@@ -189,6 +189,7 @@ import com.ando.launcher.widgets.WidgetsPage
 import com.ando.launcher.ui.SettingsSheet
 import com.ando.launcher.ui.SettingsShortcut
 import com.ando.launcher.ui.TopBar
+import com.ando.launcher.ui.theme.AndoSoft
 import com.ando.launcher.ui.theme.AndoBackground
 import com.ando.launcher.ui.theme.AndoTextPrimary
 import com.ando.launcher.ui.theme.AndoTextSecondary
@@ -423,7 +424,7 @@ class MainActivity : ComponentActivity() {
                 val dismissed by DismissStore.state.collectAsState()
                 // Home shows only what waits for you (unless "Her şeyi göster" is on); an AI still
                 // writing its answer stays too, as the live story of what you asked.
-                val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value
+                val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value && !com.ando.launcher.data.HomeFeed.peek.value
                 val timeline = remember(timelineAll, dismissed, onlyWaiting) {
                     // Your latest conversation with each AI app (Claude, ChatGPT, Gemini) in the last
                     // six hours stays too: where you left off, to pick up again. In the Play version
@@ -922,6 +923,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         com.ando.launcher.ui.LaunchMotion.gone()
         com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(false)
+        // The look at the whole timeline ("Geçmişi göster") ends when home is left.
+        com.ando.launcher.data.HomeFeed.peek.value = false
         runCatching { unregisterReceiver(packageReceiver) }
         runCatching { widgetHost.stopListening() }
         super.onStop()
@@ -1278,15 +1281,50 @@ fun LauncherScreen(
         if (missingPermissions.any { it.id == NOTIFICATION_ACCESS }) {
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onGrantPermission, onOpenPermissions) }
         }
+        val waitingOnly = com.ando.launcher.data.HomeFeed.onlyWaiting.value
+        val peeking = com.ando.launcher.data.HomeFeed.peek.value
+        if (waitingOnly && peeking) {
+            // The whole timeline, looked at for now: a line saying so, with the way back.
+            item(key = "peek-head") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
+                    Text("Geçmiş gösteriliyor", style = MaterialTheme.typography.labelLarge, color = AndoTextSecondary, modifier = Modifier.weight(1f))
+                    Text(
+                        "Gizle",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AndoTextPrimary,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(AndoSoft)
+                            .clickable { com.ando.launcher.data.HomeFeed.peek.value = false }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
             item(key = "empty") {
-                Text(
-                    text = if (com.ando.launcher.data.HomeFeed.onlyWaiting.value) "Seni bekleyen bir şey yok."
-                    else "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AndoTextSecondary,
-                    modifier = Modifier.padding(top = 8.dp, start = 6.dp),
-                )
+                Column(Modifier.padding(top = 8.dp, start = 6.dp)) {
+                    Text(
+                        text = if (waitingOnly && !peeking) "Seni bekleyen bir şey yok."
+                        else "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AndoTextSecondary,
+                    )
+                    if (waitingOnly && !peeking) {
+                        // What was left out can be looked at right here, without changing the setting.
+                        Text(
+                            "Geçmişi göster",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AndoTextPrimary,
+                            modifier = Modifier
+                                .padding(top = 12.dp)
+                                .clip(CircleShape)
+                                .background(AndoSoft)
+                                .clickable { com.ando.launcher.data.HomeFeed.peek.value = true }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                        )
+                    }
+                }
             }
         } else {
             // Live cards sit in the feed by time, among the other cards (the song playing now is newest).
