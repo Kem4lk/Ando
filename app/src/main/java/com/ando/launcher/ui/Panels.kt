@@ -598,35 +598,49 @@ private fun PrivacySettings(onOpenPermissions: () -> Unit) {
     }
 }
 
-/** Ayarlar → "Durum çubuğu": the phone's own status bar shown everywhere (the default), or hidden. */
+/**
+ * Ayarlar → "Durum çubuğu": Ando's own bar (the time, the battery) everywhere, the default; the
+ * phone's own; or hidden (covered over apps by the strip with the app's name).
+ */
 @Composable
 private fun StatusBarSetting() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val shown = com.ando.launcher.data.StatusBarPref.shown.value
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+    val mode = com.ando.launcher.data.StatusBarPref.mode.value
+    val play = com.ando.launcher.data.Privacy.playBuild
+    Column(
+        Modifier
             .padding(top = 8.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(AndoSoft)
-            .clickable { com.ando.launcher.data.StatusBarPref.set(context, !shown) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("Durum çubuğu", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
-            Text(
-                if (shown) "Saat, pil ve bildirim ikonları her yerde görünüyor; ana ekranın üst satırı altında"
-                else "Ana ekranda gizli, uygulamalarda üstü uygulamanın rengiyle örtülü",
-                style = MaterialTheme.typography.labelMedium,
-                color = AndoTextSecondary,
-            )
-        }
-        androidx.compose.material3.Switch(
-            checked = shown,
-            onCheckedChange = { com.ando.launcher.data.StatusBarPref.set(context, it) },
-            modifier = Modifier.padding(start = 8.dp),
+        Text("Durum çubuğu", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+        Text(
+            when (mode) {
+                com.ando.launcher.data.StatusBarPref.Mode.ANDO ->
+                    if (play) "Ana ekranda Ando'nun çubuğu: solda saat, sağda pil" else "Her yerde Ando'nun çubuğu: solda saat, sağda pil"
+                com.ando.launcher.data.StatusBarPref.Mode.SYSTEM -> "Telefonun kendi çubuğu her yerde; ana ekranın üst satırı altında"
+                com.ando.launcher.data.StatusBarPref.Mode.HIDDEN -> "Ana ekranda gizli, uygulamalarda üstü uygulamanın rengiyle örtülü"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = AndoTextSecondary,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+            com.ando.launcher.data.StatusBarPref.Mode.values().forEach { option ->
+                val picked = option == mode
+                Text(
+                    option.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (picked) AndoBackground else AndoTextPrimary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (picked) AndoTextPrimary else AndoCard)
+                        .clickable { com.ando.launcher.data.StatusBarPref.set(context, option) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
     }
 }
 

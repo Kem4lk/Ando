@@ -778,7 +778,7 @@ class MainActivity : ComponentActivity() {
     /** Whether the bars are not as they should be: the home bar showing, or the status bar not as set. */
     private fun barsOff(insets: WindowInsetsCompat): Boolean =
         insets.isVisible(WindowInsetsCompat.Type.navigationBars()) ||
-            insets.isVisible(WindowInsetsCompat.Type.statusBars()) != com.ando.launcher.data.StatusBarPref.shown.value
+            insets.isVisible(WindowInsetsCompat.Type.statusBars()) != com.ando.launcher.data.StatusBarPref.systemShown
 
     /**
      * Ando's own screens never show the home bar; the status bar shows when set to (Ayarlar →
@@ -786,7 +786,7 @@ class MainActivity : ComponentActivity() {
      * cutout keeps its gap.
      */
     private fun hideStatusBar() {
-        if (com.ando.launcher.data.StatusBarPref.shown.value) {
+        if (com.ando.launcher.data.StatusBarPref.systemShown) {
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 hide(WindowInsetsCompat.Type.navigationBars())
                 show(WindowInsetsCompat.Type.statusBars())
@@ -827,7 +827,7 @@ class MainActivity : ComponentActivity() {
             val insets = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
             if (insets != null && barsOff(insets)) {
                 hideStatusBar()
-            } else if (com.ando.launcher.data.StatusBarPref.shown.value) {
+            } else if (com.ando.launcher.data.StatusBarPref.systemShown) {
                 // The status bar's icons follow home's light or dark look as it changes.
                 WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !com.ando.launcher.ui.theme.AndoPalette.dark
             }
@@ -1354,13 +1354,17 @@ fun LauncherScreen(
                 shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
             )
         }
-        if (com.ando.launcher.notifications.StripStyle.onHome.value && !com.ando.launcher.data.StatusBarPref.shown.value) {
+        if (com.ando.launcher.data.StatusBarPref.own) {
+            // Ando's own status bar (the time, the battery) where the phone's is hidden; the top row under it.
+            com.ando.launcher.ui.OwnStatusBar()
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) { topBar() }
+        } else if (com.ando.launcher.notifications.StripStyle.onHome.value && !com.ando.launcher.data.StatusBarPref.systemShown) {
             // The two-tone strip across the top of home, holding the top row (Ayarlar → Üst şerit).
             HomeStripHeader(homeStripBar, topBar)
         } else {
             // The top bar sits under the status bar when it shows; else right at the top edge,
             // where the (hidden) status bar would be.
-            val underBar = com.ando.launcher.data.StatusBarPref.shown.value
+            val underBar = com.ando.launcher.data.StatusBarPref.systemShown
             Box(
                 Modifier
                     .then(if (underBar) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)

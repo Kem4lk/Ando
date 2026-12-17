@@ -2,6 +2,8 @@ package com.ando.launcher.notifications
 
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.ando.launcher.ui.drawWeatherGlyph
+import com.ando.launcher.ui.drawBattery
+import androidx.compose.ui.graphics.drawscope.translate
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Bitmap
@@ -140,7 +142,7 @@ class StatusBarMask(private val service: AccessibilityService) {
         }
         // The status bar is to show (Ayarlar → Durum çubuğu): no strip over it. The screen is
         // still read now and then, for the dock's ground over apps.
-        if (com.ando.launcher.data.StatusBarPref.shown.value) {
+        if (com.ando.launcher.data.StatusBarPref.systemShown) {
             hide()
             if (bar != null && now - shotAt > 340) sampleColor(bar.bottom, screen.width())
             return
@@ -172,8 +174,12 @@ class StatusBarMask(private val service: AccessibilityService) {
             shotAt = 0L
         }
         show(found.bottom)
-        updateLabel()
-        updateRight()
+        if (com.ando.launcher.data.StatusBarPref.own) {
+            updateOwn()
+        } else {
+            updateLabel()
+            updateRight()
+        }
         // Android allows about three screenshots a second; read the colour as often as that.
         if (now - shotAt > 340) sampleColor(found.bottom, screen.width())
     }
@@ -371,6 +377,56 @@ class StatusBarMask(private val service: AccessibilityService) {
             androidx.compose.ui.geometry.Size(px.toFloat(), px.toFloat()),
         ) {
             drawWeatherGlyph(weather.code, weather.isDay, androidx.compose.ui.graphics.Color(ink))
+        }
+        icon.setImageBitmap(bitmap.asAndroidBitmap())
+        icon.visibility = View.VISIBLE
+    }
+
+    /**
+     * Ando's own status bar over the app: the time at the left (where the app's name would be),
+     * the battery's percentage and a little battery at the right (where the weather would be).
+     */
+    private fun updateOwn() {
+        val left = labelText ?: return
+        val pct = tempText ?: return
+        val icon = weatherIcon ?: return
+        val hm = if (android.text.format.DateFormat.is24HourFormat(service)) "HH:mm" else "h:mm"
+        val time = java.text.SimpleDateFormat(hm, java.util.Locale.getDefault()).format(java.util.Date())
+        val bm = service.getSystemService(android.os.BatteryManager::class.java)
+        val level = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } ?: -1
+        val charging = bm?.isCharging == true
+        val ink = inkColor()
+        val ground = if (stripBg?.plain == true) color else StripStyle.app.stripColor(color)
+        val state = "own|$time|$level|$charging|$ink|$ground"
+        if (state == rightState) return
+        rightState = state
+        // Back to the app's name when the bar is set to the strip again.
+        labelPackage = null
+        labelIcon?.visibility = View.GONE
+        left.text = time
+        left.visibility = View.VISIBLE
+        clockText?.visibility = View.GONE
+        if (level < 0) {
+            pct.visibility = View.GONE
+            icon.visibility = View.GONE
+            return
+        }
+        pct.text = "$level%"
+        pct.visibility = View.VISIBLE
+        val px = icon.layoutParams?.width?.takeIf { it > 0 } ?: (20 * service.resources.displayMetrics.density).toInt()
+        val bitmap = androidx.compose.ui.graphics.ImageBitmap(px, px)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            androidx.compose.ui.unit.Density(service.resources.displayMetrics.density),
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(bitmap),
+            androidx.compose.ui.geometry.Size(px.toFloat(), px.toFloat()),
+        ) {
+            // As wide as the square allows, half as tall, in its middle.
+            val w = size.width * 0.86f
+            val h = w * 0.5f
+            translate((size.width - w) / 2f, (size.height - h) / 2f) {
+                drawBattery(level, charging, androidx.compose.ui.graphics.Color(ink), androidx.compose.ui.graphics.Color(ground), androidx.compose.ui.geometry.Size(w, h))
+            }
         }
         icon.setImageBitmap(bitmap.asAndroidBitmap())
         icon.visibility = View.VISIBLE
