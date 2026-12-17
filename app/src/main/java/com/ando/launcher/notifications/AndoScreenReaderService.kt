@@ -150,6 +150,7 @@ class AndoScreenReaderService : AccessibilityService() {
 
     override fun onServiceConnected() {
         com.ando.launcher.data.Privacy.load(applicationContext)
+        com.ando.launcher.data.StatusBarPref.load(applicationContext)
         super.onServiceConnected()
         instance = this
         com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)

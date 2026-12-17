@@ -518,6 +518,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
         // The dock over apps needs screen reading, which the Play version does not have.
         if (!com.ando.launcher.data.Privacy.playBuild) DockEverywherePicker()
         HomeFeedSetting()
+        StatusBarSetting()
         PrivacySettings(onOpenPermissions)
         // Apps and kinds of notification left out from the cards' menus, to bring back.
         MutedNotificationsSettings()
@@ -594,6 +595,38 @@ private fun PrivacySettings(onOpenPermissions: () -> Unit) {
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+    }
+}
+
+/** Ayarlar → "Durum çubuğu": the phone's own status bar shown everywhere (the default), or hidden. */
+@Composable
+private fun StatusBarSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shown = com.ando.launcher.data.StatusBarPref.shown.value
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .clickable { com.ando.launcher.data.StatusBarPref.set(context, !shown) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Durum çubuğu", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+            Text(
+                if (shown) "Saat, pil ve bildirim ikonları her yerde görünüyor; ana ekranın üst satırı altında"
+                else "Ana ekranda gizli, uygulamalarda üstü uygulamanın rengiyle örtülü",
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextSecondary,
+            )
+        }
+        androidx.compose.material3.Switch(
+            checked = shown,
+            onCheckedChange = { com.ando.launcher.data.StatusBarPref.set(context, it) },
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 

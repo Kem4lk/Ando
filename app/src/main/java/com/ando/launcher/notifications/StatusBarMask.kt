@@ -138,6 +138,13 @@ class StatusBarMask(private val service: AccessibilityService) {
             if (now - shotAt > 4_000) shoot("home")
             return hide()
         }
+        // The status bar is to show (Ayarlar → Durum çubuğu): no strip over it. The screen is
+        // still read now and then, for the dock's ground over apps.
+        if (com.ando.launcher.data.StatusBarPref.shown.value) {
+            hide()
+            if (bar != null && now - shotAt > 340) sampleColor(bar.bottom, screen.width())
+            return
+        }
         val key = StripStyle.app.signature()
         if (key != styleKey) {
             hide()
