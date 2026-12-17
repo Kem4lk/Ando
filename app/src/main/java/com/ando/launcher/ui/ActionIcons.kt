@@ -259,11 +259,51 @@ fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier,
         if (style == BarIconStyle.LINE) LineIcon(id, Color.White, modifier) else FilledIcon(id, Color.White, tile, modifier)
         return
     }
+    // In colour, the Play Store's mark has its own four colours, as on the store's icon.
+    if (id == "play_store" && style == BarIconStyle.COLOR) {
+        PlayMark(modifier)
+        return
+    }
     when (style) {
         BarIconStyle.LINE -> LineIcon(id, tint, modifier)
         BarIconStyle.FILL -> FilledIcon(id, tint, AndoCard, modifier)
         BarIconStyle.COLOR -> FilledIcon(id, accent, AndoCard, modifier)
     }
+}
+
+/** The Play Store's rounded triangle, pointing right, on the 100 grid. */
+private const val PLAY_OUTLINE = "M28 11c-5-3-10 0-10 6v66c0 6 5 9 10 6l55-31c5-3 5-9 0-12z"
+
+/**
+ * The Play Store's mark in colour: its triangle in four parts, split by two lines that cross
+ * (blue at the left, green above, red below, yellow at the tip).
+ */
+@Composable
+private fun PlayMark(modifier: Modifier) {
+    val outline = remember { parse(PLAY_OUTLINE) }
+    Canvas(modifier) {
+        val unit = size.width / 100f
+        scale(unit, unit, pivot = Offset.Zero) {
+            androidx.compose.ui.graphics.drawscope.clipPath(outline) {
+                // The two lines cross at (50.6, 50); each part runs past the outline and is clipped to it.
+                drawPath(polygon(0f, -17f, 50.6f, 50f, 0f, 117f), Color(0xFF4285F4))
+                drawPath(polygon(0f, -17f, 100f, -16f, 50.6f, 50f), Color(0xFF34A853))
+                drawPath(polygon(0f, 117f, 50.6f, 50f, 100f, 116f), Color(0xFFEA4335))
+                drawPath(polygon(50.6f, 50f, 100f, -16f, 100f, 116f), Color(0xFFFBBC04))
+            }
+        }
+    }
+}
+
+/** A closed shape through the given x, y pairs. */
+private fun polygon(vararg xy: Float): Path = Path().apply {
+    moveTo(xy[0], xy[1])
+    var i = 2
+    while (i < xy.size) {
+        lineTo(xy[i], xy[i + 1])
+        i += 2
+    }
+    close()
 }
 
 /** Plus, minus, times and divide, two by two on the 100 grid. */
@@ -359,8 +399,8 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         listOf("M30 34H70" to 6f, "M30 50H70" to 6f, "M30 66H54" to 6f),
     )
     "play_store" -> FilledGlyph(
-        listOf("M30 10c-4-2-8 0-8 5v70c0 5 4 7 8 5l56-35c4-3 4-7 0-10z"),
-        emptyList(),
+        listOf(PLAY_OUTLINE),
+        listOf("M20 10L64 69" to 5f, "M20 90L64 31" to 5f),
     )
     // A heart: social media.
     "social" -> FilledGlyph(
@@ -474,8 +514,8 @@ private fun linePaths(id: String): List<String> = when (id) {
         "M26 10h48a10 10 0 0 1 10 10v60a10 10 0 0 1-10 10h-48a10 10 0 0 1-10-10v-60a10 10 0 0 1 10-10z",
         "M32 34H68", "M32 50H68", "M32 66H54",
     )
-    // The store's play triangle.
-    "play_store" -> listOf("M28 14v72l58-36z")
+    // The Play Store's mark: a rounded triangle crossed by two lines from its left corners.
+    "play_store" -> listOf(PLAY_OUTLINE, "M24 16L61 65", "M24 84L61 35")
     else -> emptyList()
 }
 
