@@ -425,10 +425,20 @@ class MainActivity : ComponentActivity() {
                 // writing its answer stays too, as the live story of what you asked.
                 val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value
                 val timeline = remember(timelineAll, dismissed, onlyWaiting) {
+                    // Your latest conversation with each AI app (Claude, ChatGPT, Gemini) in the last
+                    // six hours stays too: where you left off, to pick up again. In the Play version
+                    // it is the app's session read from usage access (there is no screen reading).
+                    val all = timelineAll.orEmpty()
+                    val since = System.currentTimeMillis() - 6 * 60 * 60_000L
+                    val lastAi = all
+                        .filter { it.timestampMillis >= since && (it.content is com.ando.launcher.model.EntryContent.AiConversation || it.content is com.ando.launcher.model.EntryContent.AiUsage) }
+                        .groupBy { it.appName }
+                        .mapNotNull { (_, list) -> list.maxByOrNull { it.timestampMillis }?.key }
+                        .toSet()
                     com.ando.launcher.model.groupMedia(
-                        timelineAll.orEmpty()
+                        all
                             .filterNot { DismissStore.isHidden(dismissed, it) }
-                            .filter { !onlyWaiting || it.waiting || (it.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true },
+                            .filter { !onlyWaiting || it.waiting || it.key in lastAi || (it.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true },
                     )
                 }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
