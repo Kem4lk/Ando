@@ -157,7 +157,6 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
     val missing = action.missingPermission
     Box(
         modifier = Modifier
-            .padding(end = 4.dp)
             .size(size)
             .then(barFrame(action.accent))
             .combinedClickable(
@@ -201,10 +200,12 @@ fun TopBar(
     // Widgets, the shortcuts, the minimized cards, settings and the clock; the weather counts about two.
     val squares = 3 + shortcuts.size + endShortcuts.size + shownMinimized.size
     val weatherShare = if (weatherShown) 1.9f else 0f
-    val gaps = 4.dp * (squares + if (weatherShown) 1 else 0)
+    // At least 6dp between them; any width left over spreads them further apart.
+    val gaps = 6.dp * (squares - 1 + if (weatherShown) 1 else 0)
     val bar = ((maxWidth - gaps) / (squares + weatherShare)).coerceIn(24.dp, 38.dp)
     val k = bar / 38.dp
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    // Spread evenly across the whole width, from the widgets button at the left to the clock at the right.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
         // The time, shown on the clock button's face; a tap opens the clock app.
         val context = androidx.compose.ui.platform.LocalContext.current
         var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
@@ -218,8 +219,7 @@ fun TopBar(
         // The widget page (it also slides in from the left edge).
         Box(
             modifier = Modifier
-                .padding(end = 4.dp)
-                .size(bar)
+                    .size(bar)
                 .then(barFrame(WIDGETS_ACCENT))
                 .clickable { onOpenWidgets() },
             contentAlignment = Alignment.Center,
@@ -268,8 +268,7 @@ fun TopBar(
             val ringed = item.steps > 0 || item.fraction != null
             Box(
                 modifier = Modifier
-                    .padding(end = 4.dp)
-                    .size(bar)
+                            .size(bar)
                     .then(barFrame(AndoCard, fill = if (BarFrameStore.fill.value == BarFrameFill.TINT) BarFrameFill.PLAIN else BarFrameStore.fill.value))
                     .clickable { onRestore(item.key) },
                 contentAlignment = Alignment.Center,
@@ -317,12 +316,10 @@ fun TopBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
         // Settings, first of the right group: just left of the weather, the same height.
         Box(
             modifier = Modifier
-                .padding(end = 4.dp)
-                .size(bar)
+                    .size(bar)
                 .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
@@ -359,8 +356,7 @@ fun TopBar(
         val weatherFramed = BarFrameStore.shape.value != BarFrameShape.NONE
         Box(
             modifier = Modifier
-                .padding(end = 4.dp)
-                .height(bar)
+                    .height(bar)
                 .then(barFrame(WEATHER_ACCENT))
                 .clickable { openWeatherApp(context) }
                 .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
