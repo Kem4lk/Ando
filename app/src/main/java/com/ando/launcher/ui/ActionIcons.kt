@@ -337,6 +337,25 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         listOf("M22 20h56a12 12 0 0 1 12 12v36a12 12 0 0 1-12 12h-56a12 12 0 0 1-12-12v-36a12 12 0 0 1 12-12z"),
         listOf("M16 33l34 24l34-24" to 6f),
     )
+    "calculator" -> FilledGlyph(
+        listOf("M28 8h44a12 12 0 0 1 12 12v60a12 12 0 0 1-12 12h-44a12 12 0 0 1-12-12v-60a12 12 0 0 1 12-12z"),
+        listOf(
+            "M32 26H68" to 10f, "M35 52h.1" to 9f, "M50 52h.1" to 9f, "M65 52h.1" to 9f,
+            "M35 70h.1" to 9f, "M50 70h.1" to 9f, "M65 70h.1" to 9f,
+        ),
+    )
+    "authenticator" -> FilledGlyph(
+        listOf("M50 8l36 13v25c0 23-15 38-36 46c-21-8-36-23-36-46v-25z"),
+        listOf("M50 40h.1" to 14f, "M50 44v14" to 7f),
+    )
+    "notes" -> FilledGlyph(
+        listOf("M26 8h48a12 12 0 0 1 12 12v60a12 12 0 0 1-12 12h-48a12 12 0 0 1-12-12v-60a12 12 0 0 1 12-12z"),
+        listOf("M30 34H70" to 6f, "M30 50H70" to 6f, "M30 66H54" to 6f),
+    )
+    "play_store" -> FilledGlyph(
+        listOf("M30 10c-4-2-8 0-8 5v70c0 5 4 7 8 5l56-35c4-3 4-7 0-10z"),
+        emptyList(),
+    )
     // A heart: social media.
     "social" -> FilledGlyph(
         listOf("M50 84C20 62 10 46 10 32a18 18 0 0 1 40-6a18 18 0 0 1 40 6c0 14-10 30-40 52z"),
@@ -440,6 +459,20 @@ private fun linePaths(id: String): List<String> = when (id) {
         "M21 63l16 16",
     )
     "bank" -> listOf("M50 12l38 20h-76z", "M12 86H88", "M24 44v30", "M50 44v30", "M76 44v30")
+    // A calculator: the body, its display, and six keys.
+    "calculator" -> listOf(
+        "M28 10h44a10 10 0 0 1 10 10v60a10 10 0 0 1-10 10h-44a10 10 0 0 1-10-10v-60a10 10 0 0 1 10-10z",
+        "M32 26H68", "M35 52h.1", "M50 52h.1", "M65 52h.1", "M35 70h.1", "M50 70h.1", "M65 70h.1",
+    )
+    // A shield with a keyhole: codes for signing in.
+    "authenticator" -> listOf("M50 10l34 12v24c0 22-14 36-34 44c-20-8-34-22-34-44v-24z", "M50 40a6 6 0 1 0 0.01 0z", "M50 47v12")
+    // A page with lines of writing.
+    "notes" -> listOf(
+        "M26 10h48a10 10 0 0 1 10 10v60a10 10 0 0 1-10 10h-48a10 10 0 0 1-10-10v-60a10 10 0 0 1 10-10z",
+        "M32 34H68", "M32 50H68", "M32 66H54",
+    )
+    // The store's play triangle.
+    "play_store" -> listOf("M28 14v72l58-36z")
     else -> emptyList()
 }
 

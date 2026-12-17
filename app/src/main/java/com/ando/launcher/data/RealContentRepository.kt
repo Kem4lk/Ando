@@ -15,6 +15,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Bundle
 import android.telephony.SmsManager
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Shop
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
@@ -1699,6 +1703,10 @@ class RealContentRepository(private val context: Context) {
             // Social media starts as Instagram until another one is opened.
             "social" -> recent(SOCIAL_APPS) ?: SOCIAL_APPS.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
             "files_browse" -> installed("com.google.android.apps.nbu.files", "com.sec.android.app.myfiles", "com.google.android.documentsui")
+            "calculator" -> recent(CALCULATOR_APPS) ?: resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR), *CALCULATOR_APPS.toTypedArray())
+            "authenticator" -> recent(AUTHENTICATOR_APPS) ?: installed(*AUTHENTICATOR_APPS.toTypedArray())
+            "notes" -> recent(NOTES_APPS) ?: installed(*NOTES_APPS.toTypedArray())
+            "play_store" -> installed("com.android.vending")
             else -> null
         }
     }
@@ -2125,6 +2133,20 @@ class RealContentRepository(private val context: Context) {
         actions += QuickAction("social", "Sosyal medya", Icons.Filled.Public, Color(0xFFE1306C)) {
             if (!launchFirst(*SOCIAL_APPS.toTypedArray())) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com")))
         }
+        // Calculator, authenticator (sign-in codes), notes and the Play Store: each the phone's
+        // own or the one used last of its kind.
+        actions += QuickAction("calculator", "Hesap makinesi", Icons.Filled.Calculate, Color(0xFFFF9500)) {
+            if (!openAppCategory(Intent.CATEGORY_APP_CALCULATOR)) launchFirst(*CALCULATOR_APPS.toTypedArray())
+        }
+        actions += QuickAction("authenticator", "Authenticator", Icons.Filled.VerifiedUser, Color(0xFF1A73E8)) {
+            if (!launchFirst(*AUTHENTICATOR_APPS.toTypedArray())) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.authenticator2")))
+        }
+        actions += QuickAction("notes", "Notlar", Icons.Filled.EditNote, Color(0xFFF5B400)) {
+            if (!launchFirst(*NOTES_APPS.toTypedArray())) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.keep")))
+        }
+        actions += QuickAction("play_store", "Play Store", Icons.Filled.Shop, Color(0xFF01875F)) {
+            if (!launchFirst("com.android.vending")) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=")))
+        }
         // The file manager you chose; Ando asks which one until "Hep bununla aç" is ticked.
         actions += QuickAction(
             "files_browse", "Dosyalar", Icons.Filled.FolderOpen, Color(0xFFE89A0C),
@@ -2184,6 +2206,20 @@ class RealContentRepository(private val context: Context) {
 
 /** The second row of the top bar: one button per kind of app, showing the one opened last. */
 internal val CATEGORY_ACTIONS = listOf("maps", "calendar_add", "mail", "youtube", "bank", "social")
+
+private val CALCULATOR_APPS = listOf(
+    "com.google.android.calculator", "com.nothing.calculator", "com.sec.android.app.popupcalculator",
+    "com.android.calculator2", "com.miui.calculator", "com.oneplus.calculator",
+)
+private val AUTHENTICATOR_APPS = listOf(
+    "com.google.android.apps.authenticator2", "com.azure.authenticator", "com.authy.authy", "com.twofasapp",
+    "com.beemdevelopment.aegis", "org.fedorahosted.freeotp", "com.lastpass.authenticator", "proton.android.authenticator",
+    "com.x8bit.bitwarden.authenticator", "com.okta.android.auth",
+)
+private val NOTES_APPS = listOf(
+    "com.google.android.keep", "com.samsung.android.app.notes", "com.microsoft.office.onenote", "notion.id",
+    "com.evernote", "md.obsidian", "com.nothing.notes", "com.simplemobiletools.notes.pro", "net.cozic.joplin",
+)
 
 /** The order you put the second row's buttons in (hold one and drag it), kept across restarts. */
 object CategoryOrder {

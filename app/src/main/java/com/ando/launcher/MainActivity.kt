@@ -1117,7 +1117,10 @@ fun LauncherScreen(
     val barActions = remember(quickActions) { listOf("camera", "music").mapNotNull { id -> quickActions.firstOrNull { it.id == id } } }
     // Music sits with them on the left.
     // Dosyalar sits on the right, beside the weather.
-    val barEndActions = remember(quickActions) { quickActions.filter { it.id == "files_browse" } }
+    // Then the calculator, the authenticator, notes and the Play Store, in the same row.
+    val barEndActions = remember(quickActions) {
+        listOf("files_browse", "calculator", "authenticator", "notes", "play_store").mapNotNull { id -> quickActions.firstOrNull { it.id == id } }
+    }
     // Haritalar, takvim, e-posta, video, banka, sosyal medya: each shows the app of that kind used last.
     val context = androidx.compose.ui.platform.LocalContext.current
     remember { com.ando.launcher.data.CategoryOrder.load(context.applicationContext) }

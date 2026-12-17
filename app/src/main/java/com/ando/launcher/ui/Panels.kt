@@ -153,12 +153,12 @@ private fun openWeatherApp(context: android.content.Context) {
 /** A round, monochrome shortcut in the top bar (camera, messages, music). */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit) {
+private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit, size: androidx.compose.ui.unit.Dp = 38.dp) {
     val missing = action.missingPermission
     Box(
         modifier = Modifier
             .padding(end = 4.dp)
-            .size(38.dp)
+            .size(size)
             .then(barFrame(action.accent))
             .combinedClickable(
                 onLongClick = action.onLongClick,
@@ -169,7 +169,7 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
         // In the bar's own style (Ayarlar → Üst bar ikonları), whatever set the shortcuts use.
         BarGlyph(
             action.id, action.accent, BarIconStyleStore.current.value,
-            Modifier.size(21.dp).alpha(if (missing == null) 1f else 0.4f).semantics { contentDescription = action.label },
+            Modifier.size(size * 0.55f).alpha(if (missing == null) 1f else 0.4f).semantics { contentDescription = action.label },
             tile = BarFrameStore.tile(action.accent),
         )
     }
@@ -194,8 +194,18 @@ fun TopBar(
     onGrantPermission: (String) -> Unit = {},
 ) {
     val barStyle = BarIconStyleStore.current.value
+    // Everything in one row: the buttons share the width, at most 38dp each, smaller when many.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val shownMinimized = minimized.take(if (shortcuts.isEmpty() && endShortcuts.isEmpty()) 4 else 1)
+    val weatherShown = !com.ando.launcher.data.Privacy.onDeviceOnly.value
+    // Widgets, the shortcuts, the minimized cards, settings and the clock; the weather counts about two.
+    val squares = 3 + shortcuts.size + endShortcuts.size + shownMinimized.size
+    val weatherShare = if (weatherShown) 1.9f else 0f
+    val gaps = 4.dp * (squares + if (weatherShown) 1 else 0)
+    val bar = ((maxWidth - gaps) / (squares + weatherShare)).coerceIn(24.dp, 38.dp)
+    val k = bar / 38.dp
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        // The time, in place of a heading; a tap opens the clock app.
+        // The time, shown on the clock button's face; a tap opens the clock app.
         val context = androidx.compose.ui.platform.LocalContext.current
         var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
         androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -208,8 +218,8 @@ fun TopBar(
         // The widget page (it also slides in from the left edge).
         Box(
             modifier = Modifier
-                .padding(end = 6.dp)
-                .size(40.dp)
+                .padding(end = 4.dp)
+                .size(bar)
                 .then(barFrame(WIDGETS_ACCENT))
                 .clickable { onOpenWidgets() },
             contentAlignment = Alignment.Center,
@@ -219,7 +229,7 @@ fun TopBar(
             val tint = if (onTile) Color.White else AndoTextPrimary
             val colours = listOf(Color(0xFF4285F4), Color(0xFFEA4335), Color(0xFFFBBC05), Color(0xFF34A853))
             androidx.compose.foundation.Canvas(
-                Modifier.size(if (barStyle == BarIconStyle.LINE) 16.dp else 20.dp).semantics { contentDescription = "Widget'lar" },
+                Modifier.size((if (barStyle == BarIconStyle.LINE) 16.dp else 20.dp) * k).semantics { contentDescription = "Widget'lar" },
             ) {
                 // The squares close together: a narrow gap (wider for outlines, so their lines stay apart).
                 val gap = (if (barStyle == BarIconStyle.LINE) 2.dp else 1.5.dp).toPx()
@@ -248,18 +258,18 @@ fun TopBar(
             }
         }
         // Camera and messages, right next to it, the same size.
-        shortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
-        endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission) }
+        shortcuts.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
+        endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
         // Fewer of them when camera and messages share the bar, so the time keeps its place.
-        minimized.take(if (shortcuts.isEmpty() && endShortcuts.isEmpty()) 4 else 1).forEach { item ->
+        shownMinimized.forEach { item ->
             val ringed = item.steps > 0 || item.fraction != null
             Box(
                 modifier = Modifier
-                    .padding(end = 6.dp)
-                    .size(38.dp)
+                    .padding(end = 4.dp)
+                    .size(bar)
                     .then(barFrame(AndoCard, fill = if (BarFrameStore.fill.value == BarFrameFill.TINT) BarFrameFill.PLAIN else BarFrameStore.fill.value))
                     .clickable { onRestore(item.key) },
                 contentAlignment = Alignment.Center,
@@ -300,7 +310,7 @@ fun TopBar(
                         colorFilter = if (barStyle == BarIconStyle.COLOR) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
                             androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) },
                         ),
-                        modifier = Modifier.size(if (ringed) 30.dp else 40.dp).clip(BarFrameStore.outline(BarFrameStore.shape.value)),
+                        modifier = Modifier.size(if (ringed) bar * 0.79f else bar).clip(BarFrameStore.outline(BarFrameStore.shape.value)),
                     )
                 } else {
                     Text(item.label.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = AndoTextPrimary)
@@ -311,8 +321,8 @@ fun TopBar(
         // Settings, first of the right group: just left of the weather, the same height.
         Box(
             modifier = Modifier
-                .padding(end = 6.dp)
-                .size(38.dp)
+                .padding(end = 4.dp)
+                .size(bar)
                 .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
@@ -321,7 +331,7 @@ fun TopBar(
                 // One thin outline, as thin as the other line icons.
                 BarGlyph(
                     "settings", AndoTextPrimary, BarIconStyle.LINE,
-                    Modifier.size(17.dp).semantics { contentDescription = "Ayarlar" },
+                    Modifier.size(17.dp * k).semantics { contentDescription = "Ayarlar" },
                     tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
                     tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
                 )
@@ -335,22 +345,22 @@ fun TopBar(
                         barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
                         else -> AndoTextPrimary
                     },
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(19.dp * k),
                 )
             }
         }
         // The weather, on the right just before the time: the temperature, then its icon (as inside apps); a tap
         // opens the weather app.
         // "Tamamen cihazda": no forecast is fetched, so there is no weather to show.
-        if (!com.ando.launcher.data.Privacy.onDeviceOnly.value) {
+        if (weatherShown) {
         val weatherVersion by com.ando.launcher.data.WeatherStore.version.collectAsState()
         val weather = androidx.compose.runtime.remember(weatherVersion) { com.ando.launcher.data.WeatherStore.current(context) }
         val weatherTile = BarFrameStore.tile(WEATHER_ACCENT)
         val weatherFramed = BarFrameStore.shape.value != BarFrameShape.NONE
         Box(
             modifier = Modifier
-                .padding(end = 6.dp)
-                .height(38.dp)
+                .padding(end = 4.dp)
+                .height(bar)
                 .then(barFrame(WEATHER_ACCENT))
                 .clickable { openWeatherApp(context) }
                 .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
@@ -358,12 +368,12 @@ fun TopBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = if (weatherFramed) 10.dp else 2.dp),
+                modifier = Modifier.padding(horizontal = if (weatherFramed) 10.dp * k else 2.dp),
             ) {
                 if (weather != null) {
                     Text(
                         "${weather.temperature}°",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize * k),
                         color = if (weatherTile != null) Color.White else AndoTextPrimary,
                         modifier = Modifier.padding(end = 4.dp),
                     )
@@ -371,48 +381,85 @@ fun TopBar(
                 val code = weather?.code ?: -1
                 val day = weather?.isDay ?: true
                 when {
-                    weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp))
-                    weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = Color.White, gap = weatherTile)
+                    weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp * k))
+                    weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp * k), mono = Color.White, gap = weatherTile)
                     else -> when (barStyle) {
-                        BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp))
-                        BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp), mono = AndoTextPrimary)
-                        BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp))
+                        BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp * k))
+                        BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp * k), mono = AndoTextPrimary)
+                        BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp * k))
                     }
                 }
             }
         }
         }
-        // The time, in the same frame as the buttons beside it (round or rounded, plain, glass or
-        // coloured, or none), the same height.
-        val clockFramed = BarFrameStore.shape.value != BarFrameShape.NONE
+        // The clock: a button whose face shows the time now (hands moved every minute), in the
+        // bar's style and frame; a tap opens the clock app.
+        val clockTile = BarFrameStore.tile(CLOCK_ACCENT)
+        val timeLabel = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now))
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .height(38.dp)
-                .then(barFrame(CLOCK_ACCENT)),
-        ) {
-            Text(
-                java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now)),
-                style = MaterialTheme.typography.titleMedium,
-                color = if (BarFrameStore.tile(CLOCK_ACCENT) != null) Color.White else AndoTextPrimary,
-                modifier = Modifier
-                    .clickable {
-                        val opened = runCatching {
-                            context.startActivity(
-                                android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }.isSuccess
-                        // No app answers the standard request: try the usual clock apps by name.
-                        if (!opened) {
-                            listOf("com.google.android.deskclock", "com.sec.android.app.clockpackage", "com.android.deskclock")
-                                .firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
-                                ?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-                        }
+                .size(bar)
+                .then(barFrame(CLOCK_ACCENT))
+                .clickable {
+                    val opened = runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }.isSuccess
+                    // No app answers the standard request: try the usual clock apps by name.
+                    if (!opened) {
+                        listOf("com.google.android.deskclock", "com.sec.android.app.clockpackage", "com.android.deskclock")
+                            .firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
+                            ?.let { runCatching { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                     }
-                    .padding(horizontal = if (clockFramed) 14.dp else 4.dp, vertical = 9.dp),
+                }
+                .semantics { contentDescription = "Saat $timeLabel" },
+        ) {
+            ClockFace(now, barStyle, clockTile, Modifier.size(bar * 0.6f))
+        }
+    }
+    }
+}
+
+/** A clock face showing [now]: hour and minute hands, in the bar's style (or white on a coloured tile). */
+@Composable
+private fun ClockFace(now: Long, style: BarIconStyle, tile: Color?, modifier: Modifier) {
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+    val hour = cal.get(java.util.Calendar.HOUR)
+    val minute = cal.get(java.util.Calendar.MINUTE)
+    // The face (filled, or null for an outline only) and the hands' colour.
+    val face: Color? = when {
+        tile != null -> if (style == BarIconStyle.LINE) null else Color.White
+        style == BarIconStyle.LINE -> null
+        style == BarIconStyle.FILL -> AndoTextPrimary
+        else -> CLOCK_ACCENT
+    }
+    val line = if (tile != null) Color.White else AndoTextPrimary
+    val hands = when {
+        face == null -> line
+        tile != null -> tile
+        style == BarIconStyle.FILL -> AndoCard
+        else -> Color.White
+    }
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension / 2f
+        val c = center
+        val w = size.width * 0.085f
+        if (face != null) drawCircle(face, r, c)
+        else drawCircle(line, r - w / 2f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        fun hand(angleDeg: Double, length: Float) {
+            val a = Math.toRadians(angleDeg - 90.0)
+            drawLine(
+                hands, c,
+                androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(a) * length).toFloat(), c.y + (kotlin.math.sin(a) * length).toFloat()),
+                strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round,
             )
         }
+        hand(minute * 6.0, r * 0.62f)
+        hand((hour + minute / 60.0) * 30.0, r * 0.42f)
+        drawCircle(hands, w * 0.75f, c)
     }
 }
 
