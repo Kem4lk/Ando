@@ -307,6 +307,9 @@ private fun polygon(vararg xy: Float): Path = Path().apply {
     close()
 }
 
+/** A pencil leaning across the bottom right corner, its point at the lower left, on the 100 grid. */
+private const val NOTES_PENCIL = "M80 44l16 16-28 28-18 2 2-18z"
+
 /** Plus, minus, times and divide, two by two on the 100 grid. */
 private val CALC_OPS = listOf(
     "M22 32H42", "M32 22V42",
@@ -355,7 +358,8 @@ fun ActionIcon(
 
 // ---- "Renkli": solid shapes with round corners; details are cut out in the tile's colour ----
 
-private class FilledGlyph(val solid: List<String>, val cuts: List<Pair<String, Float>>)
+/** [solid] shapes, then [cuts] stroked out of them in the ground's colour, then [over] shapes on top. */
+private class FilledGlyph(val solid: List<String>, val cuts: List<Pair<String, Float>>, val over: List<String> = emptyList())
 
 private fun filledGlyph(id: String): FilledGlyph? = when (id) {
     // A lens: the barrel, its glass ring, the inner element and a glint.
@@ -395,9 +399,11 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         listOf("M50 8l36 13v25c0 23-15 38-36 46c-21-8-36-23-36-46v-25z"),
         listOf("M50 40h.1" to 14f, "M50 44v14" to 7f),
     )
+    // A page of writing with a pencil across its corner, the pencil set off by a gap.
     "notes" -> FilledGlyph(
         listOf("M26 8h48a12 12 0 0 1 12 12v60a12 12 0 0 1-12 12h-48a12 12 0 0 1-12-12v-60a12 12 0 0 1 12-12z"),
-        listOf("M30 34H70" to 6f, "M30 50H70" to 6f, "M30 66H54" to 6f),
+        listOf("M30 30H70" to 6f, "M30 46H56" to 6f, "M30 62H42" to 6f, NOTES_PENCIL to 14f),
+        listOf(NOTES_PENCIL),
     )
     "play_store" -> FilledGlyph(
         listOf(PLAY_OUTLINE),
@@ -435,7 +441,9 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
 @Composable
 private fun FilledIcon(id: String, color: Color, cutColor: Color, modifier: Modifier) {
     val phone = remember { parse(PHONE_PATH) }
-    val glyph = remember(id) { filledGlyph(id)?.let { g -> g.solid.map(::parse) to g.cuts.map { parse(it.first) to it.second } } }
+    val glyph = remember(id) {
+        filledGlyph(id)?.let { g -> Triple(g.solid.map(::parse), g.cuts.map { parse(it.first) to it.second }, g.over.map(::parse)) }
+    }
     Canvas(modifier) {
         if (id == "phone_dial" || glyph == null) {
             val unit = size.width / 24f * 0.92f
@@ -456,6 +464,10 @@ private fun FilledIcon(id: String, color: Color, cutColor: Color, modifier: Modi
             }
             glyph.second.forEach { (path, width) ->
                 drawPath(path, cutColor, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            glyph.third.forEach {
+                drawPath(it, color, style = Fill)
+                drawPath(it, color, style = Stroke(4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
     }
@@ -510,10 +522,11 @@ private fun linePaths(id: String): List<String> = when (id) {
     "calculator" -> CALC_OPS
     // A shield with a keyhole: codes for signing in.
     "authenticator" -> listOf("M50 10l34 12v24c0 22-14 36-34 44c-20-8-34-22-34-44v-24z", "M50 40a6 6 0 1 0 0.01 0z", "M50 47v12")
-    // A page with lines of writing.
+    // A page with lines of writing, open at the corner where a pencil writes.
     "notes" -> listOf(
-        "M26 10h48a10 10 0 0 1 10 10v60a10 10 0 0 1-10 10h-48a10 10 0 0 1-10-10v-60a10 10 0 0 1 10-10z",
-        "M32 34H68", "M32 50H68", "M32 66H54",
+        "M84 38V20a10 10 0 0 0-10-10H26a10 10 0 0 0-10 10v60a10 10 0 0 0 10 10h12",
+        "M32 32H68", "M32 48H60", "M32 64H44",
+        "M78 46l14 14-26 26-16 2 2-16z",
     )
     // The Play Store's mark: a rounded triangle crossed by two lines from its left corners.
     "play_store" -> listOf(PLAY_OUTLINE, "M24 16L61 65", "M24 84L61 35")
