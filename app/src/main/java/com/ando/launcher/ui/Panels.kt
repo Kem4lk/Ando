@@ -186,24 +186,32 @@ fun TopBar(
     onOpenWidgets: () -> Unit = {},
     minimized: List<MinimizedLive> = emptyList(),
     onRestore: (String) -> Unit = {},
-    /** Shortcuts kept right beside the widgets button (camera, messages). */
+    /** Shortcuts in the first row, between the widgets button and settings (camera, gallery, music). */
     shortcuts: List<QuickAction> = emptyList(),
-    /** Shortcuts on the right, just left of settings (music). */
+    /** Shortcuts that fill the second row (calculator, notes, shopping...). */
     endShortcuts: List<QuickAction> = emptyList(),
     onGrantPermission: (String) -> Unit = {},
+    /** False keeps everything in one row (where the bar must stay one row tall). */
+    twoRows: Boolean = true,
 ) {
     val barStyle = BarIconStyleStore.current.value
-    // Everything in one row: the buttons share the width, at most 38dp each, smaller when many.
+    // Two rows, each spread across the width; the buttons are one size in both, at most 38dp, smaller when many.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val split = twoRows && endShortcuts.isNotEmpty()
+    val firstRow = if (split) shortcuts else shortcuts + endShortcuts
+    val secondRow = if (split) endShortcuts else emptyList()
     val shownMinimized = minimized.take(if (shortcuts.isEmpty() && endShortcuts.isEmpty()) 4 else 1)
     val weatherShown = !com.ando.launcher.data.Privacy.onDeviceOnly.value
     // Widgets, the shortcuts, the minimized cards, settings and the clock; the weather counts about two.
-    val squares = 3 + shortcuts.size + endShortcuts.size + shownMinimized.size
+    val squares = 3 + firstRow.size + shownMinimized.size
     val weatherShare = if (weatherShown) 1.9f else 0f
     // At least 6dp between them; any width left over spreads them further apart.
     val gaps = 6.dp * (squares - 1 + if (weatherShown) 1 else 0)
-    val bar = ((maxWidth - gaps) / (squares + weatherShare)).coerceIn(24.dp, 38.dp)
+    val firstBar = (maxWidth - gaps) / (squares + weatherShare)
+    val secondBar = if (secondRow.isEmpty()) firstBar else (maxWidth - 6.dp * (secondRow.size - 1)) / secondRow.size
+    val bar = minOf(firstBar, secondBar).coerceIn(24.dp, 38.dp)
     val k = bar / 38.dp
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
     // Spread evenly across the whole width, from the widgets button at the left to the clock at the right.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
         // The time, shown on the clock button's face; a tap opens the clock app.
@@ -258,8 +266,7 @@ fun TopBar(
             }
         }
         // Camera and messages, right next to it, the same size.
-        shortcuts.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
-        endShortcuts.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
+        firstRow.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
@@ -416,6 +423,13 @@ fun TopBar(
             // As big as the other buttons' icons look (a full disc reads larger than a line icon).
             ClockFace(now, barStyle, clockTile, Modifier.size(bar * 0.48f))
         }
+    }
+    // The second row: the rest of the shortcuts, spread from edge to edge like the first.
+    if (secondRow.isNotEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            secondRow.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
+        }
+    }
     }
     }
 }

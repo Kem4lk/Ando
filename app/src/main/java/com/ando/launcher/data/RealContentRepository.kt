@@ -1881,6 +1881,10 @@ class RealContentRepository(private val context: Context) {
             "authenticator" -> recent(AUTHENTICATOR_APPS) ?: installed(*AUTHENTICATOR_APPS.toTypedArray())
             "notes" -> recent(NOTES_APPS) ?: installed(*NOTES_APPS.toTypedArray())
             "play_store" -> installed("com.android.vending")
+            "gallery" -> recent(GALLERY_APPS)
+                ?: resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY), *GALLERY_APPS.toTypedArray())
+            // Shopping and ordering in (clothes, groceries, food): the one opened last.
+            "shopping" -> recent(SHOPPING_APPS) ?: installed(*SHOPPING_APPS.toTypedArray())
             else -> null
         }
     }
@@ -2321,6 +2325,16 @@ class RealContentRepository(private val context: Context) {
         actions += QuickAction("play_store", "Play Store", Icons.Filled.Shop, Color(0xFF01875F)) {
             if (!launchFirst("com.android.vending")) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=")))
         }
+        // The photos you took, shopping and ordering in, and the phone's own settings.
+        actions += QuickAction("gallery", "Galeri", Icons.Filled.PhotoLibrary, Color(0xFF22B8CF)) {
+            if (!openAppCategory(Intent.CATEGORY_APP_GALLERY)) launchFirst(*GALLERY_APPS.toTypedArray())
+        }
+        actions += QuickAction("shopping", "Alışveriş", Icons.Filled.Shop, Color(0xFFF4511E)) {
+            if (!launchFirst(*SHOPPING_APPS.toTypedArray())) safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=alışveriş&c=apps")))
+        }
+        actions += QuickAction("phone_settings", "Telefon ayarları", Icons.Filled.Public, Color(0xFF607D8B)) {
+            safeStart(Intent(android.provider.Settings.ACTION_SETTINGS))
+        }
         // The file manager you chose; Ando asks which one until "Hep bununla aç" is ticked.
         actions += QuickAction(
             "files_browse", "Dosyalar", Icons.Filled.FolderOpen, Color(0xFFE89A0C),
@@ -2389,6 +2403,18 @@ private val AUTHENTICATOR_APPS = listOf(
     "com.google.android.apps.authenticator2", "com.azure.authenticator", "com.authy.authy", "com.twofasapp",
     "com.beemdevelopment.aegis", "org.fedorahosted.freeotp", "com.lastpass.authenticator", "proton.android.authenticator",
     "com.x8bit.bitwarden.authenticator", "com.okta.android.auth",
+)
+private val GALLERY_APPS = listOf(
+    "com.google.android.apps.photos", "com.nothing.gallery", "com.sec.android.gallery3d", "com.miui.gallery",
+    "com.oneplus.gallery", "com.coloros.gallery3d", "org.fossify.gallery", "com.simplemobiletools.gallery.pro",
+)
+private val SHOPPING_APPS = listOf(
+    "trendyol.com", "com.pozitron.hepsiburada", "com.amazon.mShop.android.shopping", "com.getir", "com.inovel.app.yemeksepeti",
+    "com.inomera.sm", "com.dmall.mfandroid", "com.ciceksepeti.ciceksepeti", "com.sahibinden", "com.dolap.android",
+    "com.abtnprojects.ambatana", "com.ataexpress.tiklagelsin", "com.lcwaikiki.android", "com.inditex.zara", "com.ingka.ikea.app",
+    "com.einnovation.temu", "com.alibaba.aliexpresshd", "com.zzkko", "com.ebay.mobile", "com.etsy.android",
+    "com.ubercab.eats", "com.dd.doordash", "com.glovo", "com.wolt.android", "com.deliveroo.orderapp",
+    "com.instacart.client", "com.walmart.android", "com.target.ui", "de.zalando.mobile", "fr.vinted",
 )
 private val NOTES_APPS = listOf(
     "com.google.android.keep", "com.samsung.android.app.notes", "com.microsoft.office.onenote", "notion.id",

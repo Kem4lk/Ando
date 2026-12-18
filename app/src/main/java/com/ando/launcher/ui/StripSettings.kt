@@ -550,7 +550,7 @@ fun LookPreview() {
                     }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                TopBar(settingsOpen = false, onToggleSettings = {}, shortcuts = samples + music, endShortcuts = files)
+                TopBar(settingsOpen = false, onToggleSettings = {}, shortcuts = samples + music, endShortcuts = files, twoRows = false)
             }
             androidx.compose.foundation.layout.Spacer(
                 androidx.compose.ui.Modifier.padding(top = 58.dp).height(if (onHome && corners == StripStyle.Corners.INNER) radius + 6.dp else 10.dp),

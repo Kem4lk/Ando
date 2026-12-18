@@ -272,6 +272,10 @@ fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier,
     }
 }
 
+/** An eight-toothed gear on the 100 grid: solid (its hole is cut after), and its outline. */
+private const val GEAR_FILL = "M42.3 18.9L43.9 7.4L56.1 7.4L57.7 18.9L66.5 22.6L75.8 15.6L84.4 24.2L77.4 33.5L81.1 42.3L92.6 43.9L92.6 56.1L81.1 57.7L77.4 66.5L84.4 75.8L75.8 84.4L66.5 77.4L57.7 81.1L56.1 92.6L43.9 92.6L42.3 81.1L33.5 77.4L24.2 84.4L15.6 75.8L22.6 66.5L18.9 57.7L7.4 56.1L7.4 43.9L18.9 42.3L22.6 33.5L15.6 24.2L24.2 15.6L33.5 22.6z"
+private const val GEAR_LINE = "M42.8 20.9L44.4 10.4L55.6 10.4L57.2 20.9L65.5 24.3L74.0 18.0L82.0 26.0L75.7 34.5L79.1 42.8L89.6 44.4L89.6 55.6L79.1 57.2L75.7 65.5L82.0 74.0L74.0 82.0L65.5 75.7L57.2 79.1L55.6 89.6L44.4 89.6L42.8 79.1L34.5 75.7L26.0 82.0L18.0 74.0L24.3 65.5L20.9 57.2L10.4 55.6L10.4 44.4L20.9 42.8L24.3 34.5L18.0 26.0L26.0 18.0L34.5 24.3z"
+
 /** The Play Store's rounded triangle, pointing right, on the 100 grid. */
 private const val PLAY_OUTLINE = "M28 11c-5-3-10 0-10 6v66c0 6 5 9 10 6l55-31c5-3 5-9 0-12z"
 
@@ -435,6 +439,21 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         listOf("M50 10l40 20v8h-80v-8z", "M14 80h72v10h-72z", "M20 44h12v32h-12z", "M44 44h12v32h-12z", "M68 44h12v32h-12z"),
         emptyList(),
     )
+    // A picture: the sun over two hills.
+    "gallery" -> FilledGlyph(
+        listOf("M24 14h52a14 14 0 0 1 14 14v44a14 14 0 0 1-14 14h-52a14 14 0 0 1-14-14v-44a14 14 0 0 1 14-14z"),
+        listOf("M33 36h.1" to 13f, "M22 70l15-17l14 14l11-11l17 16" to 6f),
+    )
+    // A shopping bag with its handle, and a smile where the handle hangs inside.
+    "shopping" -> FilledGlyph(
+        listOf(
+            "M22 32h56a8 8 0 0 1 8 8v38a12 12 0 0 1-12 12h-48a12 12 0 0 1-12-12v-38a8 8 0 0 1 8-8z",
+            "M33 34v-8a17 17 0 0 1 34 0v8h-7v-8a10 10 0 0 0-20 0v8z",
+        ),
+        listOf("M37 48a13 13 0 0 0 26 0" to 6f),
+    )
+    // A gear: the phone's own settings (Ando's are the sliders).
+    "phone_settings" -> FilledGlyph(listOf(GEAR_FILL), listOf("M50 50h.1" to 26f))
     else -> null
 }
 
@@ -530,6 +549,16 @@ private fun linePaths(id: String): List<String> = when (id) {
     )
     // The Play Store's mark: a rounded triangle crossed by two lines from its left corners.
     "play_store" -> listOf(PLAY_OUTLINE, "M24 16L61 65", "M24 84L61 35")
+    "gallery" -> listOf(
+        "M22 16h56a10 10 0 0 1 10 10v48a10 10 0 0 1-10 10h-56a10 10 0 0 1-10-10v-48a10 10 0 0 1 10-10z",
+        "M34 30a7 7 0 1 0 0.01 0z",
+        "M14 70l22-20l15 14l11-10l23 18",
+    )
+    "shopping" -> listOf(
+        "M22 34h56a6 6 0 0 1 6 6v38a10 10 0 0 1-10 10h-48a10 10 0 0 1-10-10v-38a6 6 0 0 1 6-6z",
+        "M36 34v-8a14 14 0 0 1 28 0v8",
+    )
+    "phone_settings" -> listOf(GEAR_LINE, "M50 38a12 12 0 1 0 0.01 0z")
     else -> emptyList()
 }
 
