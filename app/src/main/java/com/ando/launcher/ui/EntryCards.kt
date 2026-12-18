@@ -530,7 +530,7 @@ private fun AiConversationBody(c: EntryContent.AiConversation, entry: TimelineEn
     val sent = entry.ownReplies + SentLog.byEntry[entry.key].orEmpty()
     val summaryCore = c.summary.trimEnd('…').trim()
     val repeatsSent = summaryCore.isNotEmpty() && sent.any { it.trim().startsWith(summaryCore) }
-    if (!repeatsSent) CardText(c.summary, maxLines = 2, color = AndoTextPrimary, modifier = Modifier.padding(top = 8.dp))
+    if (!repeatsSent && c.summary.isNotBlank()) CardText(c.summary, maxLines = 2, color = AndoTextPrimary, modifier = Modifier.padding(top = 8.dp))
     if (c.draft.isNotBlank()) CardText("Taslak: ${c.draft}", maxLines = 1, modifier = Modifier.padding(top = 4.dp))
 }
 

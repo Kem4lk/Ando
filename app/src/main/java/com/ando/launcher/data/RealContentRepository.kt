@@ -3,6 +3,7 @@ package com.ando.launcher.data
 import android.content.ComponentName
 import android.provider.Settings
 import com.ando.launcher.notifications.AiChatStore
+import com.ando.launcher.notifications.AiChatSnapshot
 import com.ando.launcher.notifications.launch
 import com.ando.launcher.notifications.fireQuietly
 import com.ando.launcher.notifications.ChatSentStore
@@ -658,10 +659,11 @@ class RealContentRepository(private val context: Context) {
 
     fun buildTimeline(): List<TimelineEntry> {
         val entries = mutableListOf<TimelineEntry>()
+        var notifications: Map<String, List<CapturedNotification>> = emptyMap()
         if (isNotificationAccessEnabled()) {
             // What the cards' "rahatsız etme" menus left out stays out.
             com.ando.launcher.notifications.NotificationPrefs.load(context)
-            val notifications = NotificationStore.byPackage.value.mapValues { (pkg, list) ->
+            notifications = NotificationStore.byPackage.value.mapValues { (pkg, list) ->
                 list.filterNot { n ->
                     // Ando's own kind for it (a like, a campaign, a delivery...), learnt for the menu.
                     val kind = com.ando.launcher.notifications.NotificationKinds.classify(n).id
@@ -673,7 +675,8 @@ class RealContentRepository(private val context: Context) {
             entries += runCatching { buildOtherNotificationEntries(notifications) }.getOrDefault(emptyList())
         }
         // Messages you sent inside WhatsApp are no cards of their own: a chat's card is what still waits for you.
-        val aiChats = runCatching { buildAiChatEntries() }.getOrDefault(emptyList())
+        // The AI apps' notifications are part of their conversation cards, which outlast them.
+        val aiChats = runCatching { buildAiChatEntries(notifications) }.getOrDefault(emptyList())
         entries += aiChats
         if (hasUsageAccess()) {
             // A usage session says only "the app was open"; drop it when the conversation itself is known.
@@ -1091,6 +1094,9 @@ class RealContentRepository(private val context: Context) {
         val installedPackage = entry.packageCandidates.firstOrNull { isInstalled(it) } ?: return emptyList()
         val (name, iconBitmap) = realAppIdentity(installedPackage, entry.fallbackName)
         val openApp = { launchPackage(installedPackage) }
+        // An AI app's notification belongs to its conversation's card (buildAiChatEntries), which
+        // stays after the notification is gone.
+        if (entry.id in AI_APP_IDS) return emptyList()
 
         if (installedPackage in AppCatalog.trackedMediaPackages) {
             // Spotify and YouTube: one card, the song or video played last (they do not pile up).
@@ -1195,14 +1201,38 @@ class RealContentRepository(private val context: Context) {
         enabled.split(':').any { ComponentName.unflattenFromString(it)?.let { c -> c.packageName == context.packageName && c.className == AndoScreenReaderService::class.java.name } == true }
     }.getOrDefault(false)
 
-    private fun buildAiChatEntries(): List<TimelineEntry> {
+    /**
+     * One AI conversation's card: what was last seen of it on screen and/or the notification
+     * that brought its latest news ([note], when that is newer than anything seen); [link] is
+     * any notification of the conversation, for opening it.
+     */
+    private class AiCard(val chat: AiChatSnapshot, val note: CapturedNotification?, val link: CapturedNotification?)
+
+    /** Titles that name the app and not a conversation. */
+    private val genericAiTitles = setOf("claude", "claude code", "chatgpt", "gemini", "google gemini")
+
+    /** The same conversation under two spellings of its title: equal, or one cut short of the other. */
+    private fun sameAiTitle(a: String, b: String): Boolean {
+        val x = normTitle(a)
+        val y = normTitle(b)
+        return x == y || (minOf(x.length, y.length) >= 12 && (x.startsWith(y) || y.startsWith(x)))
+    }
+
+    /**
+     * The AI apps' conversations, one card each: those read off the screen while the app was open
+     * (where Ando may read the screen), and those their notifications told of. A notification's
+     * conversation keeps its card after the notification is gone; it waits for you until you have
+     * opened the app again.
+     */
+    private fun buildAiChatEntries(notifications: Map<String, List<CapturedNotification>>): List<TimelineEntry> {
         val now = System.currentTimeMillis()
-        return AiChatStore.byPackage.value.flatMap { (pkg, chats) ->
-            val entry = AppCatalog.notificationApps.firstOrNull { pkg in it.packageCandidates } ?: return@flatMap emptyList<TimelineEntry>()
-            if (!isInstalled(pkg)) return@flatMap emptyList<TimelineEntry>()
+        val usageKnown = hasUsageAccess()
+        val lastUsed by lazy { LastUse.map(context, 14) }
+        return AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }.flatMap { entry ->
+            val pkg = entry.packageCandidates.firstOrNull { isInstalled(it) } ?: return@flatMap emptyList<TimelineEntry>()
             val (name, iconBitmap) = realAppIdentity(pkg, entry.fallbackName)
             // Cards saved by an earlier version could carry a button's name as their title.
-            chats
+            val seen = AiChatStore.byPackage.value[pkg].orEmpty()
                 .filterNot { AndoScreenReaderService.isUiLabel(it.title) || AndoScreenReaderService.isRunningTasksLine(it.title) }
                 // Saved by an earlier version: the task-count line was taken for a message.
                 .map { c ->
@@ -1222,9 +1252,46 @@ class RealContentRepository(private val context: Context) {
                         }
                     }
                 }
-                .take(8).map { chat ->
+            // Each conversation's newest notification. One that only names the app is named after
+            // what it says.
+            val threads = notifications[pkg].orEmpty().sortedByDescending { it.whenMillis }.mapNotNull { n ->
+                val raw = (n.conversationTitle ?: n.title).trim()
+                val generic = raw.isBlank() || raw.equals(name, ignoreCase = true) || normTitle(raw) in genericAiTitles ||
+                    AndoScreenReaderService.isUiLabel(raw)
+                val title = if (generic) fewWords(n.text.trim(), 8) else raw
+                if (title.isBlank()) null else Triple(title, generic, n)
+            }.distinctBy { normTitle(it.first) }
+            val cards = seen.map { c ->
+                val thread = threads.firstOrNull { sameAiTitle(c.title, it.first) }?.third
+                // News after you last saw the conversation: whatever was running then has reported.
+                if (thread != null && thread.whenMillis > c.updatedMillis) {
+                    AiCard(
+                        c.copy(
+                            generating = false, runningTasks = 0, updatedMillis = thread.whenMillis,
+                            lastAnswer = (thread.bigText ?: thread.text).ifBlank { c.lastAnswer },
+                        ),
+                        thread, thread,
+                    )
+                } else {
+                    AiCard(c, null, thread)
+                }
+            } + threads.filter { t -> seen.none { sameAiTitle(it.title, t.first) } }.map { (title, derived, n) ->
+                AiCard(
+                    AiChatSnapshot(
+                        title = title, titleDerived = derived, lastPrompt = "", lastAnswer = n.bigText ?: n.text,
+                        generating = false, draft = "", updatedMillis = n.whenMillis,
+                    ),
+                    n, n,
+                )
+            }
+            cards.sortedByDescending { it.chat.updatedMillis }.take(8).map { card ->
+                val chat = card.chat
+                val note = card.note
                 val fresh = now - chat.updatedMillis < 90_000
+                // Its notification is still showing, or it came after you last had the app open.
+                val unread = note != null && (note.key != null || (usageKnown && note.whenMillis > (lastUsed[pkg] ?: 0L)))
                 val base = when {
+                    note != null -> if (unread) "Seni bekliyor" else "Hazır"
                     chat.generating && fresh -> "Çalışıyor"
                     chat.generating -> "Çalışırken çıkıldı"
                     chat.lastAnswer.isBlank() -> "Yanıt bekleniyor"
@@ -1238,6 +1305,16 @@ class RealContentRepository(private val context: Context) {
                     chat.generating && fresh -> "Çalışıyor · $tasks görev"
                     else -> "$tasks görev çalışıyor"
                 }
+                val summary = if (note != null) {
+                    // What the notification said. A card named after its first words goes on from there.
+                    val said = chat.lastAnswer.replace(Regex("[#*`_>]+"), " ").replace(Regex("\\s+"), " ").trim()
+                    val named = chat.title.trimEnd('…').trim()
+                    if (chat.titleDerived && said.startsWith(named)) fewWords(said.removePrefix(named).trim(), 26) else firstSentence(said)
+                } else {
+                    aiStateLine(chat, fresh, tasks)
+                }
+                val link = card.link
+                val ownReply = (note ?: link)?.replyAction
                 TimelineEntry(
                     key = "aichat-$pkg-${chat.title}",
                     appName = name, appIcon = entry.fallbackIcon, appIconBitmap = iconBitmap, accent = entry.accent,
@@ -1246,16 +1323,25 @@ class RealContentRepository(private val context: Context) {
                         title = chat.title,
                         status = status,
                         live = (chat.generating && fresh) || tasks != null,
-                        summary = aiStateLine(chat, fresh, tasks),
+                        summary = summary,
                         draft = fewWords(chat.draft, 10),
                         hasArtifacts = chat.hasArtifacts,
                     ),
                     onClick = {
-                        launchPackage(pkg)
-                        if (!chat.titleDerived) AndoScreenReaderService.openConversation(pkg, chat.title)
+                        // The conversation itself: its notification's own target while that is known,
+                        // else the app's shortcut for it, else the app (and the chat found by its title).
+                        val opened = link?.contentIntent?.let { it.launch() } ?: false
+                        if (!opened && !openShortcut(pkg, link?.shortcutId)) {
+                            launchPackage(pkg)
+                            if (!chat.titleDerived) AndoScreenReaderService.openConversation(pkg, chat.title)
+                        }
                     },
-                    reply = inPlaceReply(pkg, chat.title, name)
+                    reply = ownReply?.let { action -> ReplySpec("Bu sohbete yaz…", emptyList(), "$name ile gönderildi") { sendNotificationReply(action, it) } }
+                        ?: inPlaceReply(pkg, chat.title, name)
                         ?: ReplySpec("Bu sohbete yaz…", emptyList(), "$name'da bu sohbete gönderildi") { askAiInChat(pkg, chat.title, it) },
+                    actions = note?.actions.orEmpty().map { button -> notificationAction(button) },
+                    source = note?.let { com.ando.launcher.model.NotificationSource(pkg, it.channelId, com.ando.launcher.notifications.NotificationKinds.classify(it).id) },
+                    waiting = unread,
                 )
             }
         }
