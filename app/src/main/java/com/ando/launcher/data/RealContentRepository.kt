@@ -695,8 +695,14 @@ class RealContentRepository(private val context: Context) {
         // SMS come as the messages app's own notifications (one chat card each, while unread); read
         // straight from the phone's SMS box only when Ando cannot see notifications.
         if (!isNotificationAccessEnabled()) entries += runCatching { buildSmsEntries() }.getOrDefault(emptyList())
-        // No app gets a card just for having been opened (buildAppUsageEntries is no longer used):
-        // the feed holds what arrived or what is waiting, and Chrome pages come from their own visits.
+        // Every other app you opened: one card each, unless the app already has a card from that visit.
+        if (hasUsageAccess()) {
+            entries += runCatching { buildAppUsageEntries() }.getOrDefault(emptyList()).filterNot { opened ->
+                // Weather and Chrome visits carry other content: their start is their time.
+                val start = (opened.content as? EntryContent.AppOpened)?.startMillis ?: opened.timestampMillis
+                entries.any { it.appName == opened.appName && it.timestampMillis >= start - 60_000 }
+            }
+        }
         return collapseThreads(entries.distinctBy { it.key }.sortedByDescending { it.timestampMillis })
     }
 

@@ -426,6 +426,7 @@ class MainActivity : ComponentActivity() {
                 // writing its answer stays too, as the live story of what you asked.
                 val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value && !com.ando.launcher.data.HomeFeed.peek.value
                 val timeline = remember(timelineAll, dismissed, onlyWaiting) {
+                    // The apps you opened in the last six hours stay too, each as a card to go back by.
                     // Your conversations with the AI apps (Claude, ChatGPT, Gemini) from the last six
                     // hours stay too, each of them: work in progress and answers to pick up. Where
                     // no conversation is known (the Play version has no screen reading), the app's
@@ -441,7 +442,11 @@ class MainActivity : ComponentActivity() {
                     com.ando.launcher.model.groupMedia(
                         all
                             .filterNot { DismissStore.isHidden(dismissed, it) }
-                            .filter { !onlyWaiting || it.waiting || it.key in lastAi || (it.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true },
+                            .filter {
+                                !onlyWaiting || it.waiting || it.key in lastAi ||
+                                    (it.key.startsWith("opened-") && it.timestampMillis >= since) ||
+                                    (it.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true
+                            },
                     )
                 }
                 val quickActions by inBackground(emptyList(), tick) { repository.buildQuickActions() }
