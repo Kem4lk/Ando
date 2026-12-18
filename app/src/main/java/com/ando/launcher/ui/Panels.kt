@@ -195,7 +195,8 @@ fun TopBar(
     twoRows: Boolean = true,
 ) {
     val barStyle = BarIconStyleStore.current.value
-    // Two rows, each spread across the width; the buttons are one size in both, at most 38dp, smaller when many.
+    // Two rows on one grid: the buttons are as big as the width allows with 8dp between them,
+    // the same size in both rows, so the second row's buttons sit right under the first's.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     val split = twoRows && endShortcuts.isNotEmpty()
     val firstRow = if (split) shortcuts else shortcuts + endShortcuts
@@ -207,13 +208,20 @@ fun TopBar(
     val weatherShare = if (weatherShown) 1.9f else 0f
     // At least 6dp between them; any width left over spreads them further apart.
     val gaps = 6.dp * (squares - 1 + if (weatherShown) 1 else 0)
-    val firstBar = (maxWidth - gaps) / (squares + weatherShare)
-    val secondBar = if (secondRow.isEmpty()) firstBar else (maxWidth - 6.dp * (secondRow.size - 1)) / secondRow.size
-    val bar = minOf(firstBar, secondBar).coerceIn(24.dp, 38.dp)
+    val gap = 8.dp
+    // The grid's columns: as many as the fuller row needs; the weather takes two of them.
+    val cols = maxOf(squares + if (weatherShown) 2 else 0, secondRow.size)
+    val bar = if (split) {
+        ((maxWidth - gap * (cols - 1)) / cols).coerceIn(24.dp, 56.dp)
+    } else {
+        // One row (the slim strip): the buttons share the width, at most 38dp each, spread apart.
+        ((maxWidth - gaps) / (squares + weatherShare)).coerceIn(24.dp, 38.dp)
+    }
     val k = bar / 38.dp
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-    // Spread evenly across the whole width, from the widgets button at the left to the clock at the right.
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+    val spread = if (split) Arrangement.spacedBy(gap) else Arrangement.SpaceBetween
+    Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+    // From the widgets button at the left to the clock at the right.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth()) {
         // The time, shown on the clock button's face; a tap opens the clock app.
         val context = androidx.compose.ui.platform.LocalContext.current
         var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
@@ -363,6 +371,8 @@ fun TopBar(
         val weatherFramed = BarFrameStore.shape.value != BarFrameShape.NONE
         Box(
             modifier = Modifier
+                    // On the grid it is two buttons wide (and the gap between them).
+                    .then(if (split) Modifier.width(bar * 2 + gap) else Modifier)
                     .height(bar)
                 .then(barFrame(WEATHER_ACCENT))
                 .clickable { openWeatherApp(context) }
@@ -424,9 +434,9 @@ fun TopBar(
             ClockFace(now, barStyle, clockTile, Modifier.size(bar * 0.48f))
         }
     }
-    // The second row: the rest of the shortcuts, spread from edge to edge like the first.
+    // The second row: the rest of the shortcuts, on the same grid as the first.
     if (secondRow.isNotEmpty()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth()) {
             secondRow.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
         }
     }
