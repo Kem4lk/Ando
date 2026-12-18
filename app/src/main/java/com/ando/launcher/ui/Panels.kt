@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ando.launcher.model.ContactAvatar
 import com.ando.launcher.model.PermissionItem
 import com.ando.launcher.model.QuickAction
@@ -209,8 +210,8 @@ fun TopBar(
     // At least 6dp between them; any width left over spreads them further apart.
     val gaps = 6.dp * (squares - 1 + if (weatherShown) 1 else 0)
     val gap = 8.dp
-    // The grid's columns: as many as the fuller row needs; the weather takes two of them.
-    val cols = maxOf(squares + if (weatherShown) 2 else 0, secondRow.size)
+    // The grid's columns: as many as the fuller row needs; the weather is one button like the rest.
+    val cols = maxOf(squares + if (weatherShown) 1 else 0, secondRow.size)
     val bar = if (split) {
         ((maxWidth - gap * (cols - 1)) / cols).coerceIn(24.dp, 56.dp)
     } else {
@@ -371,14 +372,43 @@ fun TopBar(
         val weatherFramed = BarFrameStore.shape.value != BarFrameShape.NONE
         Box(
             modifier = Modifier
-                    // On the grid it is two buttons wide (and the gap between them).
-                    .then(if (split) Modifier.width(bar * 2 + gap) else Modifier)
+                    // On the grid it is a button like the others: the icon, the temperature under it.
+                    .then(if (split) Modifier.width(bar) else Modifier)
                     .height(bar)
                 .then(barFrame(WEATHER_ACCENT))
                 .clickable { openWeatherApp(context) }
                 .semantics { contentDescription = weather?.let { "Hava durumu: ${it.temperature}°, ${it.condition}" } ?: "Hava durumu" },
             contentAlignment = Alignment.Center,
         ) {
+            val code = weather?.code ?: -1
+            val day = weather?.isDay ?: true
+            // The weather's icon in the bar's style, [m] times its size in a 38dp bar.
+            val glyph: @Composable (Float) -> Unit = { m ->
+                when {
+                    weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp * m))
+                    weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp * m), mono = Color.White, gap = weatherTile)
+                    else -> when (barStyle) {
+                        BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp * m))
+                        BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp * m), mono = AndoTextPrimary)
+                        BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp * m))
+                    }
+                }
+            }
+            if (split) {
+                // One button wide: the icon over the temperature (the icon alone until a forecast arrives).
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    glyph(if (weather != null) k * 0.68f else k * 0.95f)
+                    if (weather != null) {
+                        val small = (bar.value * 0.25f).sp
+                        Text(
+                            "${weather.temperature}°",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = small, lineHeight = small * 1.1f),
+                            color = if (weatherTile != null) Color.White else AndoTextPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = if (weatherFramed) 10.dp * k else 2.dp),
@@ -391,17 +421,8 @@ fun TopBar(
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 }
-                val code = weather?.code ?: -1
-                val day = weather?.isDay ?: true
-                when {
-                    weatherTile != null && barStyle == BarIconStyle.LINE -> WeatherGlyph(code, day, Color.White, Modifier.size(22.dp * k))
-                    weatherTile != null -> WeatherIllustration(code, day, Modifier.size(26.dp * k), mono = Color.White, gap = weatherTile)
-                    else -> when (barStyle) {
-                        BarIconStyle.LINE -> WeatherGlyph(code, day, AndoTextPrimary, Modifier.size(22.dp * k))
-                        BarIconStyle.FILL -> WeatherIllustration(code, day, Modifier.size(26.dp * k), mono = AndoTextPrimary)
-                        BarIconStyle.COLOR -> WeatherIllustration(code, day, Modifier.size(28.dp * k))
-                    }
-                }
+                glyph(k)
+            }
             }
         }
         }
