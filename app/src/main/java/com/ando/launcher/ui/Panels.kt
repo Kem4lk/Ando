@@ -536,7 +536,30 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
             Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = AndoBackground, modifier = Modifier.padding(start = 10.dp).weight(1f))
             Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(20.dp))
         }
+        VersionLine()
     }
+}
+
+/** Ayarlar's last line: which version this is and how its update stands; a tap looks for a new one now. */
+@Composable
+private fun VersionLine() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val status by com.ando.launcher.update.Updater.status.collectAsState()
+    val version = androidx.compose.runtime.remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    Text(
+        text = "Agentic Launcher" + (if (version.isNotEmpty()) " v$version" else "") + (if (status.isNotEmpty()) " · $status" else ""),
+        style = MaterialTheme.typography.labelSmall,
+        color = AndoTextTertiary,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { com.ando.launcher.update.Updater.check(context.applicationContext, force = true) }
+            .padding(vertical = 10.dp),
+    )
 }
 
 /**
@@ -663,7 +686,7 @@ private fun HomeFeedSetting() {
             Text("Her şeyi göster", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
             Text(
                 if (everything) "Ana ekranda geçmiş de var: dinlediklerin, gezdiğin sayfalar, fotoğraflar, okunmuşlar"
-                else "Ana ekranda yalnızca senden bir şey bekleyenler var: okunmamış mesaj ve e-posta, kod, cevapsız arama. Gerisi aramada",
+                else "Ana ekranda senden bir şey bekleyenler (okunmamış mesaj ve e-posta, kod, cevapsız arama) ve son 6 saatte açtıkların var. Gerisi aramada",
                 style = MaterialTheme.typography.labelMedium,
                 color = AndoTextSecondary,
             )

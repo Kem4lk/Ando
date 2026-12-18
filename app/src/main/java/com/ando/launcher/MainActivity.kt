@@ -424,9 +424,10 @@ class MainActivity : ComponentActivity() {
                 val dismissed by DismissStore.state.collectAsState()
                 // Home shows only what waits for you (unless "Her şeyi göster" is on); an AI still
                 // writing its answer stays too, as the live story of what you asked.
-                val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value && !com.ando.launcher.data.HomeFeed.peek.value
+                val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value
                 val timeline = remember(timelineAll, dismissed, onlyWaiting) {
-                    // The apps you opened in the last six hours stay too, each as a card to go back by.
+                    // The apps you opened in the last six hours stay too, each as a card to go back by,
+                    // and so do the pages you opened in Chrome.
                     // Your conversations with the AI apps (Claude, ChatGPT, Gemini) from the last six
                     // hours stay too, each of them: work in progress and answers to pick up. Where
                     // no conversation is known (the Play version has no screen reading), the app's
@@ -444,7 +445,7 @@ class MainActivity : ComponentActivity() {
                             .filterNot { DismissStore.isHidden(dismissed, it) }
                             .filter {
                                 !onlyWaiting || it.waiting || it.key in lastAi ||
-                                    (it.key.startsWith("opened-") && it.timestampMillis >= since) ||
+                                    ((it.key.startsWith("opened-") || it.key.startsWith("webvisit-")) && it.timestampMillis >= since) ||
                                     (it.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true
                             },
                     )
@@ -454,16 +455,12 @@ class MainActivity : ComponentActivity() {
                 val whatsApp by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick) { repository.whatsAppApp() }
                 val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot, sentSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
-                val updateStatus by Updater.status.collectAsState()
                 // Home stays in the foreground for hours; keep looking while it is on screen.
                 LaunchedEffect(Unit) {
                     while (true) {
                         Updater.check(applicationContext)
                         delay(5 * 60_000L)
                     }
-                }
-                val versionLabel = remember(updateStatus) {
-                    repository.appVersionLabel() + if (updateStatus.isNotEmpty()) " · $updateStatus" else ""
                 }
                 val allApps by inBackground(emptyList(), tick) { allAppsRepository.loadAll() }
                 val live = remember(liveSnapshot, pipPackage) {
@@ -623,7 +620,6 @@ class MainActivity : ComponentActivity() {
                         onVoiceCommand = { text -> repository.runVoiceCommand(text) },
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
-                        versionLabel = versionLabel,
                         settingsOpen = settingsOpen,
                         onToggleSettings = { settingsOpen = !settingsOpen },
                         onSettingsShortcut = { shortcut ->
@@ -644,7 +640,6 @@ class MainActivity : ComponentActivity() {
                             drawerFromTop = true
                             drawerOpen = true
                         },
-                        onCheckUpdate = { Updater.check(applicationContext, force = true) },
                         onGrantPermission = { permission -> requestPermission(permission) },
                     )
 
@@ -935,8 +930,6 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         com.ando.launcher.ui.LaunchMotion.gone()
         com.ando.launcher.notifications.StatusBarMask.setLauncherInFront(false)
-        // The look at the whole timeline ("Geçmişi göster") ends when home is left.
-        com.ando.launcher.data.HomeFeed.peek.value = false
         runCatching { unregisterReceiver(packageReceiver) }
         runCatching { widgetHost.stopListening() }
         super.onStop()
@@ -1108,7 +1101,6 @@ fun LauncherScreen(
     onVoiceCommand: (String) -> String,
     whatsAppContacts: List<ContactAvatar>,
     missingPermissions: List<PermissionItem>,
-    versionLabel: String,
     settingsOpen: Boolean,
     onToggleSettings: () -> Unit,
     onSettingsShortcut: (SettingsShortcut) -> Unit,
@@ -1119,7 +1111,6 @@ fun LauncherScreen(
     /** The finger pulling the widget page in: px moved; then the release velocity (px/s). */
     onWidgetsDrag: (Float) -> Unit = {},
     onWidgetsDragEnd: (Float) -> Unit = {},
-    onCheckUpdate: () -> Unit,
     onGrantPermission: (String) -> Unit,
 ) {
     // The see-through navigation bar is not counted: the buttons keep the place they had when it
@@ -1137,17 +1128,21 @@ fun LauncherScreen(
         live.forEach { rows += it.item.postTime to it }
         nowPlaying?.let { rows += Long.MAX_VALUE to it }
         // App cards that are only a name and a time share a row, up to three, when nothing else
-        // comes between them.
+        // comes between them; web pages that follow one another go two to a row.
         val out = ArrayList<Any>()
         var run = ArrayList<TimelineEntry>()
+        var runWeb = false
         fun flush() {
-            if (run.size == 1) out += run[0] else if (run.size > 1) out += CompactRow(run)
+            if (run.size == 1) out += run[0] else if (run.size > 1) out += CompactRow(run, runWeb)
             run = ArrayList()
         }
         rows.sortedByDescending { it.first }.forEach { (_, row) ->
-            if (row is TimelineEntry && com.ando.launcher.ui.isCompactEntry(row)) {
+            val web = row is TimelineEntry && com.ando.launcher.ui.isWebEntry(row)
+            if (row is TimelineEntry && (web || com.ando.launcher.ui.isCompactEntry(row))) {
+                if (run.isNotEmpty() && runWeb != web) flush()
+                runWeb = web
                 run += row
-                if (run.size == 3) flush()
+                if (run.size == (if (web) 2 else 3)) flush()
             } else {
                 flush()
                 out += row
@@ -1294,49 +1289,15 @@ fun LauncherScreen(
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onGrantPermission, onOpenPermissions) }
         }
         val waitingOnly = com.ando.launcher.data.HomeFeed.onlyWaiting.value
-        val peeking = com.ando.launcher.data.HomeFeed.peek.value
-        if (waitingOnly && peeking) {
-            // The whole timeline, looked at for now: a line saying so, with the way back.
-            item(key = "peek-head") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 6.dp)) {
-                    Text("Geçmiş gösteriliyor", style = MaterialTheme.typography.labelLarge, color = AndoTextSecondary, modifier = Modifier.weight(1f))
-                    Text(
-                        "Gizle",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AndoTextPrimary,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(AndoSoft)
-                            .clickable { com.ando.launcher.data.HomeFeed.peek.value = false }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        }
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
-            item(key = "empty") {
-                Column(Modifier.padding(top = 8.dp, start = 6.dp)) {
-                    Text(
-                        text = if (waitingOnly && !peeking) "Seni bekleyen bir şey yok."
-                        else "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AndoTextSecondary,
-                    )
-                    if (waitingOnly && !peeking) {
-                        // What was left out can be looked at right here, without changing the setting.
-                        Text(
-                            "Geçmişi göster",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AndoTextPrimary,
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .clip(CircleShape)
-                                .background(AndoSoft)
-                                .clickable { com.ando.launcher.data.HomeFeed.peek.value = true }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                        )
-                    }
-                }
+            // With nothing waiting, home is simply empty; the words are for a timeline that has not begun.
+            if (!waitingOnly) item(key = "empty") {
+                Text(
+                    text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AndoTextSecondary,
+                    modifier = Modifier.padding(top = 8.dp, start = 6.dp),
+                )
             }
         } else {
             // Live cards sit in the feed by time, among the other cards (the song playing now is newest).
@@ -1351,7 +1312,7 @@ fun LauncherScreen(
                 // Cards of one kind reuse each other's layout while scrolling.
                 when (row) {
                     is TimelineEntry -> row.content::class.java.simpleName
-                    is CompactRow -> "compact-row"
+                    is CompactRow -> if (row.web) "web-row" else "compact-row"
                     is LiveUi -> "live"
                     else -> "now-playing"
                 }
@@ -1364,27 +1325,21 @@ fun LauncherScreen(
                                 EntryCard(row, onRequestMic = { onGrantPermission(Manifest.permission.RECORD_AUDIO) })
                             }
                         }
-                        is CompactRow -> com.ando.launcher.ui.CompactEntryRow(row.entries) { entry, card ->
-                            androidx.compose.runtime.key(entry.key) {
-                                com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
-                                    SwipeAway(onDismissed = { onDismiss(entry) }) { card() }
+                        is CompactRow -> {
+                            val tile: @Composable (TimelineEntry, @Composable () -> Unit) -> Unit = { entry, card ->
+                                androidx.compose.runtime.key(entry.key) {
+                                    com.ando.launcher.ui.PoofAway(onGone = { onDismiss(entry) }) {
+                                        SwipeAway(onDismissed = { onDismiss(entry) }) { card() }
+                                    }
                                 }
                             }
+                            if (row.web) com.ando.launcher.ui.WebEntryRow(row.entries, tile) else com.ando.launcher.ui.CompactEntryRow(row.entries, tile)
                         }
                         is LiveUi -> SwipeAway(onDismissed = { onHideLive(row.item.key) }) { LiveCard(row) }
                         is NowPlayingUi -> SwipeAway(onDismissed = { onHideLive("np|" + row.playing.packageName + "|" + row.playing.title) }) { NowPlayingCard(row) }
                     }
                 }
             }
-        }
-        item(key = "version") {
-            Text(
-                text = versionLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = AndoTextTertiary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onCheckUpdate() }.padding(vertical = 10.dp),
-            )
         }
     }
     // The fixed header: cards scrolling up pass beneath it and fade out under its gradient.
@@ -1693,8 +1648,8 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
 /** How far the fixed header's fade reaches below its two rows. */
 private val HEADER_FADE = 30.dp
 
-/** Up to three app cards shown side by side in the feed. */
-private class CompactRow(val entries: List<TimelineEntry>)
+/** Cards shown side by side in the feed: up to three opened apps, or ([web]) two web pages. */
+private class CompactRow(val entries: List<TimelineEntry>, val web: Boolean = false)
 
 /** Universal search + every launchable app. Opened by pulling down on the home feed or swiping
  *  in from the left edge; closed with back, "Kapat", a swipe to the left, or a swipe down from the top. */

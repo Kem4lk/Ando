@@ -650,11 +650,6 @@ class RealContentRepository(private val context: Context) {
         )
     }
 
-    fun appVersionLabel(): String = runCatching {
-        val info = packageManager.getPackageInfo(context.packageName, 0)
-        "Agentic Launcher v${info.versionName}"
-    }.getOrDefault("Agentic Launcher")
-
     // ---- the unified history feed ----
 
     fun buildTimeline(): List<TimelineEntry> {

@@ -1057,6 +1057,58 @@ fun isCompactEntry(entry: TimelineEntry): Boolean =
     entry.content is EntryContent.AppOpened && (entry.content as EntryContent.AppOpened).page == null &&
         entry.reply == null && entry.ownReplies.isEmpty() && entry.actions.isEmpty()
 
+/** A web page with nothing to answer or press: two of them can share a row. */
+fun isWebEntry(entry: TimelineEntry): Boolean =
+    entry.content is EntryContent.Web && entry.reply == null && entry.ownReplies.isEmpty() && entry.actions.isEmpty()
+
+/**
+ * Two web pages side by side: the site's favicon and the time, then the page's title (always two
+ * lines' room, so both cards are the same height) and the site.
+ */
+@Composable
+fun WebEntryRow(
+    entries: List<TimelineEntry>,
+    tile: @Composable (TimelineEntry, @Composable () -> Unit) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        entries.forEach { entry ->
+            val c = entry.content as EntryContent.Web
+            Box(Modifier.weight(1f)) {
+                tile(entry) {
+                    FeedCard(onClick = entry.onClick) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            if (c.icon != null) {
+                                Image(bitmap = c.icon, contentDescription = null, modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
+                            } else {
+                                AppGlyph(entry.appName, entry.appIconBitmap, entry.appIcon, entry.accent)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Text(entry.meta, style = MaterialTheme.typography.labelMedium, color = AndoTextTertiary, maxLines = 1)
+                        }
+                        Text(
+                            c.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = AndoTextPrimary,
+                            minLines = 2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 10.dp),
+                        )
+                        Text(
+                            c.text.ifBlank { " " },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AndoTextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * Up to three app cards side by side. Two keep the usual line (icon, name, time); three stack the
  * icon and time above the name so the name still fits.
