@@ -604,8 +604,8 @@ private fun PrivacySettings(onOpenPermissions: () -> Unit) {
             Text(
                 when {
                     play -> "Bu sürüm internete hiç bağlanamaz; hiçbir şey telefondan çıkmaz"
-                    onDevice -> "Hiçbir şey telefondan çıkmıyor: hava durumu, site ikonları ve sesle Claude'a gönderme kapalı"
-                    else -> "Ando'nun sunucusu yok, hiçbir şey toplanmaz. Açınca hava durumu, site ikonları ve sesle Claude'a gönderme de kapanır"
+                    onDevice -> "Hiçbir şey telefondan çıkmıyor: hava durumu, site ikonları, sesle Claude'a gönderme ve kendiliğinden güncelleme kapalı. Güncellemek için en alttaki sürüme dokun"
+                    else -> "Ando'nun sunucusu yok, hiçbir şey toplanmaz. Açınca hava durumu, site ikonları, sesle Claude'a gönderme ve kendiliğinden güncelleme de kapanır"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = AndoTextSecondary,

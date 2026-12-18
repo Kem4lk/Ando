@@ -42,8 +42,10 @@ object Updater {
 
     /** Cheap to call often: does nothing if a check ran within the last five minutes (unless [force]). */
     fun check(context: Context, force: Boolean = false) {
-        // The Play version is updated by the Play Store; "Tamamen cihazda" never looks either.
-        if (!com.ando.launcher.data.Privacy.networkAllowed()) return
+        // The Play version is updated by the Play Store (and has no internet). "Tamamen cihazda"
+        // never looks by itself, but a tap on the version line ([force]) is your own request: it does.
+        if (com.ando.launcher.data.Privacy.playBuild) return
+        if (!force && !com.ando.launcher.data.Privacy.networkAllowed()) return
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         if (running || (!force && now - lastCheck < CHECK_INTERVAL_MS)) return
