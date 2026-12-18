@@ -183,6 +183,8 @@ class AndoScreenReaderService : AccessibilityService() {
         val startedAt = System.currentTimeMillis()
         var lastAction = 0L
         var textSet = false
+        /** When the text went in (0: not yet): a send button that is not named is looked for only after a while. */
+        var textSetAt = 0L
         var scrolls = 0
         /** When the chat list was opened (0: not yet). Once open it is scrolled, not toggled shut again. */
         var menuOpenedAt = 0L
@@ -228,16 +230,11 @@ class AndoScreenReaderService : AccessibilityService() {
                 composer.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, req.text) }
                 req.textSet = composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                if (req.textSet) req.textSetAt = now
                 req.lastAction = now
                 return false
             }
-            val composerBounds = Rect().also { composer.getBoundsInScreen(it) }
-            val send = nodes
-                .filter { it.isVisibleToUser && it.isEnabled && !it.isEditable && SEND_BUTTON.containsMatchIn(labelOf(it)) }
-                .filter { Rect().also { r -> it.getBoundsInScreen(r) }.centerY() >= composerBounds.top - 250 }
-                .maxByOrNull { Rect().also { r -> it.getBoundsInScreen(r) }.right }
-                ?.let { clickable(it) }
-                ?: return false
+            val send = sendButton(nodes, composer, patient = now - req.textSetAt > 2500) ?: return false
             send.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             // Sent: back to the home screen under the cover, then the cover goes, as if the app
             // had never been opened.
@@ -340,18 +337,36 @@ class AndoScreenReaderService : AccessibilityService() {
                 val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
                 req.textSet = composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             }
+            if (req.textSet) req.textSetAt = now
             req.lastAction = now
             return false
         }
-        val composerBounds = Rect().also { composer.getBoundsInScreen(it) }
-        val send = nodes
-            .filter { it.isVisibleToUser && it.isEnabled && !it.isEditable && SEND_BUTTON.containsMatchIn(labelOf(it)) }
-            .filter { Rect().also { r -> it.getBoundsInScreen(r) }.centerY() >= composerBounds.top - 250 }
-            .maxByOrNull { Rect().also { r -> it.getBoundsInScreen(r) }.right }
-            ?.let { clickable(it) }
-            ?: return false
+        val send = sendButton(nodes, composer, patient = now - req.textSetAt > 2500) ?: return false
         send.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         return true
+    }
+
+    /**
+     * The send button beside [composer]: the one that says so. Apps do not always name theirs, so
+     * once [patient] (the text has been in for a while and no such button showed) it is the one
+     * whose id says so, else the right-most small button on the composer's level that is not
+     * named for something else (speaking, attaching, choosing a model...).
+     */
+    private fun sendButton(nodes: List<AccessibilityNodeInfo>, composer: AccessibilityNodeInfo, patient: Boolean): AccessibilityNodeInfo? {
+        fun bounds(node: AccessibilityNodeInfo) = Rect().also { node.getBoundsInScreen(it) }
+        val box = bounds(composer)
+        val near = nodes.filter { it.isVisibleToUser && it.isEnabled && !it.isEditable && bounds(it).centerY() >= box.top - 250 }
+        near.filter { SEND_BUTTON.containsMatchIn(labelOf(it)) }.maxByOrNull { bounds(it).right }?.let { clickable(it) }?.let { return it }
+        if (!patient) return null
+        near.filter { SEND_ID.containsMatchIn(it.viewIdResourceName.orEmpty()) }.maxByOrNull { bounds(it).right }?.let { clickable(it) }?.let { return it }
+        val width = resources.displayMetrics.widthPixels
+        return near
+            .filter { it.isClickable && !NOT_SEND.containsMatchIn(labelOf(it) + " " + it.viewIdResourceName.orEmpty()) }
+            .filter { node ->
+                val b = bounds(node)
+                b.centerY() <= box.bottom + 260 && b.centerX() > width * 0.6f && b.width() in 1..(width / 4) && b.height() in 1..(width / 4)
+            }
+            .maxWithOrNull(compareBy<AccessibilityNodeInfo> { bounds(it).right }.thenBy { bounds(it).bottom })
     }
 
     private fun fail(req: SendRequest) {
@@ -676,6 +691,12 @@ class AndoScreenReaderService : AccessibilityService() {
         private val SHOW_ALL = Regex("(?i)^(tümünü gör|tümü|hepsini gör|tüm sohbetler|view all|see all|show all|all chats|show more|daha fazla)$")
         private val RUNNING_TASKS = Regex("(?i)(\\d+)\\s*(tanesi\\s+)?(hâlâ|hala|halen)?\\s*(çalışıyor|çalışan görev|still running|running|task(s)? running)")
         private val SEND_BUTTON = Regex("(?i)(gönder|send|submit)")
+        private val SEND_ID = Regex("(?i)(send|submit)")
+        /** Buttons near a composer that are surely not "send". */
+        private val NOT_SEND = Regex(
+            "(?i)(ses|voice|mikrofon|micro|\\bmic\\b|dikte|dictat|konuş|speak|ekle|attach|\\badd\\b|artı|plus|model|araç|tool|kamera|camera|dosya|file|foto|photo|resim|image|" +
+                "durdur|stop|iptal|cancel|kapat|close|ayar|setting|menü|menu|canlı|live|arama|search|araştır|research|düşün|think|geri|back|kopyala|copy|paylaş|share)",
+        )
         private val MENU_BUTTON = Regex("(?i)(^menü$|^menu$|open menu|menüyü aç|^sohbetler$|^chats$|recents|geçmiş|history|sidebar|kenar çubu|navigation|gezinme|drawer|çekmece)")
         private val BACK_BUTTON = Regex("(?i)(geri|back|yukarı git|navigate up)")
         private val NEW_CHAT_BUTTON = Regex("(?i)(yeni sohbet|new chat|yeni konuşma|new conversation)")

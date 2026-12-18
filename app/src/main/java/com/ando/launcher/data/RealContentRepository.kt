@@ -601,6 +601,10 @@ class RealContentRepository(private val context: Context) {
     fun askAiNewChat(packageName: String, text: String) {
         if (!AndoScreenReaderService.isRunning()) {
             askAi(packageName, text)
+            // Without screen reading Ando can put the words in the app but cannot press send.
+            if (!Privacy.playBuild) runCatching {
+                android.widget.Toast.makeText(context, "Kendiliğinden göndermek için İzinler'den \"Sohbet içeriği\"ni aç", android.widget.Toast.LENGTH_LONG).show()
+            }
             return
         }
         val shared = runCatching {
