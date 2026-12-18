@@ -1535,6 +1535,32 @@ fun PermissionBanner(missing: List<PermissionItem>, onGrant: (String) -> Unit, o
     }
 }
 
+/**
+ * Home's note that screen reading is switched on but not running: the AI apps' cards and sending
+ * from a card stop without a word otherwise. The button opens the phone's accessibility settings.
+ */
+@Composable
+fun ReaderStalledBanner(onOpen: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(AndoSoft)
+            .padding(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Sohbet içeriği çalışmıyor", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+            Text(
+                "Telefon servisi durdurmuş: Claude kartları ve karttan gönderme çalışmaz. Erişilebilirlik ayarında Agentic Launcher'ı kapatıp yeniden aç.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AndoTextSecondary,
+            )
+        }
+        Pill("Ayarı aç", background = AndoTextPrimary, content = AndoBackground, modifier = Modifier.padding(start = 10.dp), onClick = onOpen)
+    }
+}
+
 /** Full-screen list of everything Ando can use, each one grantable in a single tap. */
 @Composable
 fun PermissionCenter(

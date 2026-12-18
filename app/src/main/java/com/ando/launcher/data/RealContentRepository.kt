@@ -196,7 +196,7 @@ class RealContentRepository(private val context: Context) {
         PermissionItem(NOTIFICATION_ACCESS, "Bildirimler", "Mesajlar, canlı bildirimler, müzik", Icons.Filled.NotificationsActive, Color(0xFFF2542D), isNotificationAccessEnabled()),
         PermissionItem(Manifest.permission.RECORD_AUDIO, "Mikrofon", "Sesle yanıt yazmak için", Icons.Filled.Mic, Color(0xFFE0382B), hasPermission(Manifest.permission.RECORD_AUDIO)),
         PermissionItem(USAGE_ACCESS, "Kullanım erişimi", "Claude, ChatGPT, Gemini oturumları", Icons.Filled.AutoAwesome, Color(0xFFDA7756), hasUsageAccess()),
-        PermissionItem(SCREEN_READER_ACCESS, "Sohbet içeriği", "Claude, ChatGPT, Gemini: başlık, durum, özet", Icons.Filled.AutoAwesome, Color(0xFF7B5CFA), hasScreenReader()),
+        PermissionItem(SCREEN_READER_ACCESS, "Sohbet içeriği", screenReaderNote(), Icons.Filled.AutoAwesome, Color(0xFF7B5CFA), hasScreenReader() && !screenReaderStalled()),
         PermissionItem(PERM_PHOTOS, "Fotoğraflar", "Son çekilenler, ekran görüntüleri ve videolar", Icons.Filled.PhotoLibrary, Color(0xFFF5A623), hasPermission(mediaPermission) && hasPermission(videoPermission)),
         PermissionItem(Manifest.permission.READ_CALL_LOG, "Arama kaydı", "Gelen, giden, cevapsız aramalar", Icons.Filled.Call, Color(0xFF18A058), hasPermission(Manifest.permission.READ_CALL_LOG)),
         PermissionItem(PERM_SMS, "SMS", "Mesajlar, doğrulama kodları, SMS ile yanıt", Icons.Rounded.Sms, Color(0xFF2470F0), hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.SEND_SMS)),
@@ -1217,6 +1217,23 @@ class RealContentRepository(private val context: Context) {
     }
 
     // ---- AI apps: conversations read off the screen while the app was open ----
+
+    /**
+     * Screen reading is switched on in the phone's settings but its service is not running: Android
+     * stopped it (after an update or a crash) and it reads nothing until it is switched off and on
+     * again. Not said in the first moments after a start, while the phone is still connecting it.
+     */
+    fun screenReaderStalled(): Boolean = !Privacy.playBuild && hasScreenReader() && !AndoScreenReaderService.isRunning() &&
+        android.os.SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() > 20_000
+
+    /** İzinler's line for screen reading: what it is for, and how it is doing (when it last read a conversation). */
+    private fun screenReaderNote(): String {
+        val what = "Claude, ChatGPT, Gemini: başlık, durum, özet"
+        if (screenReaderStalled()) return "Açık ama çalışmıyor: erişilebilirlik ayarında kapatıp yeniden aç"
+        if (!hasScreenReader()) return what
+        val last = AiChatStore.byPackage.value.values.flatten().maxOfOrNull { it.updatedMillis } ?: 0L
+        return what + if (last > 0L) " · son okuma ${relativeTime(last)}" else " · henüz bir sohbet okunmadı"
+    }
 
     fun hasScreenReader(): Boolean = runCatching {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()

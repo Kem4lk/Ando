@@ -455,6 +455,8 @@ class MainActivity : ComponentActivity() {
                 val whatsApp by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick) { repository.whatsAppApp() }
                 val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot, sentSnapshot) { repository.buildWhatsAppContacts() }
                 val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
+                // Screen reading switched on but stopped by the phone: home says so, as nothing else would.
+                val readerStalled by inBackground(false, tick) { repository.screenReaderStalled() }
                 // Home stays in the foreground for hours; keep looking while it is on screen.
                 LaunchedEffect(Unit) {
                     while (true) {
@@ -620,6 +622,7 @@ class MainActivity : ComponentActivity() {
                         onVoiceCommand = { text -> repository.runVoiceCommand(text) },
                         whatsAppContacts = whatsAppContacts,
                         missingPermissions = permissions.filterNot { it.granted },
+                        readerStalled = readerStalled,
                         settingsOpen = settingsOpen,
                         onToggleSettings = { settingsOpen = !settingsOpen },
                         onSettingsShortcut = { shortcut ->
@@ -1099,6 +1102,7 @@ fun LauncherScreen(
     onVoiceCommand: (String) -> String,
     whatsAppContacts: List<ContactAvatar>,
     missingPermissions: List<PermissionItem>,
+    readerStalled: Boolean,
     settingsOpen: Boolean,
     onToggleSettings: () -> Unit,
     onSettingsShortcut: (SettingsShortcut) -> Unit,
@@ -1285,6 +1289,9 @@ fun LauncherScreen(
         }
         if (missingPermissions.any { it.id == NOTIFICATION_ACCESS }) {
             item(key = "banner-permissions") { PermissionBanner(missingPermissions, onGrantPermission, onOpenPermissions) }
+        }
+        if (readerStalled) {
+            item(key = "banner-reader") { com.ando.launcher.ui.ReaderStalledBanner { onGrantPermission(SCREEN_READER_ACCESS) } }
         }
         val waitingOnly = com.ando.launcher.data.HomeFeed.onlyWaiting.value
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
