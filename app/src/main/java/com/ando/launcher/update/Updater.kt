@@ -30,6 +30,10 @@ object Updater {
     /** One short line for the footer ("" when there is nothing to say). */
     val status = MutableStateFlow("")
 
+    /** A new version is there but Ando may not install apps yet: the version line's tap opens that permission. */
+    @Volatile var needsPermission = false
+        private set
+
     @Volatile private var running = false
     private var lastCheck = 0L
 
@@ -79,9 +83,11 @@ object Updater {
         // A build that already failed to install is not retried on its own (no install loops).
         if (!force && prefs.getLong("failed_build", -1) == build) return
         if (!canInstall(context)) {
-            status.value = "v$version hazır · kurmak için izin gerekli"
+            needsPermission = true
+            status.value = "v$version hazır · kurma izni için dokun"
             return
         }
+        needsPermission = false
 
         status.value = "v$version indiriliyor…"
         val apk = File(context.cacheDir, "update.apk")

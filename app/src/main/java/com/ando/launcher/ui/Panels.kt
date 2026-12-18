@@ -557,7 +557,20 @@ private fun VersionLine() {
             .padding(top = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable { com.ando.launcher.update.Updater.check(context.applicationContext, force = true) }
+            .clickable {
+                val updater = com.ando.launcher.update.Updater
+                // A version waiting only for the permission to install: the tap opens that permission
+                // (the phone's "install unknown apps" for Ando); the next tap installs.
+                val asked = updater.needsPermission && !updater.canInstall(context) && runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:" + context.packageName),
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }.isSuccess
+                if (!asked) updater.check(context.applicationContext, force = true)
+            }
             .padding(vertical = 10.dp),
     )
 }

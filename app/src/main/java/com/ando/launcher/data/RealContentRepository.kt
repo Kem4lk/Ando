@@ -187,7 +187,9 @@ class RealContentRepository(private val context: Context) {
         val play = Privacy.playBuild
         return when (id) {
             SCREEN_READER_ACCESS, Manifest.permission.READ_CALL_LOG, PERM_SMS, MANAGE_STORAGE_ACCESS -> !play
-            INSTALL_ACCESS, Manifest.permission.ACCESS_COARSE_LOCATION -> !play && Privacy.networkAllowed()
+            // Installing a new version is offered with "Tamamen cihazda" too: a tap on the version line still updates.
+            INSTALL_ACCESS -> !play
+            Manifest.permission.ACCESS_COARSE_LOCATION -> !play && Privacy.networkAllowed()
             else -> true
         }
     }
