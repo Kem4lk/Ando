@@ -58,6 +58,7 @@ class AndoScreenReaderService : AccessibilityService() {
             headsUpGuard?.check()
         }
         val packageName = event?.packageName?.toString() ?: return
+        if (packageName in AI_PACKAGES) lastAiEvent = System.currentTimeMillis() to packageName
         if ((packageName !in AI_PACKAGES && packageName !in CHAT_PACKAGES && packageName !in BROWSER_PACKAGES && packageName !in PAGE_PACKAGES) || pending) return
         // Replies stream in as hundreds of content changes; one read per burst is enough.
         pending = true
@@ -99,8 +100,19 @@ class AndoScreenReaderService : AccessibilityService() {
 
         val scan = Scan()
         walk(root, scan, 0)
+        // For Ayarlar's diagnostics: what this look found, with the start of each piece of text.
+        fun note(result: String) {
+            val sample = scan.pieces.take(14).joinToString(" ; ") { p ->
+                "“" + p.text.take(22).replace('\n', ' ') + "” " + p.bounds.left + "," + p.bounds.top + "-" + p.bounds.right + "," + p.bounds.bottom + if (p.heading) " H" else ""
+            }
+            lastScan = System.currentTimeMillis() to
+                "$packageName · ekran ${width}x$height · düğüm ${scan.visited} · parça ${scan.pieces.size} · yazı kutusu ${scan.hasComposer} · $result\n    $sample"
+        }
         // No message box means this is a menu, the chat list or settings, not a conversation.
-        if (!scan.hasComposer) return null
+        if (!scan.hasComposer) {
+            note("yazı kutusu yok: sohbet sayılmadı")
+            return null
+        }
 
         val topBarEnd = screen.top + (height * 0.15f).toInt()
         val bodyEnd = minOf(scan.composerTop, screen.top + (height * 0.92f).toInt())
@@ -119,9 +131,13 @@ class AndoScreenReaderService : AccessibilityService() {
         val rightEdge = screen.left + (width * 0.18f).toInt()
         val lastPrompt = body.lastOrNull { it.bounds.left > rightEdge && it.text.length >= 4 }?.text.orEmpty()
         val lastAnswer = body.lastOrNull { it.bounds.left <= rightEdge && it.text.length >= 20 }?.text.orEmpty()
-        if (lastPrompt.isBlank() && lastAnswer.isBlank()) return null
+        if (lastPrompt.isBlank() && lastAnswer.isBlank()) {
+            note("mesaj bulunamadı (gövdede ${body.size} parça)")
+            return null
+        }
 
         val title = titlePiece?.text ?: firstWords(lastPrompt.ifBlank { lastAnswer }, 6)
+        note("okundu: başlık “${title.take(30)}” (bulundu ${titlePiece != null}) · soru ${lastPrompt.length} · cevap ${lastAnswer.length} · yazıyor ${scan.generating} · görev ${scan.runningTasks}")
         return AiChatSnapshot(
                 title = title,
                 titleDerived = titlePiece == null,
@@ -706,6 +722,10 @@ class AndoScreenReaderService : AccessibilityService() {
 
         /** True when the service is on and able to answer inside a conversation. */
         fun isRunning(): Boolean = instance != null
+
+        /** For Ayarlar's diagnostics, in memory only: when an AI app last reported anything, and what the last look at its screen found. */
+        @Volatile var lastAiEvent: Pair<Long, String>? = null
+        @Volatile var lastScan: Pair<Long, String>? = null
 
         /**
          * Opens [title] in [packageName] (already being launched by the caller), types [text] and

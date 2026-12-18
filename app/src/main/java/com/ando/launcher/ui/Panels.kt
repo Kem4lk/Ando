@@ -536,7 +536,58 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
             Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = AndoBackground, modifier = Modifier.padding(start = 10.dp).weight(1f))
             Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(20.dp))
         }
+        // Not in the Play version: it has no screen reading to look into.
+        if (!com.ando.launcher.data.Privacy.playBuild) DiagnosticsLine()
         VersionLine()
+    }
+}
+
+/**
+ * Ayarlar → "Tanılama": gathers why the AI apps' cards are or are not on home (see
+ * RealContentRepository.diagnostics), copies it and opens the share sheet, to send to whoever is
+ * looking into it. Nothing is sent anywhere by Ando itself.
+ */
+@Composable
+private fun DiagnosticsLine() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .clickable(enabled = !busy) {
+                busy = true
+                val app = context.applicationContext
+                kotlin.concurrent.thread(name = "ando-diagnostics") {
+                    val report = runCatching { com.ando.launcher.data.RealContentRepository(app).diagnostics() }
+                        .getOrElse { "Tanılama kurulamadı: $it" }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        busy = false
+                        runCatching {
+                            val clipboard = app.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Ando tanılama", report))
+                        }
+                        runCatching {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, report)
+                            app.startActivity(android.content.Intent.createChooser(send, "Tanılamayı paylaş").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Tanılama", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+            Text(
+                if (busy) "Hazırlanıyor…" else "Claude kartları neden yok: durumu kopyalar ve paylaşma ekranını açar. Sohbet başlıklarının ilk sözcüklerini içerir",
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextSecondary,
+            )
+        }
+        Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
     }
 }
 

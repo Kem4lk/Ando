@@ -1228,6 +1228,53 @@ class RealContentRepository(private val context: Context) {
     fun screenReaderStalled(): Boolean = !Privacy.playBuild && hasScreenReader() && !AndoScreenReaderService.isRunning() &&
         android.os.SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() > 20_000
 
+    /**
+     * A plain-text account of why the AI apps' cards are or are not on home, to send to whoever
+     * looks into it: the permissions, what screen reading last saw, the conversations and
+     * notifications known, and each AI card with whether home would show it.
+     */
+    fun diagnostics(): String = buildString {
+        val now = System.currentTimeMillis()
+        fun ago(t: Long) = if (t <= 0L) "-" else "${(now - t) / 60_000} dk önce"
+        val version = runCatching { packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+        appendLine("Agentic Launcher $version · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}")
+        appendLine("ekran okuma: ayarda açık ${hasScreenReader()} · çalışıyor ${AndoScreenReaderService.isRunning()}")
+        appendLine(
+            "bildirim erişimi ${isNotificationAccessEnabled()} · kullanım erişimi ${hasUsageAccess()} · " +
+                "yalnızca bekleyenler ${HomeFeed.onlyWaiting.value} · tamamen cihazda ${Privacy.onDeviceOnly.value}",
+        )
+        appendLine("yapay zekâ uygulamasından son olay: " + (AndoScreenReaderService.lastAiEvent?.let { "${ago(it.first)} · ${it.second}" } ?: "yok (bu açılıştan beri)"))
+        appendLine("ekrana son bakış: " + (AndoScreenReaderService.lastScan?.let { "${ago(it.first)} · ${it.second}" } ?: "yok (bu açılıştan beri)"))
+        AppCatalog.notificationApps.filter { it.id in AI_APP_IDS }.forEach { entry ->
+            val pkg = entry.packageCandidates.firstOrNull { isInstalled(it) } ?: return@forEach
+            val chats = AiChatStore.byPackage.value[pkg].orEmpty()
+            val notes = NotificationStore.byPackage.value[pkg].orEmpty()
+            appendLine("[$pkg] okunan sohbet ${chats.size} · bildirim ${notes.size} · son kullanım ${ago(LastUse.map(context, 14)[pkg] ?: 0L)}")
+            chats.take(5).forEach { c ->
+                appendLine("  sohbet “${c.title.take(30)}” · ${ago(c.updatedMillis)} · yazıyor ${c.generating} · görev ${c.runningTasks} · başlık türetilmiş ${c.titleDerived}")
+            }
+            notes.sortedByDescending { it.whenMillis }.take(5).forEach { n ->
+                appendLine("  bildirim “${n.title.take(30)}” / “${n.text.take(30)}” · ${ago(n.whenMillis)} · duruyor ${n.key != null}")
+            }
+        }
+        val built = runCatching { buildTimeline() }
+        built.exceptionOrNull()?.let { e ->
+            appendLine("KARTLAR KURULAMADI: $e")
+            e.stackTrace.take(6).forEach { appendLine("  $it") }
+        }
+        val all = built.getOrDefault(emptyList())
+        appendLine("kart ${all.size}: " + all.groupingBy { it.content::class.java.simpleName }.eachCount().entries.joinToString { "${it.key} ${it.value}" })
+        val dismissed = DismissStore.state.value
+        val since = now - 6 * 60 * 60_000L
+        all.filter { it.content is EntryContent.AiConversation || it.content is EntryContent.AiUsage || it.content is EntryContent.AiChat }.take(14).forEach { e ->
+            val c = e.content as? EntryContent.AiConversation
+            appendLine(
+                "  ${e.appName} “${(c?.title ?: e.content::class.java.simpleName).take(30)}” · ${c?.status ?: "-"} · ${ago(e.timestampMillis)} · " +
+                    "bekliyor ${e.waiting} · canlı ${c?.live == true} · 6 saat içinde ${e.timestampMillis >= since} · kaydırılıp gizlenmiş ${DismissStore.isHidden(dismissed, e)}",
+            )
+        }
+    }
+
     /** İzinler's line for screen reading: what it is for, and how it is doing (when it last read a conversation). */
     private fun screenReaderNote(): String {
         val what = "Claude, ChatGPT, Gemini: başlık, durum, özet"
