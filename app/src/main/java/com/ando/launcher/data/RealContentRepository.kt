@@ -463,8 +463,25 @@ class RealContentRepository(private val context: Context) {
             askAiNewChat(claude, text)
             return if (claude == "com.anthropic.claude") "Claude'a gönderildi" else "Gönderildi"
         }
-        safeStart(Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, text))
+        webSearch(text)
         return "Web'de aranıyor"
+    }
+
+    /**
+     * A Google search carried out, not just typed in: the results page itself, in the Google app
+     * when it takes such links, else in the browser. (The system's "web search" often only opens
+     * the search box with the words in it.)
+     */
+    fun webSearch(query: String) {
+        val text = query.trim()
+        if (text.isNotEmpty()) {
+            val results = Uri.parse("https://www.google.com/search?q=" + Uri.encode(text))
+            fun open(pkg: String?) = runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, results).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (open("com.google.android.googlequicksearchbox") || open(null)) return
+        }
+        safeStart(Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, text))
     }
 
     /** Today's weather where the phone is, or a hint to allow location. */

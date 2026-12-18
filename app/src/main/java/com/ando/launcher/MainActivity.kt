@@ -738,9 +738,7 @@ class MainActivity : ComponentActivity() {
                                 permissionsOpen = true
                             },
                             onWebSearch = { query ->
-                                runCatching {
-                                    startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query))
-                                }
+                                repository.webSearch(query)
                                 drawerOpen = false
                             },
                             onLaunch = { app ->
