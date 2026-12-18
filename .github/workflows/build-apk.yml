@@ -128,4 +128,10 @@ jobs:
           git add -A
           git commit -q -m "Publish APK build ${{ github.run_number }} ($parts parts)"
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git push -q -f origin apk-latest
+          # The runner sometimes cannot reach github.com for a moment: try a few times before giving up.
+          for attempt in 1 2 3 4 5; do
+            if git push -q -f origin apk-latest; then exit 0; fi
+            echo "push failed (attempt $attempt), retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
