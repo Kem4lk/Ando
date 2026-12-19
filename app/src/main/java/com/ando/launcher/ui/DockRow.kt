@@ -113,8 +113,10 @@ object DockLook {
     /** 0 clear … 1 solid. */
     val opacity = mutableStateOf(0.45f)
     val middleStyle = mutableStateOf(MiddleStyle.AUTO)
-    /** The buttons' size: 1 as they were, smaller below, a touch bigger above. */
+    /** The icons' size: 1 is the standard (as big as the top rows' buttons), smaller below, bigger above. */
     val size = mutableStateOf(1f)
+    /** The room between the icons and the dock's one frame: 1 as designed, 0 none, more above. */
+    val pad = mutableStateOf(1f)
     val align = mutableStateOf(DockAlign.SPREAD)
     /** The middle button's colour (ARGB); 0 for black or white with the theme. */
     val middleColor = mutableStateOf(0)
@@ -132,7 +134,14 @@ object DockLook {
         }
         middleStyle.value = MiddleStyle.values().firstOrNull { it.name == p.getString("dock_middle_style", null) } ?: MiddleStyle.AUTO
         middleColor.value = p.getInt("dock_middle_color", 0)
+        // The standard size arrived once: the dock starts from it in both themes; the slider moves it from there.
+        if (!p.getBoolean("dock_size_std", false)) {
+            val e = p.edit().putFloat("dock_size", 1f).putBoolean("dock_size_std", true)
+            listOf("dock_size@dark", "dock_size@light").forEach { if (p.contains(it)) e.putFloat(it, 1f) }
+            e.apply()
+        }
         size.value = p.getFloat("dock_size", 1f)
+        pad.value = p.getFloat("dock_pad", 1f)
         align.value = DockAlign.values().firstOrNull { it.name == p.getString("dock_align", null) } ?: DockAlign.SPREAD
     }
 
@@ -147,6 +156,7 @@ object DockLook {
     fun setOpacity(context: android.content.Context, value: Float) { opacity.value = value; save(context) { putFloat("dock_opacity", value) } }
     fun setAlign(context: android.content.Context, value: DockAlign) { align.value = value; save(context) { putString("dock_align", value.name) } }
     fun setSize(context: android.content.Context, value: Float) { size.value = value; save(context) { putFloat("dock_size", value) } }
+    fun setPad(context: android.content.Context, value: Float) { pad.value = value; save(context) { putFloat("dock_pad", value) } }
     fun setMiddleStyle(context: android.content.Context, value: MiddleStyle) { middleStyle.value = value; save(context) { putString("dock_middle_style", value.name) } }
     fun setMiddleColor(context: android.content.Context, value: Int) { middleColor.value = value; save(context) { putInt("dock_middle_color", value) } }
 
@@ -194,12 +204,18 @@ fun DockRow(
     androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
     val n = left.size + right.size + 1
     val gap = 12.dp
-    val padH = if (one) FRAME_PAD_H else 0.dp
-    val padV = if (one) FRAME_PAD_V else 0.dp
-    // The buttons spread across the whole width, inside the frame (each at most 68dp).
-    val share = (maxWidth - padH * 2 - gap * (n - 1)) / n
-    // As set (Görünüm → Dock → İkon boyu), never wider than its share of the row.
-    val box = minOf(share, (minOf(76.dp, share) - 8.dp) * DockLook.size.value)
+    val padH = if (one) FRAME_PAD_H * DockLook.pad.value else 0.dp
+    val padV = if (one) FRAME_PAD_V * DockLook.pad.value else 0.dp
+    // The buttons spread across the whole width, inside the frame.
+    val share = ((maxWidth - padH * 2 - gap * (n - 1)) / n).coerceAtLeast(24.dp)
+    // The standard: what shows of a button is as big as the top rows' buttons on home; Görünüm →
+    // Dock → İkon boyu makes it smaller or bigger. Never wider than its share of the row.
+    val want = DockShared.rowBox.value * DockLook.size.value
+    // Buttons with a frame or glass of their own are that size themselves; bare icons (one frame,
+    // or none) are that size inside a slot a little larger.
+    val bare = frame != DockFrame.EACH
+    val box = if (bare) minOf(share, want / 0.78f) else minOf(share, want)
+    val icon = minOf(want, box)
     // The dock's full height, frame included, for the feed and the dock's ground to make room.
     val tall = box + padV * 2
     androidx.compose.runtime.SideEffect { if (DockShared.dockBox.value != tall) DockShared.dockBox.value = tall }
@@ -220,7 +236,7 @@ fun DockRow(
             .then(if (centred) Modifier else Modifier.fillMaxWidth())
             .padding(horizontal = padH, vertical = padV),
     ) {
-        left.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
+        left.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop, icon) }
         // "Cam": the very glass of search's close button, empty, on any dock.
         val crossMiddle = DockLook.middleStyle.value == MiddleStyle.CROSS
         // The halo is its own disc on any dock, a crystal one too.
@@ -231,7 +247,8 @@ fun DockRow(
                 onTap = onMiddleTap,
                 onRequestMic = onRequestMic,
                 onSpoken = onMiddleSpoken,
-                size = box,
+                // Among bare icons the glass is as big as they are.
+                size = if (bare) icon else box,
                 crystal = true,
                 restEmpty = crossMiddle,
                 backdrop = backdrop,
@@ -249,10 +266,10 @@ fun DockRow(
                 modifier = Modifier.semantics { contentDescription = "Ara; basılı tut ve söyle" },
             ) {
                 // As big as the app icons beside it (WhatsApp, the AI app, the phone): the button's inside.
-                MiddleGlyph(box * (if (own != null) 0.62f else 0.78f), style)
+                MiddleGlyph(if (own != null) box * 0.62f else icon, style)
             }
         }
-        right.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
+        right.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop, icon) }
     }
     }
     }
@@ -337,12 +354,14 @@ private fun DockSlot(
     crystal: Boolean,
     own: Modifier?,
     backdrop: Backdrop?,
+    /** A bare icon's size (no glass or frame of its own). */
+    bareIcon: Dp = box * 0.78f,
 ) {
-    // Inside crystal or a frame the icon leaves a rim; bare, it fills more of the button.
-    val inner = box * when {
-        crystal -> 0.7f
-        own != null -> 0.62f
-        else -> 0.78f
+    // Inside crystal or a frame the icon leaves a rim; bare, it is the size the dock gives it.
+    val inner = when {
+        crystal -> box * 0.7f
+        own != null -> box * 0.62f
+        else -> bareIcon
     }
     val content: @Composable () -> Unit = {
         if (item.actionIcon) {
@@ -536,7 +555,7 @@ fun DockStylePicker() {
                 DockLook.size.value = it
             },
             onValueChangeFinished = { DockLook.setSize(context, sizeNow) },
-            valueRange = 0.65f..1.12f,
+            valueRange = 0.6f..1.4f,
             colors = androidx.compose.material3.SliderDefaults.colors(
                 thumbColor = AndoTextPrimary,
                 activeTrackColor = AndoTextPrimary,
@@ -545,6 +564,35 @@ fun DockStylePicker() {
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
         )
         Text("Büyük", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
+    }
+    // The room between the icons and the dock's frame (one frame around them all).
+    if (frame == DockFrame.ONE) {
+        Text(
+            "İç boşluk",
+            style = MaterialTheme.typography.labelLarge,
+            color = com.ando.launcher.ui.theme.AndoTextSecondary,
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+        )
+        var padNow by remember { mutableStateOf(DockLook.pad.value) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Text("Dar", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
+            androidx.compose.material3.Slider(
+                value = padNow,
+                onValueChange = {
+                    padNow = it
+                    DockLook.pad.value = it
+                },
+                onValueChangeFinished = { DockLook.setPad(context, padNow) },
+                valueRange = 0f..3f,
+                colors = androidx.compose.material3.SliderDefaults.colors(
+                    thumbColor = AndoTextPrimary,
+                    activeTrackColor = AndoTextPrimary,
+                    inactiveTrackColor = com.ando.launcher.ui.theme.AndoSoft,
+                ),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            Text("Geniş", style = MaterialTheme.typography.labelSmall, color = com.ando.launcher.ui.theme.AndoTextTertiary)
+        }
     }
     // The middle button's mark. A crystal dock draws its own ring in the glass, or the ×.
     run {
