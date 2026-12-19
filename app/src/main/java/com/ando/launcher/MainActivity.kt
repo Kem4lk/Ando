@@ -1415,7 +1415,8 @@ fun LauncherScreen(
                     layout(placeable.width, h) { placeable.placeRelative(0, 0) }
                 },
             ) {
-                Box(Modifier.padding(top = 14.dp)) {
+                // As far under the top bar as its rows are from each other (and its buttons from one another).
+                Box(Modifier.padding(top = if (slimStrip) 14.dp else com.ando.launcher.ui.DockShared.rowGap.value)) {
                     QuickActionsGrid(
                         actions = topActions, onGrantPermission = onGrantPermission, reveal = { appsReveal.value },
                         onReorder = { ids -> com.ando.launcher.data.CategoryOrder.set(context.applicationContext, ids) },

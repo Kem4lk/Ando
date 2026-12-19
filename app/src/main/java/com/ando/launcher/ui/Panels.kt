@@ -201,8 +201,8 @@ fun TopBar(
     twoRows: Boolean = true,
 ) {
     val barStyle = BarIconStyleStore.current.value
-    // Two rows on one grid, 8dp apart: the buttons are the size of the icons in the row under the bar
-    // and spread across the width as they are, so all three rows line up.
+    // Two rows on one grid: the buttons are the size of the icons in the row under the bar and spread
+    // across the width as they are, so all three rows line up, with one gap across and down.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     val split = twoRows && endShortcuts.isNotEmpty()
     val firstRow = if (split) shortcuts else shortcuts + endShortcuts
@@ -218,12 +218,12 @@ fun TopBar(
     // The grid's columns: as many as the fuller row needs; the weather is one button like the rest.
     val cols = maxOf(squares + if (weatherShown) 1 else 0, secondRow.size)
     // On the grid a button is as big as the icons of the row under the bar (maps, calendar, mail...)
-    // and stands where they do: the same places across the whole width. That row's icons fill 95%
-    // of their boxes, so a button is 95% of a box, set in by the rest.
+    // and stands where they do: the same places across the whole width. The rows are as far from
+    // each other as the buttons are from one another.
     val rowBox = DockShared.rowBox.value
     val cell = minOf(rowBox, (maxWidth - 4.dp * (cols - 1).coerceAtLeast(0)) / cols.coerceAtLeast(1))
     val bar = if (split) {
-        (cell * 0.95f).coerceAtLeast(24.dp)
+        cell.coerceAtLeast(24.dp)
     } else {
         // One row (the slim strip): the buttons share the width, at most 38dp each, spread apart.
         ((maxWidth - gaps) / (squares + weatherShare)).coerceIn(24.dp, 38.dp)
@@ -236,7 +236,7 @@ fun TopBar(
     // A full row reaches from edge to edge; a shorter one keeps to the same places from the left.
     val between = if (cols > 1) ((maxWidth - inset * 2 - bar * cols) / (cols - 1)).coerceAtLeast(0.dp) else 0.dp
     val spread = if (split) Arrangement.spacedBy(between) else Arrangement.SpaceBetween
-    Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth().padding(horizontal = inset)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (split) between else gap), modifier = Modifier.fillMaxWidth().padding(horizontal = inset)) {
     // From the widgets button at the left to the clock at the right.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth()) {
         // The time, shown on the clock button's face; a tap opens the clock app.
@@ -1523,7 +1523,9 @@ fun QuickActionsGrid(
                         .graphicsLayer {
                             // A wave: each icon starts a little after the one to its left.
                             val p = reveal()
-                            val local = (p * 1.5f - 0.5f * i / (n - 1).coerceAtLeast(1)).coerceAtMost(1.15f)
+                            // Shown, every icon rests at its own size; only the spring's overshoot swells them.
+                            val wave = (p.coerceAtMost(1f) * 1.5f - 0.5f * i / (n - 1).coerceAtLeast(1)).coerceAtMost(1f)
+                            val local = wave + (p - 1f).coerceIn(0f, 0.15f)
                             val shown = local.coerceIn(0f, 1f)
                             alpha = shown * shown
                             val sc = (0.55f + 0.45f * local.coerceAtLeast(0f)) * grow
@@ -1584,7 +1586,8 @@ fun QuickActionsGrid(
                             picked,
                             contentDescription = action.label,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.size(box * 0.76f * 1.25f).clip(RoundedCornerShape(28)),
+                            // The app's icon fills its box: the top bar's buttons are this size too.
+                            modifier = Modifier.size(box).clip(RoundedCornerShape(28)),
                         )
                     } else ActionIcon(
                         id = action.id,
