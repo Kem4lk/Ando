@@ -154,7 +154,13 @@ private fun openWeatherApp(context: android.content.Context) {
 /** A round, monochrome shortcut in the top bar (camera, messages, music). */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit, size: androidx.compose.ui.unit.Dp = 38.dp) {
+private fun BarShortcut(
+    action: QuickAction,
+    onGrantPermission: (String) -> Unit,
+    size: androidx.compose.ui.unit.Dp = 38.dp,
+    /** The glyph's size inside the button. */
+    glyph: androidx.compose.ui.unit.Dp = size * 0.55f,
+) {
     val missing = action.missingPermission
     Box(
         modifier = Modifier
@@ -169,7 +175,7 @@ private fun BarShortcut(action: QuickAction, onGrantPermission: (String) -> Unit
         // In the bar's own style (Ayarlar → Üst bar ikonları), whatever set the shortcuts use.
         BarGlyph(
             action.id, action.accent, BarIconStyleStore.current.value,
-            Modifier.size(size * 0.55f).alpha(if (missing == null) 1f else 0.4f).semantics { contentDescription = action.label },
+            Modifier.size(glyph).alpha(if (missing == null) 1f else 0.4f).semantics { contentDescription = action.label },
             tile = BarFrameStore.tile(action.accent),
         )
     }
@@ -218,7 +224,10 @@ fun TopBar(
         // One row (the slim strip): the buttons share the width, at most 38dp each, spread apart.
         ((maxWidth - gaps) / (squares + weatherShare)).coerceIn(24.dp, 38.dp)
     }
-    val k = bar / 38.dp
+    // What is drawn inside the buttons keeps the size it has in a 38dp button: on the grid the buttons
+    // grow with the width, their icons do not.
+    val k = if (split) (bar / 38.dp).coerceAtMost(1f) else bar / 38.dp
+    val glyphSize = 38.dp * k * 0.55f
     val spread = if (split) Arrangement.spacedBy(gap) else Arrangement.SpaceBetween
     Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
     // From the widgets button at the left to the clock at the right.
@@ -275,7 +284,7 @@ fun TopBar(
             }
         }
         // Camera and messages, right next to it, the same size.
-        firstRow.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
+        firstRow.forEach { action -> BarShortcut(action, onGrantPermission, bar, glyphSize) }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
@@ -399,7 +408,7 @@ fun TopBar(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     glyph(if (weather != null) k * 0.68f else k * 0.95f)
                     if (weather != null) {
-                        val small = (bar.value * 0.25f).sp
+                        val small = (38f * k * 0.28f).sp
                         Text(
                             "${weather.temperature}°",
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = small, lineHeight = small * 1.1f),
@@ -452,13 +461,13 @@ fun TopBar(
                 .semantics { contentDescription = "Saat $timeLabel" },
         ) {
             // As big as the other buttons' icons look (a full disc reads larger than a line icon).
-            ClockFace(now, barStyle, clockTile, Modifier.size(bar * 0.48f))
+            ClockFace(now, barStyle, clockTile, Modifier.size(38.dp * k * 0.48f))
         }
     }
     // The second row: the rest of the shortcuts, on the same grid as the first.
     if (secondRow.isNotEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth()) {
-            secondRow.forEach { action -> BarShortcut(action, onGrantPermission, bar) }
+            secondRow.forEach { action -> BarShortcut(action, onGrantPermission, bar, glyphSize) }
         }
     }
     }
