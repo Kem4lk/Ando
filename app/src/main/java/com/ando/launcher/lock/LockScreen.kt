@@ -140,6 +140,10 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
     }.let { if (it < 20.dp) 28.dp else it }
 
     remember { com.ando.launcher.ui.Wallpaper.load(context.applicationContext) }
+    // The two sets of icons stand where they do on home (Ayarlar → İkonların yeri).
+    remember { com.ando.launcher.data.HomeLayout.load(context.applicationContext) }
+    val topSets = com.ando.launcher.data.HomeLayout.at(com.ando.launcher.data.HomeLayout.Place.TOP, topActions.isNotEmpty())
+    val dockSets = com.ando.launcher.data.HomeLayout.at(com.ando.launcher.data.HomeLayout.Place.DOCK, topActions.isNotEmpty())
     com.ando.launcher.ui.WallpaperClock()
     val wallGround = AndoBackground
     // Swipe up: everything follows the finger; far enough, it unlocks, else it springs back.
@@ -181,21 +185,28 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
                 // Home's wallpaper, as on home (frosted with the rest).
                 .drawBehind { drawWallpaper(wallGround) },
         ) {
-            Column(Modifier.fillMaxSize()) {
-                val topBar: @Composable () -> Unit = {
+            val iconRows: @Composable (com.ando.launcher.data.HomeLayout.Rows) -> Unit = { set ->
+                if (set == com.ando.launcher.data.HomeLayout.Rows.PLAIN) {
                     com.ando.launcher.ui.TopBar(
                         settingsOpen = false, onToggleSettings = {},
                         shortcuts = barActions, endShortcuts = barEndActions,
                     )
-                }
-                if (com.ando.launcher.notifications.StripStyle.onHome.value) {
-                    com.ando.launcher.HomeStripHeader(statusBar, topBar)
                 } else {
-                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) { topBar() }
+                    com.ando.launcher.ui.QuickActionsGrid(actions = topActions, onGrantPermission = {})
                 }
-                if (topActions.isNotEmpty()) {
-                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
-                        com.ando.launcher.ui.QuickActionsGrid(actions = topActions, onGrantPermission = {})
+            }
+            Column(Modifier.fillMaxSize()) {
+                // The strip holds the plain buttons when they come first at the top; else it is a bare band.
+                val strip = com.ando.launcher.notifications.StripStyle.onHome.value
+                val inStrip = strip && topSets.firstOrNull() == com.ando.launcher.data.HomeLayout.Rows.PLAIN
+                if (inStrip) {
+                    com.ando.launcher.HomeStripHeader(statusBar) { iconRows(com.ando.launcher.data.HomeLayout.Rows.PLAIN) }
+                } else if (strip) {
+                    com.ando.launcher.HomeStripHeader(statusBar, null)
+                }
+                topSets.forEachIndexed { i, set ->
+                    if (i > 0 || !inStrip) {
+                        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0 && !strip) 18.dp else 14.dp)) { iconRows(set) }
                     }
                 }
                 androidx.compose.foundation.lazy.LazyColumn(
@@ -219,6 +230,18 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
                     // The page itself (ground and wallpaper) veils the cards, not a flat colour.
                     .drawBehind { drawPageVeil(wallGround, size.height - veil.toPx(), 0f to 0f, 0.3f to 0.6f, 1f to 0.9f) },
             )
+            // The sets that stand above the dock on home, here too.
+            if (dockSets.isNotEmpty()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 22.dp + com.ando.launcher.ui.DockShared.dockBox.value + 14.dp),
+                ) {
+                    dockSets.forEach { set -> iconRows(set) }
+                }
+            }
             com.ando.launcher.ui.DockRow(
                 left = com.ando.launcher.ui.DockShared.left.value,
                 right = com.ando.launcher.ui.DockShared.right.value,
