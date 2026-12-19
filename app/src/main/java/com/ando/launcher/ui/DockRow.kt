@@ -88,6 +88,8 @@ enum class MiddleStyle(val label: String) {
     LINE("Çizgi"),
     /** The clear glass of search's close button, empty: nothing in its middle. */
     CROSS("Cam"),
+    /** A disc of drifting light: a warm halo leaning into a night sky, blue along its top. */
+    HALO("Hale"),
 }
 
 /** The middle button's colours to pick from; 0 is black on light and white on dark. */
@@ -124,6 +126,10 @@ object DockLook {
         shape.value = listOf(BarFrameShape.CIRCLE, BarFrameShape.SQUIRCLE).firstOrNull { it.name == p.getString("dock_shape", null) } ?: BarFrameShape.CIRCLE
         tone.value = DockTone.values().firstOrNull { it.name == p.getString("dock_tone", null) } ?: DockTone.AUTO
         opacity.value = p.getFloat("dock_opacity", 0.45f)
+        // The halo became the middle button's look once, when it arrived; any choice made after that stays.
+        if (!p.getBoolean("dock_middle_halo_set", false)) {
+            p.edit().putString("dock_middle_style", MiddleStyle.HALO.name).putBoolean("dock_middle_halo_set", true).apply()
+        }
         middleStyle.value = MiddleStyle.values().firstOrNull { it.name == p.getString("dock_middle_style", null) } ?: MiddleStyle.AUTO
         middleColor.value = p.getInt("dock_middle_color", 0)
         size.value = p.getFloat("dock_size", 1f)
@@ -217,7 +223,9 @@ fun DockRow(
         left.forEach { DockSlot(it, box, style, onRequestMic, crystal, each(), backdrop) }
         // "Cam": the very glass of search's close button, empty, on any dock.
         val crossMiddle = DockLook.middleStyle.value == MiddleStyle.CROSS
-        if (crystal || crossMiddle) {
+        // The halo is its own disc on any dock, a crystal one too.
+        val haloMiddle = DockLook.middleStyle.value == MiddleStyle.HALO
+        if ((crystal && !haloMiddle) || crossMiddle) {
             HoldToTalkButton(
                 state = middle,
                 onTap = onMiddleTap,
@@ -544,17 +552,17 @@ fun DockStylePicker() {
         val mStyle = DockLook.middleStyle.value
         val mColor = DockLook.middleColor.value
         val iconStyle = ActionIconStyleStore.current.value
-        val options = if (crystalDock) listOf(MiddleStyle.AUTO, MiddleStyle.CROSS) else MiddleStyle.values().toList()
-        val picked = if (crystalDock && mStyle != MiddleStyle.CROSS) MiddleStyle.AUTO else mStyle
+        val options = if (crystalDock) listOf(MiddleStyle.AUTO, MiddleStyle.CROSS, MiddleStyle.HALO) else MiddleStyle.values().toList()
+        val picked = if (crystalDock && mStyle != MiddleStyle.CROSS && mStyle != MiddleStyle.HALO) MiddleStyle.AUTO else mStyle
         Choices(
             "Orta tuş", options, picked,
-            { if (crystalDock && it == MiddleStyle.AUTO) "Halka" else if (crystalDock) "Boş" else it.label },
+            { if (crystalDock && it == MiddleStyle.AUTO) "Halka" else if (crystalDock && it == MiddleStyle.CROSS) "Boş" else it.label },
             { MiddleGlyph(26.dp, iconStyle, if (crystalDock && it == MiddleStyle.AUTO) MiddleStyle.LINE else it, mColor) },
         ) {
             DockLook.setMiddleStyle(context, it)
         }
         // Colour is for the drawn marks; the glass takes the colours behind it.
-        if (!crystalDock && mStyle != MiddleStyle.CROSS) {
+        if (!crystalDock && mStyle != MiddleStyle.CROSS && mStyle != MiddleStyle.HALO) {
         Text(
             "Orta tuş rengi",
             style = MaterialTheme.typography.labelLarge,
@@ -625,6 +633,86 @@ private fun MiniDock(frame: DockFrame, fill: DockFill, shape: BarFrameShape, dar
 }
 
 /**
+ * The halo: a night sky going from navy to plum, a wide disc of warm light leaning in from the
+ * lower left (amber at its edge, cream, then a pale mist deep inside) that drifts and breathes,
+ * and a blue light along the top rim. Drawn as a disc, its edge smoothed.
+ */
+private const val HALO_AGSL = """
+uniform float2 size;
+uniform float time;
+half4 main(float2 p) {
+    float2 uv = p / size;
+    float2 c = uv - 0.5;
+    float t = time;
+    float2 hc = float2(-0.22 + 0.10 * sin(t * 0.50), 1.02 + 0.09 * cos(t * 0.37));
+    float hr = 0.98 + 0.07 * sin(t * 0.31);
+    float inside = 1.0 - smoothstep(hr - 0.60, hr, length(uv - hc));
+    float3 navy = float3(0.030, 0.045, 0.150);
+    float3 plum = float3(0.085, 0.060, 0.120);
+    float3 col = mix(navy, plum, smoothstep(0.0, 0.75, uv.y));
+    float3 amber = float3(0.70, 0.40, 0.22);
+    float3 cream = float3(1.00, 0.92, 0.80);
+    float3 mist = float3(0.90, 0.88, 0.97);
+    float3 warm = mix(amber, cream, smoothstep(0.22, 0.62, inside));
+    warm = mix(warm, mist, smoothstep(0.60, 1.0, inside));
+    col = mix(col, warm, smoothstep(0.0, 0.30, inside));
+    float rim = smoothstep(0.50, 1.0, length(c) * 2.0);
+    float up = pow(clamp(-c.y * 2.0 + 0.10, 0.0, 1.0), 3.0);
+    float sway = 0.75 + 0.25 * sin(t * 0.6 + uv.x * 3.0);
+    col += float3(0.10, 0.38, 1.00) * rim * up * sway * 1.1;
+    col = clamp(col, 0.0, 1.0);
+    float r = min(size.x, size.y) * 0.5;
+    float a = clamp(r - length(p - size * 0.5) + 0.5, 0.0, 1.0);
+    return half4(half3(col) * half(a), half(a));
+}
+"""
+
+/**
+ * The middle button as a disc of drifting light (see [HALO_AGSL]); Android 13 and up. Below
+ * that, or with the phone's animations turned off, the same colours stand still.
+ */
+@Composable
+private fun HaloDisc(glyph: Dp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shader: Any? = remember {
+        if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { android.graphics.RuntimeShader(HALO_AGSL) }.getOrNull() else null
+    }
+    val still = remember {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    // Read only while drawing: a new frame redraws the disc and nothing else.
+    val seconds = remember { mutableStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(shader, still) {
+        if (shader == null || still) return@LaunchedEffect
+        val start = androidx.compose.runtime.withFrameNanos { it }
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { seconds.value = (it - start) / 1_000_000_000f }
+            // The light moves slowly: some thirty frames a second are plenty.
+            kotlinx.coroutines.delay(24)
+        }
+    }
+    Canvas(Modifier.size(glyph)) {
+        val r = size.minDimension / 2f
+        val live = if (android.os.Build.VERSION.SDK_INT >= 33) shader as? android.graphics.RuntimeShader else null
+        if (live != null && android.os.Build.VERSION.SDK_INT >= 33) {
+            live.setFloatUniform("size", size.width, size.height)
+            live.setFloatUniform("time", seconds.value)
+            drawCircle(androidx.compose.ui.graphics.ShaderBrush(live), r, center)
+        } else {
+            // The same picture without the shader: the sky, then the warm light from the lower left.
+            drawCircle(Brush.verticalGradient(listOf(Color(0xFF142A6B), Color(0xFF080B26), Color(0xFF16101F))), r, center)
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color(0xFFE6E0F7), 0.45f to Color(0xFFFFEBCC), 0.72f to Color(0xFFB36638), 0.95f to Color.Transparent,
+                    center = Offset(size.width * -0.22f, size.height * 1.02f), radius = size.minDimension * 0.98f,
+                ),
+                r, center,
+            )
+        }
+    }
+}
+
+/**
  * The middle button's mark: a ring and a dot, black on light and white on dark. Drawn as a line in
  * the line set; else a solid disc with the ring and dot cut out of it.
  */
@@ -635,10 +723,14 @@ private fun MiddleGlyph(
     middle: MiddleStyle = DockLook.middleStyle.value,
     colour: Int = DockLook.middleColor.value,
 ) {
+    if (middle == MiddleStyle.HALO) {
+        HaloDisc(glyph)
+        return
+    }
     val line = when (middle) {
         MiddleStyle.AUTO -> style == ActionIconStyle.LINE
         MiddleStyle.LINE -> true
-        MiddleStyle.FILLED, MiddleStyle.CROSS -> false
+        MiddleStyle.FILLED, MiddleStyle.CROSS, MiddleStyle.HALO -> false
     }
     val ink = if (colour == 0) AndoTextPrimary else Color(colour)
     // What is cut out of the solid disc: the page's colour, or white or black on a chosen colour.
