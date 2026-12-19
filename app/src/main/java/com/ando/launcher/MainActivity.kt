@@ -1226,9 +1226,13 @@ fun LauncherScreen(
     val homeStripBar = with(density) {
         WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp()
     }.let { if (it < 20.dp) 28.dp else it }
-    // The shortcut row tucks away while scrolling down the feed and comes back on the way up (or at
-    // the top); the top bar stays. It follows a spring, so it settles with a little give.
+    // The top bar's two rows and the shortcut row tuck away while scrolling down the feed and come
+    // back on the way up (or at the top). They follow a spring, so they settle with a little give.
     val appsReveal = remember { androidx.compose.animation.core.Animatable(1f) }
+    // The three rows leave one after another, the lowest first, and come back from the top down.
+    val rowReveal: (Int) -> Float = remember {
+        { row: Int -> appsReveal.value.let { p -> if (p >= 1f) p else (p * 1.5f - 0.25f * row).coerceIn(0f, 1f) } }
+    }
     var appsShown by remember { mutableStateOf(true) }
     val revealSlop = with(density) { 28.dp.toPx() }
     val revealConnection = remember(revealSlop) {
@@ -1251,7 +1255,8 @@ fun LauncherScreen(
         appsReveal.animateTo(
             if (show) 1f else 0f,
             if (show) androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 340f)
-            else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 520f),
+            // A little slower on the way out, so the rows are seen leaving one by one.
+            else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 300f),
         )
     }
     // A card open as a pop view: home behind it frosted (blurred), the dock left sharp and usable.
@@ -1381,6 +1386,7 @@ fun LauncherScreen(
                 shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
                 // The slim strip is as tall as the status bar: one row there.
                 twoRows = !slimStrip,
+                reveal = rowReveal,
             )
         }
         if (com.ando.launcher.data.StatusBarPref.own) {
@@ -1411,14 +1417,16 @@ fun LauncherScreen(
                 Modifier.padding(horizontal = 16.dp).layout { measurable, constraints ->
                     // The row's space closes with it (never below nothing, even as the spring overshoots).
                     val placeable = measurable.measure(constraints)
-                    val h = (placeable.height * appsReveal.value.coerceIn(0f, 1f)).roundToInt()
-                    layout(placeable.width, h) { placeable.placeRelative(0, 0) }
+                    val p = rowReveal(2).coerceIn(0f, 1f)
+                    val h = (placeable.height * p).roundToInt()
+                    // Gone, the row is neither drawn nor touched.
+                    layout(placeable.width, h) { if (p > 0.02f) placeable.placeRelative(0, 0) }
                 },
             ) {
                 // As far under the top bar as its rows are from each other (and its buttons from one another).
                 Box(Modifier.padding(top = if (slimStrip) 14.dp else com.ando.launcher.ui.DockShared.rowGap.value)) {
                     QuickActionsGrid(
-                        actions = topActions, onGrantPermission = onGrantPermission, reveal = { appsReveal.value },
+                        actions = topActions, onGrantPermission = onGrantPermission, reveal = { rowReveal(2) },
                         onReorder = { ids -> com.ando.launcher.data.CategoryOrder.set(context.applicationContext, ids) },
                     )
                 }

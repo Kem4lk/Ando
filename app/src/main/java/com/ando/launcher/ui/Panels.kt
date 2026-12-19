@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -159,10 +160,11 @@ private fun BarShortcut(
     size: androidx.compose.ui.unit.Dp = 38.dp,
     /** The glyph's size inside the button. */
     glyph: androidx.compose.ui.unit.Dp = size * 0.55f,
+    modifier: Modifier = Modifier,
 ) {
     val missing = action.missingPermission
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(size)
             .then(barFrame(action.accent))
             .combinedClickable(
@@ -178,6 +180,29 @@ private fun BarShortcut(
             tile = BarFrameStore.tile(action.accent),
         )
     }
+}
+
+/**
+ * A button of a row that tucks away: as [progress] falls from 1 to 0 it fades, shrinks and lifts,
+ * each button starting a little after the one to its left ([index] of [count]).
+ */
+internal fun Modifier.barWave(progress: () -> Float, index: Int, count: Int): Modifier = graphicsLayer {
+    val p = progress()
+    val wave = (p.coerceAtMost(1f) * 1.5f - 0.5f * index / (count - 1).coerceAtLeast(1)).coerceAtMost(1f)
+    val local = wave + (p - 1f).coerceIn(0f, 0.15f)
+    val shown = local.coerceIn(0f, 1f)
+    alpha = shown * shown
+    val sc = 0.55f + 0.45f * local.coerceAtLeast(0f)
+    scaleX = sc
+    scaleY = sc
+    translationY = -(1f - shown) * 12.dp.toPx()
+}
+
+/** A row that closes its space as [progress] falls to 0; gone, it is neither drawn nor touched. */
+internal fun Modifier.tuck(progress: () -> Float): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val p = progress().coerceIn(0f, 1f)
+    layout(placeable.width, (placeable.height * p).toInt()) { if (p > 0.02f) placeable.placeRelative(0, 0) }
 }
 
 private val WIDGETS_ACCENT = Color(0xFF4285F4)
@@ -199,6 +224,8 @@ fun TopBar(
     onGrantPermission: (String) -> Unit = {},
     /** False keeps everything in one row (where the bar must stay one row tall). */
     twoRows: Boolean = true,
+    /** How far each row (0, 1) is shown: 1 shown, 0 tucked away. Read only while laying out and drawing. */
+    reveal: (Int) -> Float = { 1f },
 ) {
     val barStyle = BarIconStyleStore.current.value
     // Two rows on one grid: the buttons are the size of the icons in the row under the bar and spread
@@ -236,9 +263,15 @@ fun TopBar(
     // A full row reaches from edge to edge; a shorter one keeps to the same places from the left.
     val between = if (cols > 1) ((maxWidth - inset * 2 - bar * cols) / (cols - 1)).coerceAtLeast(0.dp) else 0.dp
     val spread = if (split) Arrangement.spacedBy(between) else Arrangement.SpaceBetween
-    Column(verticalArrangement = Arrangement.spacedBy(if (split) between else gap), modifier = Modifier.fillMaxWidth().padding(horizontal = inset)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = inset)) {
+    // Scrolling the feed tucks the rows away one after another (see [reveal]): each row closes its
+    // space, its buttons leaving in a wave from the left.
+    val rowOne: () -> Float = { reveal(0) }
+    val rowTwo: () -> Float = { reveal(1) }
+    var place = 0
+    fun wave(): Modifier = if (split) Modifier.barWave(rowOne, place++, cols) else Modifier
     // From the widgets button at the left to the clock at the right.
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth().then(if (split) Modifier.tuck(rowOne) else Modifier)) {
         // The time, shown on the clock button's face; a tap opens the clock app.
         val context = androidx.compose.ui.platform.LocalContext.current
         var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
@@ -252,6 +285,7 @@ fun TopBar(
         // The widget page (it also slides in from the left edge).
         Box(
             modifier = Modifier
+                    .then(wave())
                     .size(bar)
                 .then(barFrame(WIDGETS_ACCENT))
                 .clickable { onOpenWidgets() },
@@ -291,7 +325,7 @@ fun TopBar(
             }
         }
         // Camera and messages, right next to it, the same size.
-        firstRow.forEach { action -> BarShortcut(action, onGrantPermission, bar, glyphSize) }
+        firstRow.forEach { action -> BarShortcut(action, onGrantPermission, bar, glyphSize, wave()) }
         // Live cards swiped away wait here as small round icons; a tap brings the card back.
         // Same size as the widgets button; a ring only when there is progress to show: one
         // segment per step (the steps so far lit), or a plain arc for a percentage.
@@ -300,6 +334,7 @@ fun TopBar(
             val ringed = item.steps > 0 || item.fraction != null
             Box(
                 modifier = Modifier
+                            .then(wave())
                             .size(bar)
                     .then(barFrame(AndoCard, fill = if (BarFrameStore.fill.value == BarFrameFill.TINT) BarFrameFill.PLAIN else BarFrameStore.fill.value))
                     .clickable { onRestore(item.key) },
@@ -351,6 +386,7 @@ fun TopBar(
         // Settings, first of the right group: just left of the weather, the same height.
         Box(
             modifier = Modifier
+                    .then(wave())
                     .size(bar)
                 .then(barFrame(SETTINGS_ACCENT, lit = settingsOpen))
                 .clickable { onToggleSettings() },
@@ -377,6 +413,7 @@ fun TopBar(
         Box(
             modifier = Modifier
                     // On the grid it is a button like the others: the icon, the temperature under it.
+                    .then(wave())
                     .then(if (split) Modifier.width(bar) else Modifier)
                     .height(bar)
                 .then(barFrame(WEATHER_ACCENT))
@@ -437,6 +474,7 @@ fun TopBar(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
+                .then(wave())
                 .size(bar)
                 .then(barFrame(CLOCK_ACCENT))
                 .clickable {
@@ -461,8 +499,8 @@ fun TopBar(
     }
     // The second row: the rest of the shortcuts, on the same grid as the first.
     if (secondRow.isNotEmpty()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth()) {
-            secondRow.forEach { action -> BarShortcut(action, onGrantPermission, bar, glyphSize) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth().then(if (split) Modifier.tuck(rowTwo).padding(top = between) else Modifier)) {
+            secondRow.forEachIndexed { i, action -> BarShortcut(action, onGrantPermission, bar, glyphSize, if (split) Modifier.barWave(rowTwo, i, cols) else Modifier) }
         }
     }
     }
