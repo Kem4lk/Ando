@@ -202,8 +202,8 @@ fun TopBar(
     twoRows: Boolean = true,
 ) {
     val barStyle = BarIconStyleStore.current.value
-    // Two rows on one grid: the buttons are as big as the width allows with 8dp between them,
-    // the same size in both rows, so the second row's buttons sit right under the first's.
+    // Two rows on one grid, 8dp apart: the buttons are the size of the icons in the row under the bar
+    // and spread across the width as they are, so all three rows line up.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     val split = twoRows && endShortcuts.isNotEmpty()
     val firstRow = if (split) shortcuts else shortcuts + endShortcuts
@@ -218,8 +218,13 @@ fun TopBar(
     val gap = 8.dp
     // The grid's columns: as many as the fuller row needs; the weather is one button like the rest.
     val cols = maxOf(squares + if (weatherShown) 1 else 0, secondRow.size)
+    // On the grid a button is as big as the icons of the row under the bar (maps, calendar, mail...)
+    // and stands where they do: the same places across the whole width. That row's icons fill 95%
+    // of their boxes, so a button is 95% of a box, set in by the rest.
+    val rowBox = DockShared.rowBox.value
+    val cell = minOf(rowBox, (maxWidth - 4.dp * (cols - 1).coerceAtLeast(0)) / cols.coerceAtLeast(1))
     val bar = if (split) {
-        ((maxWidth - gap * (cols - 1)) / cols).coerceIn(24.dp, 56.dp)
+        (cell * 0.95f).coerceAtLeast(24.dp)
     } else {
         // One row (the slim strip): the buttons share the width, at most 38dp each, spread apart.
         ((maxWidth - gaps) / (squares + weatherShare)).coerceIn(24.dp, 38.dp)
@@ -228,8 +233,11 @@ fun TopBar(
     // grow with the width, their icons do not.
     val k = if (split) (bar / 38.dp).coerceAtMost(1f) else bar / 38.dp
     val glyphSize = 38.dp * k * 0.55f
-    val spread = if (split) Arrangement.spacedBy(gap) else Arrangement.SpaceBetween
-    Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+    val inset = if (split) (cell - bar) / 2 else 0.dp
+    // A full row reaches from edge to edge; a shorter one keeps to the same places from the left.
+    val between = if (cols > 1) ((maxWidth - inset * 2 - bar * cols) / (cols - 1)).coerceAtLeast(0.dp) else 0.dp
+    val spread = if (split) Arrangement.spacedBy(between) else Arrangement.SpaceBetween
+    Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth().padding(horizontal = inset)) {
     // From the widgets button at the left to the clock at the right.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth()) {
         // The time, shown on the clock button's face; a tap opens the clock app.
