@@ -1163,16 +1163,16 @@ fun LauncherScreen(
     // The browser and the phone sit at the ends of the bottom row; the rest stay up top in one row.
     val browserAction = quickActions.firstOrNull { it.id == "web" }
     val phoneAction = quickActions.firstOrNull { it.id == "phone_dial" }
-    // The top bar has two rows. First: widgets, camera, gallery, music, files, settings, the weather, the clock
-    // (messages live in the dock). Second: the calculator, the authenticator, notes, shopping, the Play Store
-    // and the phone's settings. With the weather shown the first row is fuller, so files moves down.
+    // The top bar has two rows of six. First: widgets, camera, gallery, settings, the weather, the clock
+    // (messages live in the dock). Second: music, files, the authenticator, notes, the Play Store and the
+    // phone's settings. With no weather to show ("Tamamen cihazda"), music moves up to keep the first row full.
     val weatherInBar = !com.ando.launcher.data.Privacy.onDeviceOnly.value
     val barActions = remember(quickActions, weatherInBar) {
-        (listOf("camera", "gallery", "music") + if (weatherInBar) emptyList() else listOf("files_browse"))
+        (listOf("camera", "gallery") + if (weatherInBar) emptyList() else listOf("music"))
             .mapNotNull { id -> quickActions.firstOrNull { it.id == id } }
     }
     val barEndActions = remember(quickActions, weatherInBar) {
-        ((if (weatherInBar) listOf("files_browse") else emptyList()) + listOf("calculator", "authenticator", "notes", "shopping", "play_store", "phone_settings"))
+        ((if (weatherInBar) listOf("music") else emptyList()) + listOf("files_browse", "authenticator", "notes", "play_store", "phone_settings"))
             .mapNotNull { id -> quickActions.firstOrNull { it.id == id } }
     }
     // Haritalar, takvim, e-posta, video, banka, sosyal medya: each shows the app of that kind used last.
