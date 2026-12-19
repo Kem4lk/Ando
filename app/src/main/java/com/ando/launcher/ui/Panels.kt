@@ -226,6 +226,8 @@ fun TopBar(
     twoRows: Boolean = true,
     /** How far each row (0, 1) is shown: 1 shown, 0 tucked away. Read only while laying out and drawing. */
     reveal: (Int) -> Float = { 1f },
+    /** False leaves the weather button out. */
+    weather: Boolean = true,
 ) {
     val barStyle = BarIconStyleStore.current.value
     // Two rows on one grid: the buttons are the size of the icons in the row under the bar and spread
@@ -235,7 +237,7 @@ fun TopBar(
     val firstRow = if (split) shortcuts else shortcuts + endShortcuts
     val secondRow = if (split) endShortcuts else emptyList()
     val shownMinimized = minimized.take(if (shortcuts.isEmpty() && endShortcuts.isEmpty()) 4 else 1)
-    val weatherShown = !com.ando.launcher.data.Privacy.onDeviceOnly.value
+    val weatherShown = weather && !com.ando.launcher.data.Privacy.onDeviceOnly.value
     // Widgets, the shortcuts, the minimized cards, settings and the clock; the weather counts about two.
     val squares = 3 + firstRow.size + shownMinimized.size
     val weatherShare = if (weatherShown) 1.9f else 0f
@@ -260,9 +262,11 @@ fun TopBar(
     val k = if (split) (bar / 38.dp).coerceAtMost(1f) else bar / 38.dp
     val glyphSize = 38.dp * k * 0.55f
     val inset = if (split) (cell - bar) / 2 else 0.dp
-    // A full row reaches from edge to edge; a shorter one keeps to the same places from the left.
-    val between = if (cols > 1) ((maxWidth - inset * 2 - bar * cols) / (cols - 1)).coerceAtLeast(0.dp) else 0.dp
-    val spread = if (split) Arrangement.spacedBy(between) else Arrangement.SpaceBetween
+    // The buttons stand as far apart as the icons of the row under the bar, the rows centred
+    // (closer together only where that would not fit the width).
+    val fits = if (cols > 1) ((maxWidth - inset * 2 - bar * cols) / (cols - 1)).coerceAtLeast(0.dp) else 0.dp
+    val between = minOf(DockShared.rowGap.value, fits)
+    val spread = if (split) Arrangement.spacedBy(between, Alignment.CenterHorizontally) else Arrangement.SpaceBetween
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = inset)) {
     // Scrolling the feed tucks the rows away one after another (see [reveal]): each row closes its
     // space, its buttons leaving in a wave from the left.
