@@ -15,7 +15,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -357,27 +356,15 @@ fun TopBar(
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
         ) {
-            if (barStyle == BarIconStyle.LINE) {
-                // One thin outline, as thin as the other line icons.
-                BarGlyph(
-                    "settings", AndoTextPrimary, BarIconStyle.LINE,
-                    Modifier.size(17.dp * k).semantics { contentDescription = "Ayarlar" },
-                    tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
-                    tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
-                )
-            } else {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = "Ayarlar",
-                    tint = when {
-                        settingsOpen -> AndoBackground
-                        BarFrameStore.tile(SETTINGS_ACCENT) != null -> Color.White
-                        barStyle == BarIconStyle.COLOR -> Color(0xFF8E8E93)
-                        else -> AndoTextPrimary
-                    },
-                    modifier = Modifier.size(19.dp * k),
-                )
-            }
+            // A palette and a brush, in the bar's style like the shortcuts beside it. Open, the button
+            // is lit: the glyph turns to the page's colour on it.
+            BarGlyph(
+                "settings", if (settingsOpen) AndoBackground else SETTINGS_ACCENT, barStyle,
+                Modifier.size(glyphSize).semantics { contentDescription = "Ayarlar" },
+                tint = if (settingsOpen) AndoBackground else AndoTextPrimary,
+                tile = if (settingsOpen) null else BarFrameStore.tile(SETTINGS_ACCENT),
+                ground = if (settingsOpen) AndoTextPrimary else AndoCard,
+            )
         }
         // The weather, on the right just before the time: the temperature, then its icon (as inside apps); a tap
         // opens the weather app.

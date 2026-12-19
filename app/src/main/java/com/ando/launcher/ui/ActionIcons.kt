@@ -254,7 +254,16 @@ object AppDockLook {
 
 /** A top-bar shortcut's glyph in the bar's style: outlined, solid in one colour, or solid in its own colour. */
 @Composable
-fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier, tint: Color = AndoTextPrimary, tile: Color? = null) {
+fun BarGlyph(
+    id: String,
+    accent: Color,
+    style: BarIconStyle,
+    modifier: Modifier,
+    tint: Color = AndoTextPrimary,
+    tile: Color? = null,
+    /** What a solid glyph's details are cut out in: the colour the button stands on. */
+    ground: Color = AndoCard,
+) {
     // On a coloured tile every style draws in white, cut out in the tile's colour.
     if (tile != null) {
         if (style == BarIconStyle.LINE) LineIcon(id, Color.White, modifier) else FilledIcon(id, Color.White, tile, modifier)
@@ -267,10 +276,14 @@ fun BarGlyph(id: String, accent: Color, style: BarIconStyle, modifier: Modifier,
     }
     when (style) {
         BarIconStyle.LINE -> LineIcon(id, tint, modifier)
-        BarIconStyle.FILL -> FilledIcon(id, tint, AndoCard, modifier)
-        BarIconStyle.COLOR -> FilledIcon(id, accent, AndoCard, modifier)
+        BarIconStyle.FILL -> FilledIcon(id, tint, ground, modifier)
+        BarIconStyle.COLOR -> FilledIcon(id, accent, ground, modifier)
     }
 }
+
+/** A painter's palette with its thumb notch, and a brush from the top right, on the 100 grid. */
+private const val PALETTE = "M43 22a33 33 0 0 0 0 66c3.06 0 5.5-2.44 5.5-5.5c0-1.43-0.55-2.71-1.43-3.7c-0.84-0.95-1.39-2.24-1.39-3.63c0-3.06 2.44-5.5 5.5-5.5H57.67c10.12 0 18.33-8.21 18.33-18.33c0-16.2-14.78-29.33-33-29.33z"
+private const val PALETTE_BRUSH = "M90 6l6 6-24 26c0 9-7 14-17 13c5-5 2-14 11-19z"
 
 /** An eight-toothed gear on the 100 grid: solid (its hole is cut after), and its outline. */
 private const val GEAR_FILL = "M42.3 18.9L43.9 7.4L56.1 7.4L57.7 18.9L66.5 22.6L75.8 15.6L84.4 24.2L77.4 33.5L81.1 42.3L92.6 43.9L92.6 56.1L81.1 57.7L77.4 66.5L84.4 75.8L75.8 84.4L66.5 77.4L57.7 81.1L56.1 92.6L43.9 92.6L42.3 81.1L33.5 77.4L24.2 84.4L15.6 75.8L22.6 66.5L18.9 57.7L7.4 56.1L7.4 43.9L18.9 42.3L22.6 33.5L15.6 24.2L24.2 15.6L33.5 22.6z"
@@ -452,7 +465,13 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         ),
         listOf("M37 48a13 13 0 0 0 26 0" to 6f),
     )
-    // A gear: the phone's own settings (Ando's are the sliders).
+    // Ando's own settings: a painter's palette with its dabs of paint, a brush laid across it.
+    "settings" -> FilledGlyph(
+        listOf(PALETTE),
+        listOf("M22 54h.1" to 10f, "M32 40h.1" to 10f, "M48 36h.1" to 10f, PALETTE_BRUSH to 13f),
+        listOf(PALETTE_BRUSH),
+    )
+    // A gear: the phone's own settings (Ando's are the palette).
     "phone_settings" -> FilledGlyph(listOf(GEAR_FILL), listOf("M50 50h.1" to 26f))
     else -> null
 }
@@ -524,11 +543,11 @@ private fun linePaths(id: String): List<String> = when (id) {
     )
     "music" -> listOf("M30 64a10 10 0 1 0 0.01 0z", "M70 56a10 10 0 1 0 0.01 0z", "M40 74V26l40-8v48")
     "maps" -> listOf("M50 10a28 28 0 0 1 28 28c0 20-28 50-28 50s-28-30-28-50a28 28 0 0 1 28-28z", "M50 38a9 9 0 1 0 0.01 0z")
-    // Ayarlar: three sliders, their knobs at different places.
+    // Ayarlar: a painter's palette, open where the brush comes in, two dabs of paint, and the brush.
     "settings" -> listOf(
-        "M12 26H26", "M42 26H88", "M34 18a8 8 0 1 0 0.01 0z",
-        "M12 50H58", "M74 50H88", "M66 42a8 8 0 1 0 0.01 0z",
-        "M12 74H34", "M50 74H88", "M42 66a8 8 0 1 0 0.01 0z",
+        "M62 28a33 33 0 1 0-19 60c3.06 0 5.5-2.44 5.5-5.5c0-1.43-0.55-2.71-1.43-3.7c-0.84-0.95-1.39-2.24-1.39-3.63c0-3.06 2.44-5.5 5.5-5.5H57.67c9 0 16-6 18-14",
+        "M23 55h.1", "M31 41h.1",
+        "M92 8L70 32", "M66 34l6 6c0 7-5 11-14 11c4-4 2-12 8-17z",
     )
     // A pencil, tip at the bottom left: the top bar's settings button.
     "edit" -> listOf(
