@@ -374,6 +374,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.data.Privacy.load(applicationContext)
         com.ando.launcher.data.HomeFeed.load(applicationContext)
         com.ando.launcher.data.HomeLayout.load(applicationContext)
+        com.ando.launcher.data.HomeCards.load(applicationContext)
         com.ando.launcher.data.StatusBarPref.load(applicationContext)
         com.ando.launcher.ui.DockShared.load(applicationContext)
         com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)
@@ -427,7 +428,10 @@ class MainActivity : ComponentActivity() {
                 // Home shows only what waits for you (unless "Her şeyi göster" is on); an AI still
                 // writing its answer stays too, as the live story of what you asked.
                 val onlyWaiting = com.ando.launcher.data.HomeFeed.onlyWaiting.value
-                val timeline = remember(timelineAll, dismissed, onlyWaiting) {
+                // The apps and kinds of card chosen for home (Ayarlar → Ana ekran → Kartlar), learnt as they come.
+                val cardsVersion = com.ando.launcher.data.HomeCards.version.value
+                LaunchedEffect(timelineAll) { timelineAll?.let { com.ando.launcher.data.HomeCards.note(applicationContext, it) } }
+                val timeline = remember(timelineAll, dismissed, onlyWaiting, cardsVersion) {
                     // The apps you opened in the last six hours stay too, each as a card to go back by,
                     // and so do the pages you opened in Chrome.
                     // Your conversations with the AI apps (Claude, ChatGPT, Gemini) from the last six
@@ -446,9 +450,11 @@ class MainActivity : ComponentActivity() {
                         all
                             .filterNot { DismissStore.isHidden(dismissed, it) }
                             .filter {
-                                !onlyWaiting || it.waiting || it.key in lastAi ||
+                                val usual = !onlyWaiting || it.waiting || it.key in lastAi ||
                                     ((it.key.startsWith("opened-") || it.key.startsWith("webvisit-")) && it.timestampMillis >= since) ||
                                     (it.content as? com.ando.launcher.model.EntryContent.AiConversation)?.live == true
+                                // An app or a kind switched off stays out; a history kind switched on shows its last hours.
+                                com.ando.launcher.data.HomeCards.shows(it, usual, it.timestampMillis >= since)
                             },
                     )
                 }
@@ -467,19 +473,28 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val allApps by inBackground(emptyList(), tick) { allAppsRepository.loadAll() }
-                val live = remember(liveSnapshot, pipPackage) {
+                val liveAll = remember(liveSnapshot, pipPackage) {
                     liveSnapshot.filterNot { it.packageName == pipPackage }.map { item ->
                         val (name, icon) = repository.appIdentity(item.packageName)
                         LiveUi(item, name, icon, repository.accentFor(item.packageName) ?: Color(0xFF3B5BDB))
                     }
                 }
-                val nowPlayingUi = remember(nowPlaying) {
+                val nowPlayingAllUi = remember(nowPlaying) {
                     nowPlaying?.let { playing ->
                         val (name, icon) = repository.appIdentity(playing.packageName)
                         NowPlayingUi(playing, name, icon, repository.accentFor(playing.packageName) ?: Color(0xFF7B5CFA)) {
                             repository.launchApp(playing.packageName)
                         }
                     }
+                }
+                // What goes on now and what plays are kinds of card too (Ayarlar → Ana ekran → Kartlar).
+                LaunchedEffect(liveAll, nowPlayingAllUi) {
+                    liveAll.forEach { com.ando.launcher.data.HomeCards.noteLive(applicationContext, it.appName, "ongoing", it.icon, it.accent) }
+                    nowPlayingAllUi?.let { com.ando.launcher.data.HomeCards.noteLive(applicationContext, it.appName, "playing", it.icon, it.accent) }
+                }
+                val live = remember(liveAll, cardsVersion) { liveAll.filter { com.ando.launcher.data.HomeCards.showsLive(it.appName, "ongoing") } }
+                val nowPlayingUi = remember(nowPlayingAllUi, cardsVersion) {
+                    nowPlayingAllUi?.takeIf { com.ando.launcher.data.HomeCards.showsLive(it.appName, "playing") }
                 }
 
                 var drawerOpen by drawerOpenState
@@ -1659,9 +1674,11 @@ internal fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: (@Compos
 /** Settings as a full page: the title and a close button on top, everything below it scrolling. */
 @Composable
 private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit, onOpenPermissions: () -> Unit = {}) {
-    // Ayarlar, and one level deeper, Görünüm (back goes up a level first).
-    var look by remember { mutableStateOf(false) }
-    BackHandler(enabled = look) { look = false }
+    // Ayarlar, and one level deeper, one of its parts (back goes up a level first).
+    var section by remember { mutableStateOf(com.ando.launcher.ui.SettingsSection.ROOT) }
+    val root = section == com.ando.launcher.ui.SettingsSection.ROOT
+    val look = section == com.ando.launcher.ui.SettingsSection.LOOK
+    BackHandler(enabled = !root) { section = com.ando.launcher.ui.SettingsSection.ROOT }
     // Leaving Görünüm: back to the theme of the moment (and its look).
     androidx.compose.runtime.LaunchedEffect(look) { if (!look) com.ando.launcher.ui.theme.ThemeStore.previewDark = null }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.ando.launcher.ui.theme.ThemeStore.previewDark = null } }
@@ -1678,7 +1695,7 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         ) {
             androidx.compose.animation.AnimatedVisibility(
-                visible = look,
+                visible = !root,
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(),
             ) {
@@ -1689,18 +1706,20 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
                         .size(42.dp)
                         .clip(CircleShape)
                         .background(AndoCard)
-                        .clickable { look = false }
+                        .clickable { section = com.ando.launcher.ui.SettingsSection.ROOT }
                         .semantics { contentDescription = "Geri" },
                 ) {
                     Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(22.dp))
                 }
             }
             Text(
-                if (look) "Görünüm" else "Ayarlar",
+                section.title,
                 fontFamily = com.ando.launcher.ui.theme.Manrope,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 30.sp,
                 color = AndoTextPrimary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Box(
@@ -1716,16 +1735,17 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
             }
         }
         androidx.compose.animation.AnimatedContent(
-            targetState = look,
+            targetState = section,
             transitionSpec = {
-                val dir = if (targetState) 1 else -1
+                val dir = if (targetState != com.ando.launcher.ui.SettingsSection.ROOT) 1 else -1
                 (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 420f)) { dir * it / 3 } +
                     androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
                     (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { -dir * it / 4 } +
                         androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)))
             },
             label = "settings",
-        ) { deeper ->
+        ) { shown ->
+            val deeper = shown == com.ando.launcher.ui.SettingsSection.LOOK
             Column(Modifier.fillMaxSize()) {
             // Görünüm: the top row previewed live above the choices, staying put as they scroll.
             if (deeper) {
@@ -1744,7 +1764,11 @@ private fun SettingsPage(onOpen: (SettingsShortcut) -> Unit, onClose: () -> Unit
                     .navigationBarsPadding()
                     .padding(bottom = 24.dp),
             ) {
-                if (deeper) com.ando.launcher.ui.LookSettings() else SettingsSheet(onOpen, onOpenLook = { look = true }, onOpenPermissions = onOpenPermissions)
+                when (shown) {
+                    com.ando.launcher.ui.SettingsSection.LOOK -> com.ando.launcher.ui.LookSettings()
+                    com.ando.launcher.ui.SettingsSection.ROOT -> SettingsSheet(onOpen, onGo = { section = it })
+                    else -> com.ando.launcher.ui.SettingsSectionPage(shown, onOpenPermissions)
+                }
             }
             }
         }

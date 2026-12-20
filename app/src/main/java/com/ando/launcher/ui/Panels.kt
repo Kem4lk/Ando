@@ -58,6 +58,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.CallToAction
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.VolumeUp
@@ -412,7 +415,7 @@ fun TopBar(
                 .clickable { onToggleSettings() },
             contentAlignment = Alignment.Center,
         ) {
-            // A palette and a brush, in the bar's style like the shortcuts beside it. Open, the button
+            // A gear, in the bar's style like the shortcuts beside it. Open, the button
             // is lit: the glyph turns to the page's colour on it.
             BarGlyph(
                 "settings", if (settingsOpen) AndoBackground else SETTINGS_ACCENT, barStyle,
@@ -567,86 +570,315 @@ private fun ClockFace(now: Long, style: BarIconStyle, tile: Color?, modifier: Mo
     }
 }
 
+/** Ayarlar's parts: the page itself, and what opens one level deeper from it. */
+enum class SettingsSection(val title: String) {
+    ROOT("Ayarlar"), LOOK("Görünüm"), HOME("Ana ekran"), BARS("Çubuklar"), PRIVACY("Gizlilik"), ABOUT("Hakkında")
+}
+
+/** One group of settings: a name over it (where it has one) and a card holding its rows. */
 @Composable
-fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {}, onOpenPermissions: () -> Unit = {}) {
+private fun SettingsGroup(title: String? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column {
+        if (title != null) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = AndoTextSecondary, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(AndoCard)
+                // The rows inside keep 8dp above them: the same room all round.
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+            content = content,
+        )
+    }
+}
+
+/** A row that opens one part of Ayarlar: what it is, how it stands now, and an arrow. */
+@Composable
+private fun SettingsNavRow(icon: ImageVector, tint: Color, title: String, summary: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.18f)),
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = AndoTextPrimary)
+            Text(summary, style = MaterialTheme.typography.labelMedium, color = AndoTextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * Ayarlar, its first page: the phone's quick switches, the theme, and Ando's own settings as a
+ * short list of parts, each saying how it stands now and opening a page of its own.
+ */
+@Composable
+fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onGo: (SettingsSection) -> Unit = {}) {
     val shortcuts = SettingsShortcut.values().filter { it != SettingsShortcut.ALL }
     val context = androidx.compose.ui.platform.LocalContext.current
     // Rotation lock is a switch right here: lit while the screen is locked from turning.
     var rotationLocked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(RotationLock.isLocked(context)) }
-    FeedCard {
-        shortcuts.chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                row.forEach { shortcut ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable {
-                            if (shortcut == SettingsShortcut.ROTATION_LOCK) {
-                                RotationLock.toggle(context)?.let { rotationLocked = it }
-                            } else {
-                                onOpen(shortcut)
+    val play = com.ando.launcher.data.Privacy.playBuild
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsGroup("Telefon") {
+            Spacer(Modifier.height(6.dp))
+            shortcuts.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    row.forEach { shortcut ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable {
+                                if (shortcut == SettingsShortcut.ROTATION_LOCK) {
+                                    RotationLock.toggle(context)?.let { rotationLocked = it }
+                                } else {
+                                    onOpen(shortcut)
+                                }
+                            }.padding(vertical = 4.dp),
+                        ) {
+                            val lit = shortcut == SettingsShortcut.ROTATION_LOCK && rotationLocked
+                            Box(Modifier.size(48.dp).clip(CircleShape).background(if (lit) AndoTextPrimary else AndoSoft), contentAlignment = Alignment.Center) {
+                                Icon(shortcut.icon, contentDescription = null, tint = if (lit) AndoBackground else AndoTextPrimary, modifier = Modifier.size(23.dp))
                             }
-                        }.padding(vertical = 4.dp),
-                    ) {
-                        val lit = shortcut == SettingsShortcut.ROTATION_LOCK && rotationLocked
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(if (lit) AndoTextPrimary else AndoSoft), contentAlignment = Alignment.Center) {
-                            Icon(shortcut.icon, contentDescription = null, tint = if (lit) AndoBackground else AndoTextPrimary, modifier = Modifier.size(23.dp))
+                            Text(
+                                shortcut.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AndoTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
                         }
-                        Text(
-                            shortcut.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = AndoTextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(AndoSoft)
+                    .clickable { onOpen(SettingsShortcut.ALL) }
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+            ) {
+                Icon(Icons.Filled.Settings, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(21.dp))
+                Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(20.dp))
+            }
+        }
+        SettingsGroup { ThemePicker() }
+        SettingsGroup("Agentic Launcher") {
+            SettingsNavRow(Icons.Filled.Palette, Color(0xFF7B5CFA), "Görünüm", "İkonlar, üst şerit, dock, duvar kağıdı") { onGo(SettingsSection.LOOK) }
+            // How home stands now: what it shows, and how many apps are switched off.
+            com.ando.launcher.data.HomeCards.version.value
+            val off = com.ando.launcher.data.HomeCards.appsOffCount()
+            SettingsNavRow(
+                Icons.Filled.Home, Color(0xFF2470F0), "Ana ekran",
+                (if (com.ando.launcher.data.HomeFeed.onlyWaiting.value) "Yalnızca seni bekleyenler" else "Her şey görünüyor") +
+                    (if (off > 0) " · $off uygulama kapalı" else "") + " · kartlar ve ikonların yeri",
+            ) { onGo(SettingsSection.HOME) }
+            SettingsNavRow(
+                Icons.Filled.CallToAction, Color(0xFFFF8A00), "Çubuklar",
+                "Durum çubuğu: " + com.ando.launcher.data.StatusBarPref.mode.value.label +
+                    (if (play) "" else " · dock " + if (DockShared.everywhere.value) "uygulamalarda da" else "yalnızca ana ekranda"),
+            ) { onGo(SettingsSection.BARS) }
+            SettingsNavRow(
+                Icons.Filled.Lock, Color(0xFF1FA463), "Gizlilik",
+                when {
+                    play -> "İzinler · bu sürüm internete bağlanmaz"
+                    com.ando.launcher.data.Privacy.onDeviceOnly.value -> "İzinler · tamamen cihazda: açık"
+                    else -> "İzinler · tamamen cihazda: kapalı"
+                },
+            ) { onGo(SettingsSection.PRIVACY) }
+            SettingsNavRow(Icons.Filled.Info, Color(0xFF8E8E93), "Hakkında", if (play) "Sürüm" else "Sürüm, güncelleme ve tanılama") { onGo(SettingsSection.ABOUT) }
+        }
+        VersionLine()
+    }
+}
+
+/** One of Ayarlar's parts, opened from its first page (Görünüm has a page of its own, LookSettings). */
+@Composable
+fun SettingsSectionPage(section: SettingsSection, onOpenPermissions: () -> Unit = {}) {
+    val play = com.ando.launcher.data.Privacy.playBuild
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when (section) {
+            SettingsSection.HOME -> {
+                SettingsGroup("Kartlar") {
+                    HomeFeedSetting()
+                    HomeCardsSetting()
+                    // Apps and kinds of notification left out from the cards' menus, to bring back.
+                    MutedNotificationsSettings()
+                }
+                SettingsGroup("Yerleşim") { HomeLayoutSetting() }
+            }
+            SettingsSection.BARS -> {
+                SettingsGroup { StatusBarSetting() }
+                // The dock over apps needs screen reading, which the Play version does not have.
+                if (!play) SettingsGroup { DockEverywherePicker() }
+            }
+            SettingsSection.PRIVACY -> SettingsGroup { PrivacySettings(onOpenPermissions) }
+            SettingsSection.ABOUT -> SettingsGroup {
+                UpdateRow()
+                // Not in the Play version: it has no screen reading to look into.
+                if (!play) DiagnosticsLine()
+            }
+            else -> Unit
+        }
+    }
+}
+
+/**
+ * Ayarlar → Ana ekran → "Kart türleri": every app that has had cards, each with a switch, and
+ * under it (a tap opens it) the kinds of card seen from it, each with a switch of its own.
+ */
+@Composable
+private fun HomeCardsSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cards = com.ando.launcher.data.HomeCards
+    // Read so that a choice redraws the list.
+    cards.version.value
+    val apps = cards.apps.value
+    val everything = !com.ando.launcher.data.HomeFeed.onlyWaiting.value
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    Column(
+        Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+    ) {
+        Text("Kart türleri", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+        Text(
+            "Kapattığın uygulamanın hiçbir kartı ana ekrana gelmez. Uygulamaya dokun: altındaki türleri tek tek seç. Kapattıkların aramada durur." +
+                if (everything) "" else " Dinlenenler, fotoğraflar gibi geçmiş türleri kapalı gelir; açarsan son 6 saattekiler görünür.",
+            style = MaterialTheme.typography.labelMedium,
+            color = AndoTextSecondary,
+            modifier = Modifier.padding(end = 6.dp, bottom = 6.dp),
+        )
+        if (apps.isEmpty()) {
+            Text(
+                "Henüz kart gelmedi. Kartlar geldikçe uygulamaları burada listelenir.",
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextTertiary,
+                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+            )
+        }
+        apps.forEach { app ->
+            val on = cards.appShown(app.name)
+            val expanded = open == app.name
+            val shownKinds = app.kinds.filter { cards.kindShown(app.name, it, everything) }
+            val turn by animateFloatAsState(if (expanded) 90f else 0f, label = "cardsArrow")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { open = if (expanded) null else app.name }
+                    .padding(vertical = 6.dp),
+            ) {
+                Box(Modifier.alpha(if (on) 1f else 0.4f)) { AppGlyph(app.name, app.icon, app.iconRes, app.accent, 32.dp) }
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text(app.name, style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            !on -> "Kapalı"
+                            shownKinds.isEmpty() -> "Hiçbir türü açık değil"
+                            else -> shownKinds.joinToString(", ") { it.name }
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AndoTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(Icons.Filled.ArrowForward, contentDescription = if (expanded) "Türleri kapat" else "Türleri aç", tint = AndoTextTertiary, modifier = Modifier.size(18.dp).rotate(turn))
+                androidx.compose.material3.Switch(
+                    checked = on,
+                    onCheckedChange = { cards.setApp(context, app.name, it) },
+                    modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = app.name },
+                )
+            }
+            if (expanded) {
+                Column(Modifier.padding(start = 44.dp, bottom = 6.dp).alpha(if (on) 1f else 0.45f)) {
+                    app.kinds.forEach { kind ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Text(kind.name, style = MaterialTheme.typography.bodyMedium, color = AndoTextPrimary)
+                                if (!kind.usual && !everything) {
+                                    Text("Geçmiş: açıkken son 6 saat", style = MaterialTheme.typography.labelSmall, color = AndoTextTertiary)
+                                }
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = on && cards.kindShown(app.name, kind, everything),
+                                enabled = on,
+                                onCheckedChange = { cards.setKind(context, app.name, kind, it, everything) },
+                                modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = kind.name },
+                            )
+                        }
                     }
                 }
             }
         }
-        ThemePicker()
-        // The looks (icons, strip, colours) one level deeper.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .padding(top = 10.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(AndoSoft)
-                .clickable(onClick = onOpenLook)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Icon(Icons.Filled.Edit, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(21.dp))
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text("Görünüm", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
-                Text("İkonlar, üst şerit, renkler", style = MaterialTheme.typography.labelMedium, color = AndoTextSecondary)
-            }
-            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextPrimary, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** What a tap on the version does: asks for the permission to install where that is what waits, else looks for a new version now. */
+private fun checkForUpdate(context: android.content.Context) {
+    val updater = com.ando.launcher.update.Updater
+    // A version waiting only for the permission to install: the tap opens that permission
+    // (the phone's "install unknown apps" for Ando); the next tap installs.
+    val asked = updater.needsPermission && !updater.canInstall(context) && runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:" + context.packageName),
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+    if (!asked) updater.check(context.applicationContext, force = true)
+}
+
+/** Ayarlar → Hakkında: the version and how its update stands; a tap looks for a new one now. */
+@Composable
+private fun UpdateRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val status by com.ando.launcher.update.Updater.status.collectAsState()
+    val version = androidx.compose.runtime.remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .clickable { checkForUpdate(context) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Agentic Launcher" + if (version.isNotEmpty()) " v$version" else "", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+            Text(
+                status.ifEmpty { "Dokun: yeni sürüm var mı bakar" },
+                style = MaterialTheme.typography.labelMedium,
+                color = AndoTextSecondary,
+            )
         }
-        // The dock over apps needs screen reading, which the Play version does not have.
-        if (!com.ando.launcher.data.Privacy.playBuild) DockEverywherePicker()
-        HomeFeedSetting()
-        HomeLayoutSetting()
-        StatusBarSetting()
-        PrivacySettings(onOpenPermissions)
-        // Apps and kinds of notification left out from the cards' menus, to bring back.
-        MutedNotificationsSettings()
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(AndoTextPrimary)
-                .clickable { onOpen(SettingsShortcut.ALL) }
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-        ) {
-            Icon(Icons.Filled.Settings, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(21.dp))
-            Text(SettingsShortcut.ALL.label, style = MaterialTheme.typography.titleSmall, color = AndoBackground, modifier = Modifier.padding(start = 10.dp).weight(1f))
-            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoBackground, modifier = Modifier.size(20.dp))
-        }
-        // Not in the Play version: it has no screen reading to look into.
-        if (!com.ando.launcher.data.Privacy.playBuild) DiagnosticsLine()
-        VersionLine()
+        Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = AndoTextTertiary, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -716,20 +948,7 @@ private fun VersionLine() {
             .padding(top = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable {
-                val updater = com.ando.launcher.update.Updater
-                // A version waiting only for the permission to install: the tap opens that permission
-                // (the phone's "install unknown apps" for Ando); the next tap installs.
-                val asked = updater.needsPermission && !updater.canInstall(context) && runCatching {
-                    context.startActivity(
-                        android.content.Intent(
-                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            android.net.Uri.parse("package:" + context.packageName),
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }.isSuccess
-                if (!asked) updater.check(context.applicationContext, force = true)
-            }
+            .clickable { checkForUpdate(context) }
             .padding(vertical = 10.dp),
     )
 }

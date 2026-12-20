@@ -125,8 +125,14 @@ internal fun LockScreen(onUnlock: () -> Unit, onCamera: () -> Unit, hole: androi
             runCatching { repository.buildQuickActions() }.getOrDefault(emptyList())
         }
     }
-    val timeline = remember(all, dismissed) {
-        com.ando.launcher.model.groupMedia(all.filterNot { com.ando.launcher.data.DismissStore.isHidden(dismissed, it) })
+    // What is switched off for home (Ayarlar → Ana ekran → Kartlar) stays off here too.
+    val cardsVersion = com.ando.launcher.data.HomeCards.version.value
+    val timeline = remember(all, dismissed, cardsVersion) {
+        com.ando.launcher.data.HomeCards.load(context.applicationContext)
+        com.ando.launcher.model.groupMedia(
+            all.filterNot { com.ando.launcher.data.DismissStore.isHidden(dismissed, it) }
+                .filter { com.ando.launcher.data.HomeCards.shows(it, true, true) },
+        )
     }
     // The same buttons in the same places as on home.
     val barActions = remember(actions) { listOf("camera", "music").mapNotNull { id -> actions.firstOrNull { it.id == id } } }

@@ -281,10 +281,6 @@ fun BarGlyph(
     }
 }
 
-/** A painter's palette with its thumb notch, and a brush from the top right, on the 100 grid. */
-private const val PALETTE = "M43 22a33 33 0 0 0 0 66c3.06 0 5.5-2.44 5.5-5.5c0-1.43-0.55-2.71-1.43-3.7c-0.84-0.95-1.39-2.24-1.39-3.63c0-3.06 2.44-5.5 5.5-5.5H57.67c10.12 0 18.33-8.21 18.33-18.33c0-16.2-14.78-29.33-33-29.33z"
-private const val PALETTE_BRUSH = "M90 6l6 6-24 26c0 9-7 14-17 13c5-5 2-14 11-19z"
-
 /** An eight-toothed gear on the 100 grid: solid (its hole is cut after), and its outline. */
 private const val GEAR_FILL = "M42.3 18.9L43.9 7.4L56.1 7.4L57.7 18.9L66.5 22.6L75.8 15.6L84.4 24.2L77.4 33.5L81.1 42.3L92.6 43.9L92.6 56.1L81.1 57.7L77.4 66.5L84.4 75.8L75.8 84.4L66.5 77.4L57.7 81.1L56.1 92.6L43.9 92.6L42.3 81.1L33.5 77.4L24.2 84.4L15.6 75.8L22.6 66.5L18.9 57.7L7.4 56.1L7.4 43.9L18.9 42.3L22.6 33.5L15.6 24.2L24.2 15.6L33.5 22.6z"
 private const val GEAR_LINE = "M42.8 20.9L44.4 10.4L55.6 10.4L57.2 20.9L65.5 24.3L74.0 18.0L82.0 26.0L75.7 34.5L79.1 42.8L89.6 44.4L89.6 55.6L79.1 57.2L75.7 65.5L82.0 74.0L74.0 82.0L65.5 75.7L57.2 79.1L55.6 89.6L44.4 89.6L42.8 79.1L34.5 75.7L26.0 82.0L18.0 74.0L24.3 65.5L20.9 57.2L10.4 55.6L10.4 44.4L20.9 42.8L24.3 34.5L18.0 26.0L26.0 18.0L34.5 24.3z"
@@ -465,14 +461,8 @@ private fun filledGlyph(id: String): FilledGlyph? = when (id) {
         ),
         listOf("M37 48a13 13 0 0 0 26 0" to 6f),
     )
-    // Ando's own settings: a painter's palette with its dabs of paint, a brush laid across it.
-    "settings" -> FilledGlyph(
-        listOf(PALETTE),
-        listOf("M22 54h.1" to 10f, "M32 40h.1" to 10f, "M48 36h.1" to 10f, PALETTE_BRUSH to 13f),
-        listOf(PALETTE_BRUSH),
-    )
-    // A gear: the phone's own settings (Ando's are the palette).
-    "phone_settings" -> FilledGlyph(listOf(GEAR_FILL), listOf("M50 50h.1" to 26f))
+    // A gear: Ayarlar, and the phone's own settings.
+    "settings", "phone_settings" -> FilledGlyph(listOf(GEAR_FILL), listOf("M50 50h.1" to 26f))
     else -> null
 }
 
@@ -543,12 +533,6 @@ private fun linePaths(id: String): List<String> = when (id) {
     )
     "music" -> listOf("M30 64a10 10 0 1 0 0.01 0z", "M70 56a10 10 0 1 0 0.01 0z", "M40 74V26l40-8v48")
     "maps" -> listOf("M50 10a28 28 0 0 1 28 28c0 20-28 50-28 50s-28-30-28-50a28 28 0 0 1 28-28z", "M50 38a9 9 0 1 0 0.01 0z")
-    // Ayarlar: a painter's palette, open where the brush comes in, two dabs of paint, and the brush.
-    "settings" -> listOf(
-        "M62 28a33 33 0 1 0-19 60c3.06 0 5.5-2.44 5.5-5.5c0-1.43-0.55-2.71-1.43-3.7c-0.84-0.95-1.39-2.24-1.39-3.63c0-3.06 2.44-5.5 5.5-5.5H57.67c9 0 16-6 18-14",
-        "M23 55h.1", "M31 41h.1",
-        "M92 8L70 32", "M66 34l6 6c0 7-5 11-14 11c4-4 2-12 8-17z",
-    )
     // A pencil, tip at the bottom left: the top bar's settings button.
     "edit" -> listOf(
         "M16 84l5-21l46-46a9 9 0 0 1 13 0l3 3a9 9 0 0 1 0 13l-46 46z",
@@ -577,7 +561,7 @@ private fun linePaths(id: String): List<String> = when (id) {
         "M22 34h56a6 6 0 0 1 6 6v38a10 10 0 0 1-10 10h-48a10 10 0 0 1-10-10v-38a6 6 0 0 1 6-6z",
         "M36 34v-8a14 14 0 0 1 28 0v8",
     )
-    "phone_settings" -> listOf(GEAR_LINE, "M50 38a12 12 0 1 0 0.01 0z")
+    "settings", "phone_settings" -> listOf(GEAR_LINE, "M50 38a12 12 0 1 0 0.01 0z")
     else -> emptyList()
 }
 
