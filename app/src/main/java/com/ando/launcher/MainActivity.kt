@@ -189,6 +189,7 @@ import com.ando.launcher.widgets.WidgetsPage
 import com.ando.launcher.ui.SettingsSheet
 import com.ando.launcher.ui.SettingsShortcut
 import com.ando.launcher.ui.TopBar
+import com.ando.launcher.ui.tuck
 import com.ando.launcher.ui.theme.AndoSoft
 import com.ando.launcher.ui.theme.AndoBackground
 import com.ando.launcher.ui.theme.AndoTextPrimary
@@ -372,6 +373,7 @@ class MainActivity : ComponentActivity() {
         com.ando.launcher.ui.Wallpaper.load(applicationContext)
         com.ando.launcher.data.Privacy.load(applicationContext)
         com.ando.launcher.data.HomeFeed.load(applicationContext)
+        com.ando.launcher.data.HomeLayout.load(applicationContext)
         com.ando.launcher.data.StatusBarPref.load(applicationContext)
         com.ando.launcher.ui.DockShared.load(applicationContext)
         com.ando.launcher.ui.theme.ThemeStore.load(applicationContext)
@@ -1255,6 +1257,45 @@ fun LauncherScreen(
             else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 300f),
         )
     }
+    // Where the two sets of icons stand (Ayarlar → İkonların yeri): each at the top of the page or
+    // right above the dock, the upper one first.
+    val topSets = com.ando.launcher.data.HomeLayout.at(com.ando.launcher.data.HomeLayout.Place.TOP, topActions.isNotEmpty())
+    val dockSets = com.ando.launcher.data.HomeLayout.at(com.ando.launcher.data.HomeLayout.Place.DOCK, topActions.isNotEmpty())
+    // The rows above the dock: their full height (the feed's last cards clear them), and their
+    // height right now as they tuck away (the ground behind the dock reaches up behind them).
+    var footerFull by remember { mutableStateOf(0.dp) }
+    var footerNow by remember { mutableStateOf(0) }
+    val footerRoom = if (dockSets.isEmpty()) 0.dp else footerFull
+    val hasDockRows = dockSets.isNotEmpty()
+    // One of the two sets, at the top of the page or ([sink]) above the dock. [rank]: how many rows
+    // stand between it and its edge of the screen (those nearer the feed leave first); [gap]: the
+    // room before it (above it at the top, under it above the dock), which closes with it.
+    val iconRows: @Composable (com.ando.launcher.data.HomeLayout.Rows, Int, androidx.compose.ui.unit.Dp, Boolean, Boolean) -> Unit = { set, rank, gap, sink, twoRows ->
+        if (set == com.ando.launcher.data.HomeLayout.Rows.PLAIN) {
+            TopBar(
+                // Live cards swiped away are gone from view: they do not wait as icons up here.
+                settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = emptyList(), onRestore = onRestoreLive,
+                shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
+                twoRows = twoRows,
+                // At the top the lower row leaves first; above the dock, the upper one.
+                reveal = { row -> rowReveal(rank + if (sink) 1 - row else row) },
+                gap = gap, sink = sink,
+                weather = false,
+            )
+        } else {
+            val shown: () -> Float = { rowReveal(rank) }
+            // The row's space closes with it; gone, the row is neither drawn nor touched.
+            Box(Modifier.tuck(shown, fromBottom = sink)) {
+                Box(if (sink) Modifier.padding(bottom = gap) else Modifier.padding(top = gap)) {
+                    QuickActionsGrid(
+                        actions = topActions, onGrantPermission = onGrantPermission, reveal = shown,
+                        onReorder = { ids -> com.ando.launcher.data.CategoryOrder.set(context.applicationContext, ids) },
+                        sink = sink,
+                    )
+                }
+            }
+        }
+    }
     // A card open as a pop view: home behind it frosted (blurred), the dock left sharp and usable.
     val popFrost by androidx.compose.animation.core.animateFloatAsState(
         if (com.ando.launcher.ui.PopViewer.open.value != null) 28f else 0f,
@@ -1274,8 +1315,26 @@ fun LauncherScreen(
                 drawWallpaper(AndoBackground)
                 drawContent()
                 val h = (bars.calculateBottomPadding() + 22.dp + com.ando.launcher.ui.DockShared.dockBox.value + 18.dp + HEADER_FADE).toPx()
+                // Icon rows above the dock stand on the same ground: it reaches up behind them (as
+                // far as they show right now) and lies thicker there, so the icons read over the cards.
+                val rows = if (hasDockRows) footerNow.toFloat() else 0f
                 // Veiled with the page itself (ground and wallpaper), not a flat colour.
-                drawPageVeil(AndoBackground, size.height - h, 0f to 0f, 0.25f to 0.5f, 0.55f to 0.72f, 1f to 0.8f)
+                if (rows < 1f) {
+                    drawPageVeil(AndoBackground, size.height - h, 0f to 0f, 0.25f to 0.5f, 0.55f to 0.72f, 1f to 0.8f)
+                } else {
+                    val all = h + rows
+                    // How much of the rows shows (they come and go): the ground follows it smoothly.
+                    val t = (rows / 40.dp.toPx()).coerceAtMost(1f)
+                    val thick = 0.72f + 0.2f * t
+                    // With the rows there, the ground is at its thickest by their upper edge.
+                    val lead = (18.dp + HEADER_FADE).toPx()
+                    val half = 0.25f * h + (0.5f * lead - 0.25f * h) * t
+                    val full = 0.55f * h + (lead - 0.55f * h) * t
+                    drawPageVeil(
+                        AndoBackground, size.height - all,
+                        0f to 0f, half / all to 0.5f, full / all to thick, (full + rows) / all to thick, 1f to 0.8f,
+                    )
+                }
             }
             .then(frost),
         contentPadding = PaddingValues(
@@ -1283,7 +1342,8 @@ fun LauncherScreen(
             end = 16.dp,
             // The cards start under the fixed header (top bar + shortcuts); they scroll beneath it.
             top = headerHeight - HEADER_FADE + 14.dp,
-            bottom = bars.calculateBottomPadding() + 100.dp,
+            // The last cards clear the dock, and the icon rows standing above it.
+            bottom = bars.calculateBottomPadding() + 100.dp + footerRoom,
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1372,21 +1432,17 @@ fun LauncherScreen(
             )
             .padding(bottom = HEADER_FADE),
     ) {
-        val slimStrip = !com.ando.launcher.data.StatusBarPref.own && com.ando.launcher.notifications.StripStyle.onHome.value &&
-            !com.ando.launcher.data.StatusBarPref.systemShown &&
-            com.ando.launcher.notifications.StripStyle.homeSize.value == com.ando.launcher.notifications.StripStyle.HomeSize.SLIM
-        val topBar: @Composable () -> Unit = {
-            TopBar(
-                // Live cards swiped away are gone from view: they do not wait as icons up here.
-                settingsOpen, onToggleSettings, onOpenWidgets = onOpenWidgets, minimized = emptyList(), onRestore = onRestoreLive,
-                shortcuts = barActions, endShortcuts = barEndActions, onGrantPermission = onGrantPermission,
-                // The slim strip is as tall as the status bar: one row there.
-                twoRows = !slimStrip,
-                reveal = rowReveal,
-                weather = false,
-            )
-        }
-        if (com.ando.launcher.data.StatusBarPref.own) {
+        val ownBar = com.ando.launcher.data.StatusBarPref.own
+        val systemBar = com.ando.launcher.data.StatusBarPref.systemShown
+        // The two-tone strip across the top of home (Ayarlar → Üst şerit) holds the first set that
+        // stands at the top. Thin as the strip over apps, only the plain buttons fit in it (scaled
+        // down to one row); with anything else first, or nothing up here, it is a bare band.
+        val stripOn = !ownBar && com.ando.launcher.notifications.StripStyle.onHome.value && !systemBar
+        val slim = stripOn && com.ando.launcher.notifications.StripStyle.homeSize.value == com.ando.launcher.notifications.StripStyle.HomeSize.SLIM
+        val firstTop = topSets.firstOrNull()
+        val inStrip = if (stripOn && (firstTop == com.ando.launcher.data.HomeLayout.Rows.PLAIN || !slim)) firstTop else null
+        val slimStrip = slim && inStrip != null
+        if (ownBar) {
             // Ando's own status bar (the time, the battery) where the phone's is hidden; the top row
             // under it. With screen reading on, the strip over apps draws it on home too (one bar
             // everywhere, nothing doubling on the way home): here only its room is kept.
@@ -1395,38 +1451,64 @@ fun LauncherScreen(
             } else {
                 com.ando.launcher.ui.OwnStatusBar()
             }
-            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) { topBar() }
-        } else if (com.ando.launcher.notifications.StripStyle.onHome.value && !com.ando.launcher.data.StatusBarPref.systemShown) {
-            // The two-tone strip across the top of home, holding the top row (Ayarlar → Üst şerit).
-            HomeStripHeader(homeStripBar, topBar)
-        } else {
-            // The top bar sits under the status bar when it shows; else right at the top edge,
-            // where the (hidden) status bar would be.
-            val underBar = com.ando.launcher.data.StatusBarPref.systemShown
-            Box(
-                Modifier
-                    .then(if (underBar) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)
-                    .padding(start = 16.dp, end = 16.dp, top = if (underBar) 8.dp else 18.dp),
-            ) { topBar() }
+        } else if (stripOn) {
+            // The slim strip is as tall as the status bar: one row there.
+            if (inStrip != null) {
+                HomeStripHeader(homeStripBar) { iconRows(inStrip, 0, 0.dp, false, !slimStrip) }
+            } else {
+                HomeStripHeader(homeStripBar, null)
+            }
+        } else if (systemBar) {
+            // The rows sit under the status bar when it shows; else right at the top edge, where
+            // the (hidden) status bar would be.
+            Spacer(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars))
         }
-        if (topActions.isNotEmpty()) {
-            Box(
-                Modifier.padding(horizontal = 16.dp).layout { measurable, constraints ->
-                    // The row's space closes with it (never below nothing, even as the spring overshoots).
-                    val placeable = measurable.measure(constraints)
-                    val p = rowReveal(2).coerceIn(0f, 1f)
-                    val h = (placeable.height * p).roundToInt()
-                    // Gone, the row is neither drawn nor touched.
-                    layout(placeable.width, h) { if (p > 0.02f) placeable.placeRelative(0, 0) }
+        var above = 0
+        topSets.forEachIndexed { i, set ->
+            val rank = above
+            above += if (set == com.ando.launcher.data.HomeLayout.Rows.PLAIN) 2 else 1
+            // The first set keeps its room from what is over it; the next is as far under it as its
+            // rows are from each other (and its buttons from one another), room that closes with it.
+            val lead = when {
+                i > 0 -> 0.dp
+                ownBar -> 6.dp
+                stripOn -> 12.dp
+                systemBar -> 8.dp
+                else -> 18.dp
+            }
+            val gap = when {
+                i == 0 -> 0.dp
+                slimStrip -> 14.dp
+                else -> com.ando.launcher.ui.DockShared.rowGap.value
+            }
+            // (The set held by the strip is already drawn, in it.)
+            if (i > 0 || inStrip == null) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = lead)) { iconRows(set, rank, gap, false, true) }
+            }
+        }
+    }
+    // The sets that stand above the dock (Ayarlar → İkonların yeri), the lower one right over it.
+    // They tuck away with the top rows while the feed scrolls: the upper row first, toward the dock.
+    if (hasDockRows) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .then(frost)
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 22.dp + com.ando.launcher.ui.DockShared.dockBox.value)
+                .onSizeChanged {
+                    footerNow = it.height
+                    if (appsReveal.value >= 0.999f) footerFull = with(density) { it.height.toDp() }
                 },
-            ) {
-                // As far under the top bar as its rows are from each other (and its buttons from one another).
-                Box(Modifier.padding(top = if (slimStrip) 14.dp else com.ando.launcher.ui.DockShared.rowGap.value)) {
-                    QuickActionsGrid(
-                        actions = topActions, onGrantPermission = onGrantPermission, reveal = { rowReveal(2) },
-                        onReorder = { ids -> com.ando.launcher.data.CategoryOrder.set(context.applicationContext, ids) },
-                    )
-                }
+        ) {
+            val rowGap = com.ando.launcher.ui.DockShared.rowGap.value
+            var below = 0
+            dockSets.forEach { set -> below += if (set == com.ando.launcher.data.HomeLayout.Rows.PLAIN) 2 else 1 }
+            dockSets.forEachIndexed { i, set ->
+                below -= if (set == com.ando.launcher.data.HomeLayout.Rows.PLAIN) 2 else 1
+                // As far over the dock as the rows are from one another, never right against it.
+                val gap = if (i == dockSets.lastIndex) rowGap.coerceAtLeast(14.dp) else rowGap
+                iconRows(set, below, gap, true, true)
             }
         }
     }
@@ -1445,7 +1527,7 @@ fun LauncherScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp + footerRoom),
         )
     }
     // The dock's buttons: browser and WhatsApp left of the middle, the AI app and the phone right of it.
@@ -1491,7 +1573,7 @@ fun LauncherScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = bars.calculateBottomPadding() + 30.dp + 64.dp + 48.dp + footerRoom),
         )
     }
     // The dock: the shortcut row's size and icons. The middle button: a tap is the everything-search;
@@ -1525,7 +1607,7 @@ private val SIDE_BOTTOM = 22.dp + 40.dp - 28.dp
  * the status bar's height) or roomy around the row as it is, with the chosen lower corners.
  */
 @Composable
-internal fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+internal fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: (@Composable () -> Unit)?) {
     val style = com.ando.launcher.notifications.StripStyle
     val corners = style.home.corners.value
     val radius = style.home.radius.value.dp.dp
@@ -1543,7 +1625,11 @@ internal fun HomeStripHeader(bar: androidx.compose.ui.unit.Dp, content: @Composa
                 }
             },
     ) {
-        if (style.homeSize.value == com.ando.launcher.notifications.StripStyle.HomeSize.SLIM) {
+        if (content == null) {
+            // Nothing stands in the strip (the plain buttons are elsewhere): a bare band, as thin
+            // as the strip over apps.
+            Spacer(Modifier.fillMaxWidth().height(bar))
+        } else if (style.homeSize.value == com.ando.launcher.notifications.StripStyle.HomeSize.SLIM) {
             // The row (42dp tall) shrunk to fit the status bar's height, touch and all.
             val scale = ((bar - 4.dp) / 42.dp).coerceIn(0.55f, 1f)
             Box(

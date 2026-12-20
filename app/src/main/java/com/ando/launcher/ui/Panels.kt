@@ -183,10 +183,11 @@ private fun BarShortcut(
 }
 
 /**
- * A button of a row that tucks away: as [progress] falls from 1 to 0 it fades, shrinks and lifts,
- * each button starting a little after the one to its left ([index] of [count]).
+ * A button of a row that tucks away: as [progress] falls from 1 to 0 it fades, shrinks and lifts
+ * (or, with [sink], drops: the rows above the dock leave toward it), each button starting a
+ * little after the one to its left ([index] of [count]).
  */
-internal fun Modifier.barWave(progress: () -> Float, index: Int, count: Int): Modifier = graphicsLayer {
+internal fun Modifier.barWave(progress: () -> Float, index: Int, count: Int, sink: Boolean = false): Modifier = graphicsLayer {
     val p = progress()
     val wave = (p.coerceAtMost(1f) * 1.5f - 0.5f * index / (count - 1).coerceAtLeast(1)).coerceAtMost(1f)
     val local = wave + (p - 1f).coerceIn(0f, 0.15f)
@@ -195,14 +196,19 @@ internal fun Modifier.barWave(progress: () -> Float, index: Int, count: Int): Mo
     val sc = 0.55f + 0.45f * local.coerceAtLeast(0f)
     scaleX = sc
     scaleY = sc
-    translationY = -(1f - shown) * 12.dp.toPx()
+    translationY = (if (sink) 1f else -1f) * (1f - shown) * 12.dp.toPx()
 }
 
-/** A row that closes its space as [progress] falls to 0; gone, it is neither drawn nor touched. */
-internal fun Modifier.tuck(progress: () -> Float): Modifier = layout { measurable, constraints ->
+/**
+ * A row that closes its space as [progress] falls to 0; gone, it is neither drawn nor touched.
+ * [fromBottom]: the row keeps to its lower edge as it closes (the rows above the dock, which stand
+ * on what is under them), not to its upper one.
+ */
+internal fun Modifier.tuck(progress: () -> Float, fromBottom: Boolean = false): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val p = progress().coerceIn(0f, 1f)
-    layout(placeable.width, (placeable.height * p).toInt()) { if (p > 0.02f) placeable.placeRelative(0, 0) }
+    val h = (placeable.height * p).toInt()
+    layout(placeable.width, h) { if (p > 0.02f) placeable.placeRelative(0, if (fromBottom) h - placeable.height else 0) }
 }
 
 private val WIDGETS_ACCENT = Color(0xFF4285F4)
@@ -228,6 +234,10 @@ fun TopBar(
     reveal: (Int) -> Float = { 1f },
     /** False leaves the weather button out. */
     weather: Boolean = true,
+    /** Room kept between the bar and what stands before it (above; with [sink], below), closing with the rows. */
+    gap: androidx.compose.ui.unit.Dp = 0.dp,
+    /** The bar stands above the dock: its rows leave downward, the upper one first. */
+    sink: Boolean = false,
 ) {
     val barStyle = BarIconStyleStore.current.value
     // Two rows on one grid: the buttons are the size of the icons in the row under the bar and spread
@@ -243,7 +253,6 @@ fun TopBar(
     val weatherShare = if (weatherShown) 1.9f else 0f
     // At least 6dp between them; any width left over spreads them further apart.
     val gaps = 6.dp * (squares - 1 + if (weatherShown) 1 else 0)
-    val gap = 8.dp
     // The grid's columns: as many as the fuller row needs; the weather is one button like the rest.
     val cols = maxOf(squares + if (weatherShown) 1 else 0, secondRow.size)
     // On the grid a button is as big as the icons of the row under the bar (maps, calendar, mail...)
@@ -273,9 +282,16 @@ fun TopBar(
     val rowOne: () -> Float = { reveal(0) }
     val rowTwo: () -> Float = { reveal(1) }
     var place = 0
-    fun wave(): Modifier = if (split) Modifier.barWave(rowOne, place++, cols) else Modifier
+    fun wave(): Modifier = if (split) Modifier.barWave(rowOne, place++, cols, sink) else Modifier
+    // The room around the rows closes with them: above each row at the top of the page, below each
+    // one above the dock (there the upper row leaves first, onto the one under it).
+    val firstPad = when {
+        !sink -> Modifier.padding(top = gap)
+        secondRow.isNotEmpty() -> Modifier.padding(bottom = between)
+        else -> Modifier.padding(bottom = gap)
+    }
     // From the widgets button at the left to the clock at the right.
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth().then(if (split) Modifier.tuck(rowOne) else Modifier)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth().then(if (split) Modifier.tuck(rowOne, fromBottom = sink) else Modifier).then(firstPad)) {
         // The time, shown on the clock button's face; a tap opens the clock app.
         val context = androidx.compose.ui.platform.LocalContext.current
         var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
@@ -503,8 +519,8 @@ fun TopBar(
     }
     // The second row: the rest of the shortcuts, on the same grid as the first.
     if (secondRow.isNotEmpty()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth().then(if (split) Modifier.tuck(rowTwo).padding(top = between) else Modifier)) {
-            secondRow.forEachIndexed { i, action -> BarShortcut(action, onGrantPermission, bar, glyphSize, if (split) Modifier.barWave(rowTwo, i, cols) else Modifier) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spread, modifier = Modifier.fillMaxWidth().then(if (split) Modifier.tuck(rowTwo, fromBottom = sink).then(if (sink) Modifier.padding(bottom = gap) else Modifier.padding(top = between)) else Modifier)) {
+            secondRow.forEachIndexed { i, action -> BarShortcut(action, onGrantPermission, bar, glyphSize, if (split) Modifier.barWave(rowTwo, i, cols, sink) else Modifier) }
         }
     }
     }
@@ -609,6 +625,7 @@ fun SettingsSheet(onOpen: (SettingsShortcut) -> Unit, onOpenLook: () -> Unit = {
         // The dock over apps needs screen reading, which the Play version does not have.
         if (!com.ando.launcher.data.Privacy.playBuild) DockEverywherePicker()
         HomeFeedSetting()
+        HomeLayoutSetting()
         StatusBarSetting()
         PrivacySettings(onOpenPermissions)
         // Apps and kinds of notification left out from the cards' menus, to bring back.
@@ -850,6 +867,64 @@ private fun HomeFeedSetting() {
             checked = everything,
             onCheckedChange = { com.ando.launcher.data.HomeFeed.set(context, it) },
             modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+/**
+ * Ayarlar → "İkonların yeri": home's two sets of icons, the app icons in colour and the plain
+ * buttons, each at the top of the page or right above the dock; and which of the two is the upper
+ * one where they stand together.
+ */
+@Composable
+private fun HomeLayoutSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val layout = com.ando.launcher.data.HomeLayout
+    val places = com.ando.launcher.data.HomeLayout.Place.values().toList()
+    val together = layout.colored.value == layout.plain.value
+    Column(
+        Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AndoSoft)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text("İkonların yeri", style = MaterialTheme.typography.titleSmall, color = AndoTextPrimary)
+        Text(
+            "Renkli uygulama ikonları ve renksiz butonlar ana ekranda nerede dursun",
+            style = MaterialTheme.typography.labelMedium,
+            color = AndoTextSecondary,
+        )
+        @Composable
+        fun <T> Line(title: String, options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = AndoTextSecondary, modifier = Modifier.padding(top = 12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                options.forEach { option ->
+                    val picked = option == selected
+                    Text(
+                        label(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (picked) AndoBackground else AndoTextPrimary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (picked) AndoTextPrimary else AndoCard)
+                            .clickable { onPick(option) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        Line("Renkli ikonlar", places, layout.colored.value, { it.label }) { layout.setColored(context, it) }
+        Line("Renksiz ikonlar", places, layout.plain.value, { it.label }) { layout.setPlain(context, it) }
+        Line("Üstte duran", listOf(true, false), layout.coloredFirst.value, { if (it) "Renkli ikonlar" else "Renksiz ikonlar" }) { layout.setColoredFirst(context, it) }
+        Text(
+            if (together) "İkisi aynı yerde: üstte duranı buradan seçersin"
+            else "İkisi ayrı yerlerde; aynı yere alırsan üstte bu durur",
+            style = MaterialTheme.typography.labelSmall,
+            color = AndoTextTertiary,
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
@@ -1528,8 +1603,10 @@ fun QuickActionsGrid(
     reveal: () -> Float = { 1f },
     /** Held and dragged, a button changes places; the new order (ids) when it is let go. */
     onReorder: ((List<String>) -> Unit)? = null,
+    /** The row stands above the dock: tucking away, its icons drop toward it instead of lifting. */
+    sink: Boolean = false,
 ) {
-    val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+    val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() } * if (sink) -1f else 1f
     val view = androidx.compose.ui.platform.LocalView.current
     // All in one row across, no frames: the icons themselves grow to fill the width, evenly spaced.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
