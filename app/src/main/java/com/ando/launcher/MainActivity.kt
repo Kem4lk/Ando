@@ -462,6 +462,10 @@ class MainActivity : ComponentActivity() {
                 val lastAi by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick, aiChatSnapshot) { repository.lastAiApp() }
                 val whatsApp by inBackground<Triple<String, String, androidx.compose.ui.graphics.ImageBitmap?>?>(null, tick) { repository.whatsAppApp() }
                 val whatsAppContacts by inBackground(emptyList(), tick, notificationSnapshot, sentSnapshot) { repository.buildWhatsAppContacts() }
+                // Two or three things to do next, shown while home has no cards.
+                val suggestions by inBackground(emptyList<com.ando.launcher.model.Suggestion>(), tick, timelineAll, whatsAppContacts, dismissed, cardsVersion) {
+                    repository.suggestions(timelineAll.orEmpty().filterNot { DismissStore.isHidden(dismissed, it) }, whatsAppContacts)
+                }
                 val permissions by inBackground(emptyList(), tick, notificationSnapshot) { repository.buildPermissionItems() }
                 // Screen reading switched on but stopped by the phone: home says so, as nothing else would.
                 val readerStalled by inBackground(false, tick) { repository.screenReaderStalled() }
@@ -638,6 +642,7 @@ class MainActivity : ComponentActivity() {
                         onAskAi = { pkg, text -> repository.askAiNewChat(pkg, text) },
                         onVoiceCommand = { text -> repository.runVoiceCommand(text) },
                         whatsAppContacts = whatsAppContacts,
+                        suggestions = suggestions,
                         missingPermissions = permissions.filterNot { it.granted },
                         readerStalled = readerStalled,
                         settingsOpen = settingsOpen,
@@ -1118,6 +1123,7 @@ fun LauncherScreen(
     onAskAi: (String, String) -> Unit,
     onVoiceCommand: (String) -> String,
     whatsAppContacts: List<ContactAvatar>,
+    suggestions: List<com.ando.launcher.model.Suggestion> = emptyList(),
     missingPermissions: List<PermissionItem>,
     readerStalled: Boolean,
     settingsOpen: Boolean,
@@ -1375,8 +1381,11 @@ fun LauncherScreen(
         }
         val waitingOnly = com.ando.launcher.data.HomeFeed.onlyWaiting.value
         if (timeline.isEmpty() && live.isEmpty() && nowPlaying == null && !loading) {
-            // With nothing waiting, home is simply empty; the words are for a timeline that has not begun.
-            if (!waitingOnly) item(key = "empty") {
+            // With no cards, two or three things to do next; with none of those either, home is
+            // simply empty (the words are for a timeline that has not begun).
+            if (suggestions.isNotEmpty()) {
+                item(key = "suggestions") { Box(Modifier.animateItem()) { com.ando.launcher.ui.SuggestionsCard(suggestions) } }
+            } else if (!waitingOnly) item(key = "empty") {
                 Text(
                     text = "Henüz geçmiş yok — izinler verildikçe ve bildirimler geldikçe burada birikecek.",
                     style = MaterialTheme.typography.bodyMedium,

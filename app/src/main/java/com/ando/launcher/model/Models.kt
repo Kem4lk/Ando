@@ -168,6 +168,25 @@ data class QuickAction(
     val onClick: () -> Unit,
 )
 
+/**
+ * Something to do next, offered while home has no cards: go back to a conversation, play the
+ * song left off, open the app usually opened at this hour, write to someone.
+ */
+data class Suggestion(
+    val key: String,
+    /** What it is: the conversation, the song, the page, the app or the person. */
+    val title: String,
+    /** Where and why: "Claude · sohbete devam et". */
+    val detail: String,
+    val appName: String,
+    val icon: ImageBitmap?,
+    @DrawableRes val iconRes: Int?,
+    val accent: Color,
+    /** A person's picture: drawn round. */
+    val round: Boolean = false,
+    val onClick: () -> Unit,
+)
+
 /** One contact's avatar in a "most talked to" strip, built from locally accumulated notification history. */
 data class ContactAvatar(
     val name: String,

@@ -127,6 +127,9 @@ private val WAITING_CATEGORIES = setOf("missed_call", "event", "reminder", "alar
 
 private const val INSTAGRAM = "com.instagram.android"
 
+/** The habit app last worked out: when, for which hour, which app. */
+@Volatile private var HABIT_CACHE: Triple<Long, Int, String?> = Triple(0L, -1, null)
+
 /** Social apps Ando has no catalog entry for: their notices are people (a follow, a like), shown with their picture. */
 private val SOCIAL_PACKAGES = setOf(
     INSTAGRAM, "com.instagram.barcelona", "com.facebook.katana", "com.zhiliaoapp.musically",
@@ -671,6 +674,121 @@ class RealContentRepository(private val context: Context) {
                 null,
             ),
         )
+    }
+
+    // ---- suggestions, while home has no cards ----
+
+    /**
+     * Two or three things to do next, from what you did lately ([all]: the whole timeline, home's
+     * choice not applied) and your habits: the AI conversation last worked on, the app you
+     * usually open at this hour, the song or page left off, the person you write to most. Apps
+     * switched off for home are not offered. Where too little is known, the camera and notes.
+     */
+    fun suggestions(all: List<TimelineEntry>, contacts: List<ContactAvatar>): List<com.ando.launcher.model.Suggestion> {
+        val now = System.currentTimeMillis()
+        val out = ArrayList<com.ando.launcher.model.Suggestion>()
+        val apps = HashSet<String>()
+        fun add(s: com.ando.launcher.model.Suggestion?) {
+            if (s == null || out.size >= 3 || s.appName in apps || !HomeCards.appShown(s.appName)) return
+            apps += s.appName
+            out += s
+        }
+        fun fromEntry(e: TimelineEntry, title: String, detail: String) = com.ando.launcher.model.Suggestion(
+            key = "sg-" + e.key, title = title, detail = "${e.appName} · $detail", appName = e.appName,
+            icon = e.appIconBitmap, iconRes = e.appIcon, accent = e.accent, onClick = e.onClick ?: {},
+        )
+        val recent = all.filter { now - it.timestampMillis < TimeUnit.DAYS.toMillis(2) && it.onClick != null }
+        // The AI conversation last worked on.
+        recent.firstOrNull { it.content is EntryContent.AiConversation }?.let { e ->
+            add(fromEntry(e, (e.content as EntryContent.AiConversation).title, "sohbete devam et"))
+        }
+        // The app opened most days around this hour.
+        runCatching { habitApp() }.getOrNull()?.let { pkg ->
+            val (name, icon) = realAppIdentity(pkg, pkg)
+            add(
+                com.ando.launcher.model.Suggestion(
+                    key = "sg-habit-$pkg", title = name, detail = "Bu saatlerde sık açıyorsun", appName = name,
+                    icon = icon, iconRes = null, accent = accentFor(pkg) ?: Color(0xFF7A7A88),
+                    onClick = { launchPackage(pkg) },
+                ),
+            )
+        }
+        // The song or video left off.
+        recent.firstOrNull { it.content is EntryContent.Track }?.let { e ->
+            val track = e.content as EntryContent.Track
+            add(fromEntry(e, track.title, if (track.video) "izlemeye devam et" else "kaldığın yerden dinle"))
+        }
+        // The page left open.
+        recent.firstOrNull { it.key.startsWith("webvisit-") && it.content is EntryContent.Web }?.let { e ->
+            add(fromEntry(e, (e.content as EntryContent.Web).title, "okumaya devam et"))
+        }
+        // The person you write to most.
+        contacts.firstOrNull()?.let { c ->
+            add(
+                com.ando.launcher.model.Suggestion(
+                    key = "sg-contact-${c.name}", title = c.name, detail = "WhatsApp · en çok yazıştığın", appName = "WhatsApp",
+                    icon = c.avatar, iconRes = if (c.avatar == null) AppCatalog.whatsapp.fallbackIcon else null,
+                    accent = AppCatalog.whatsapp.accent, round = c.avatar != null, onClick = c.onClick,
+                ),
+            )
+        }
+        // Too little known: a photo, a note.
+        if (out.size < 2) {
+            add(
+                com.ando.launcher.model.Suggestion(
+                    key = "sg-camera", title = "Fotoğraf çek", detail = "Kamera", appName = "Kamera",
+                    icon = null, iconRes = AppCatalog.camera.fallbackIcon, accent = AppCatalog.camera.accent,
+                    onClick = { openCameraCapture(video = false) },
+                ),
+            )
+        }
+        if (out.size < 2) {
+            appBehind("notes")?.let { pkg ->
+                val (name, icon) = realAppIdentity(pkg, pkg)
+                add(
+                    com.ando.launcher.model.Suggestion(
+                        key = "sg-notes", title = "Not al", detail = name, appName = name,
+                        icon = icon, iconRes = null, accent = accentFor(pkg) ?: Color(0xFFF4B400),
+                        onClick = { launchPackage(pkg) },
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    /**
+     * The app opened on the most days, over the last two weeks, within an hour of now (at least
+     * three days); not Ando, the phone's settings or a home screen. Worked out once an hour.
+     */
+    private fun habitApp(): String? {
+        if (!hasUsageAccess()) return null
+        val cal = java.util.Calendar.getInstance()
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val now = System.currentTimeMillis()
+        HABIT_CACHE.let { (at, h, pkg) -> if (h == hour && now - at < 30 * 60_000L) return pkg }
+        val homes = runCatching {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }
+        }.getOrDefault(emptyList())
+        val skip = setOf(context.packageName, "com.android.settings", "com.android.systemui") + homes
+        val days = HashMap<String, HashSet<Int>>()
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val events = usm.queryEvents(now - TimeUnit.DAYS.toMillis(14), now)
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType != 1) continue // ACTIVITY_RESUMED
+            val pkg = event.packageName ?: continue
+            if (pkg in skip) continue
+            cal.timeInMillis = event.timeStamp
+            val d = kotlin.math.abs(cal.get(java.util.Calendar.HOUR_OF_DAY) - hour).let { minOf(it, 24 - it) }
+            if (d <= 1) days.getOrPut(pkg) { HashSet() } += cal.get(java.util.Calendar.DAY_OF_YEAR)
+        }
+        val best = days.entries
+            .filter { it.value.size >= 3 && packageManager.getLaunchIntentForPackage(it.key) != null }
+            .maxByOrNull { it.value.size }?.key
+        HABIT_CACHE = Triple(now, hour, best)
+        return best
     }
 
     // ---- the unified history feed ----
